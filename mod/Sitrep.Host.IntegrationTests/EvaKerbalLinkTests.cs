@@ -17,7 +17,6 @@ namespace Sitrep.Host.IntegrationTests
     public class EvaKerbalLinkTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string Kerbal = "kkkkkkkk-0000-0000-0000-000000000000";
         private const string Topic = "eva.kerbal." + Kerbal + ".state";
 
@@ -53,7 +52,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(1.0, Snap(1.0), Timeout);
                 engine.TickAndWait(2.0, Snap(2.0), Timeout);
 
-                var frames = (await DrainAllStreamDataAsync(client, Quiet)).Where(f => f.Topic == Topic).ToList();
+                var frames = (await DrainAllStreamDataAsync(engine, client)).Where(f => f.Topic == Topic).ToList();
                 Assert.Contains(frames, f => f.Payload != null);
             }
             finally

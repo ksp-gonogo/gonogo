@@ -47,7 +47,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
 
                 await using var page = await WatchAsync(engine, centre);
-                var first = (await DrainAllStreamDataAsync(page, TestBudgets.Quiet)).First(frame => frame.Topic == HomeLedgerTestUplink.LedgerTopic);
+                var first = (await DrainAllStreamDataAsync(engine, page)).First(frame => frame.Topic == HomeLedgerTestUplink.LedgerTopic);
 
                 Assert.InRange(first.Meta.ValidAt, opened - Light - Step, opened - Light);
                 Assert.Equal(first.Meta.ValidAt, first.Payload);
@@ -72,7 +72,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, ut, light);
                 }
-                await DrainAllStreamDataAsync(home, TestBudgets.Quiet);
+                await DrainAllStreamDataAsync(engine, home);
 
                 var kept = Kept(engine);
                 _output.WriteLine(kept.Count + " readings kept at " + light + " s");

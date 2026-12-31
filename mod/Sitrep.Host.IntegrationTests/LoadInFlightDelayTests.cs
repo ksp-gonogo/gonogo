@@ -79,7 +79,7 @@ namespace Sitrep.Host.IntegrationTests
                         engine.NoteSaved(new DeliverySnapshot(), null, savedUt, token: "own-save");
                     }
                 }
-                await Frames(client);
+                await Frames(engine, client);
 
                 engine.SetGameState(GamePhase.Loading, "FLIGHT");
                 engine.NoteLoadStarted();
@@ -95,7 +95,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Flying(ut, Delay), Timeout);
                 }
-                var after = await Frames(client);
+                var after = await Frames(engine, client);
 
                 var early = after.Where(f => f.DeliveredAt - f.ValidAt < Delay - 0.01).ToList();
                 Assert.True(early.Count == 0, early.Count + " early: " + string.Join("; ", early.Take(5).Select(f => f.ValidAt + " at " + f.DeliveredAt)));
@@ -136,7 +136,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Flying(ut, Delay), Timeout);
                 }
-                var frames = await Frames(client);
+                var frames = await Frames(engine, client);
 
                 Assert.All(frames, f => Assert.True(f.DeliveredAt - f.ValidAt >= Delay - 0.01, f.ValidAt + " at " + f.DeliveredAt));
                 // Read before the reload and still on its way through it.
@@ -178,7 +178,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Flying(ut, Delay), Timeout);
                 }
-                var frames = await Frames(client);
+                var frames = await Frames(engine, client);
 
                 Assert.All(frames, f => Assert.True(f.DeliveredAt - f.ValidAt >= Delay - 0.01, f.ValidAt + " at " + f.DeliveredAt));
                 Assert.Contains(frames, f => f.ValidAt > SaveUt);
@@ -189,8 +189,8 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<List<Frame>> Frames(TestClient client) =>
-            (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+        private static async Task<List<Frame>> Frames(ChannelEngine engine, TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client))
             .Where(frame => frame.Topic == Topic)
             .Select(frame => (frame.Meta, Payload: JsonDocument.Parse(JsonSerializer.Serialize(frame.Payload)).RootElement))
             .Where(frame => frame.Payload.ValueKind == JsonValueKind.Object)

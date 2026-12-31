@@ -20,7 +20,6 @@ namespace Sitrep.Host.IntegrationTests
     public class UplinkCraftLaneTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string VesselA = "aaaaaaaa-0000-0000-0000-000000000000";
         private const string VesselB = "bbbbbbbb-0000-0000-0000-000000000000";
         private const string Topic = "lane-uplink-test.supplies";
@@ -74,22 +73,22 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(ut);
                 }
-                var before = await Frames(client);
+                var before = await Frames(engine, client);
 
                 active = VesselB;
                 Tick(1101.0);
-                var atSwitch = await Frames(client);
+                var atSwitch = await Frames(engine, client);
                 Assert.Contains(atSwitch, f => CraftOf(f.Value) == VesselB && f.ValidAt >= 1100.0 - delayB);
 
                 for (var ut = 1102.0; ut <= 1150.0; ut += 1.0)
                 {
                     Tick(ut);
                 }
-                var whileB = await Frames(client);
+                var whileB = await Frames(engine, client);
 
                 active = VesselA;
                 Tick(1151.0);
-                var back = await Frames(client);
+                var back = await Frames(engine, client);
                 Assert.Contains(back, f => CraftOf(f.Value) == VesselA && f.ValidAt >= 1150.0 - delayA);
 
                 foreach (var frame in before.Concat(atSwitch).Concat(whileB).Concat(back))
@@ -118,7 +117,7 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(client, ChannelEngine.UplinksTopic, Timeout);
                 engine.TickAndWait(1.0, new KspSnapshot { Ut = 1.0 }, Timeout);
 
-                var roster = (await DrainAllStreamDataAsync(client, Quiet)).Last(f => f.Topic == ChannelEngine.UplinksTopic);
+                var roster = (await DrainAllStreamDataAsync(engine, client)).Last(f => f.Topic == ChannelEngine.UplinksTopic);
                 using var json = JsonDocument.Parse(JsonSerializer.Serialize(roster.Payload));
                 var following = json.RootElement.GetProperty("delayRoles").GetProperty("followsActiveCraft")
                     .EnumerateArray().Select(e => e.GetString()).ToList();
@@ -142,8 +141,8 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Contains(Topic, availability.Reason!);
         }
 
-        private static async Task<List<(double Value, double ValidAt, double DeliveredAt)>> Frames(TestClient client) =>
-            (await DrainAllStreamDataAsync(client, Quiet))
+        private static async Task<List<(double Value, double ValidAt, double DeliveredAt)>> Frames(ChannelEngine engine, TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client))
                 .Where(f => f.Topic == Topic && f.Payload != null)
                 .Select(f => (Convert.ToDouble(f.Payload), f.Meta.ValidAt, f.Meta.DeliveredAt))
                 .ToList();

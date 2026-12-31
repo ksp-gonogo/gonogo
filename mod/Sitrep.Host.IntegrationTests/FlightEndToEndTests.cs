@@ -24,7 +24,6 @@ namespace Sitrep.Host.IntegrationTests
     public class FlightEndToEndTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const string VesselA = "aaaaaaaa-0000-0000-0000-000000000000";
         private const string VesselB = "bbbbbbbb-0000-0000-0000-000000000000";
@@ -70,7 +69,7 @@ namespace Sitrep.Host.IntegrationTests
                 // the very next frame; simulated here explicitly.
                 engine.TickAndWait(0.0, SnapshotFor(0.0, VesselA, "Alpha"), Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var started = frames.Single(f => f.Topic == FlightTopics.StartedTopic);
                 var current = frames.Single(f => f.Topic == FlightTopics.CurrentTopic);
 
@@ -114,7 +113,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(5.0, SnapshotFor(5.0, VesselA, "Alpha"), Timeout);
                 engine.TickAndWait(5.0, SnapshotFor(5.0, VesselA, "Alpha"), Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var ended = frames.Single(f => f.Topic == FlightTopics.EndedTopic);
                 var payload = Assert.IsType<Dictionary<string, object?>>(ended.Payload);
                 Assert.Equal((double)FlightEndReason.Crashed, Convert.ToDouble(payload["reason"]));
@@ -157,7 +156,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(5.02, noVessel, Timeout);
                 engine.TickAndWait(5.04, new KspSnapshot { Ut = 5.04, Values = new Dictionary<string, object?>() }, Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var ended = frames.Single(f => f.Topic == FlightTopics.EndedTopic);
                 var payload = Assert.IsType<Dictionary<string, object?>>(ended.Payload);
                 Assert.Equal((double)reason, Convert.ToDouble(payload["reason"]));
@@ -198,10 +197,10 @@ namespace Sitrep.Host.IntegrationTests
 
                 // The craft's own delay has not elapsed, so the end has not crossed.
                 engine.TickAndWait(5.0 + oneWay - 5.0, new KspSnapshot { Ut = 5.0 + oneWay - 5.0, Values = gone }, Timeout);
-                Assert.DoesNotContain(await DrainAllStreamDataAsync(client, Quiet), f => f.Topic == FlightTopics.EndedTopic);
+                Assert.DoesNotContain(await DrainAllStreamDataAsync(engine, client), f => f.Topic == FlightTopics.EndedTopic);
 
                 engine.TickAndWait(5.0 + oneWay + 1.0, new KspSnapshot { Ut = 5.0 + oneWay + 1.0, Values = gone }, Timeout);
-                Assert.Single(await DrainAllStreamDataAsync(client, Quiet), f => f.Topic == FlightTopics.EndedTopic);
+                Assert.Single(await DrainAllStreamDataAsync(engine, client), f => f.Topic == FlightTopics.EndedTopic);
             }
             finally
             {
@@ -242,7 +241,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(5.04, new KspSnapshot { Ut = 5.04, Values = new Dictionary<string, object?>() }, Timeout);
                 engine.TickAndWait(5.06, new KspSnapshot { Ut = 5.06, Values = new Dictionary<string, object?>() }, Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Single(frames, f => f.Topic == FlightTopics.EndedTopic);
             }
             finally
@@ -282,7 +281,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(6.02, new KspSnapshot { Ut = 6.02, Values = new Dictionary<string, object?>() }, Timeout);
                 engine.TickAndWait(6.04, new KspSnapshot { Ut = 6.04, Values = new Dictionary<string, object?>() }, Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(frames, f => f.Topic == FlightTopics.EndedTopic);
             }
             finally
@@ -312,7 +311,7 @@ namespace Sitrep.Host.IntegrationTests
                 uplink.Connected = true;
                 engine.TickAndWait(7.0, new KspSnapshot { Ut = 7.0, Values = new Dictionary<string, object?>() }, Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var ended = frames.Single(f => f.Topic == FlightTopics.EndedTopic);
                 var payload = Assert.IsType<Dictionary<string, object?>>(ended.Payload);
                 Assert.Equal(VesselA, payload["vesselId"]);
@@ -348,7 +347,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, SnapshotFor(ut, VesselB, "Bravo"), Timeout);
                 }
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(frames, f => f.Topic == FlightTopics.EndedTopic);
             }
             finally
@@ -373,7 +372,7 @@ namespace Sitrep.Host.IntegrationTests
             }, 6.0);
             engine.TickAndWait(6.02, new KspSnapshot { Ut = 6.02, Values = new Dictionary<string, object?>() }, Timeout);
             engine.TickAndWait(6.04, new KspSnapshot { Ut = 6.04, Values = new Dictionary<string, object?>() }, Timeout);
-            Assert.DoesNotContain(await DrainAllStreamDataAsync(client, Quiet), f => f.Topic == FlightTopics.EndedTopic);
+            Assert.DoesNotContain(await DrainAllStreamDataAsync(engine, client), f => f.Topic == FlightTopics.EndedTopic);
         }
 
         /// <summary>
@@ -405,7 +404,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(4.0, SnapshotFor(4.0, VesselA, "Alpha"), Timeout);
                 engine.TickAndWait(5.0, SnapshotFor(5.0, VesselA, "Alpha"), Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var started = frames.Single(f => f.Topic == FlightTopics.StartedTopic);
                 var payload = Assert.IsType<Dictionary<string, object?>>(started.Payload);
                 Assert.Equal(VesselA, payload["vesselId"]);
@@ -459,7 +458,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 // Launch consumes the first flight.started -- drain it so the
                 // later assertions only see the REVERT's own started event.
-                var launchFrames = await DrainAllStreamDataAsync(client, Quiet);
+                var launchFrames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(launchFrames, f => f.Topic == FlightTopics.StartedTopic);
                 var preRevertEpoch = launchFrames.First(f => f.Topic == FlightTopics.StartedTopic).Meta.TimelineEpoch;
 
@@ -480,7 +479,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, DelaySnapshot(ut, 4.0, VesselA, "Alpha"), Timeout);
                 }
-                var beforeRevert = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeRevert = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(beforeRevert, f => f.Topic == FlightTopics.EndedTopic);
 
                 // THE REVERT: backward tick to UT 2, landing on VesselB (a
@@ -493,7 +492,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, DelaySnapshot(ut, 4.0, VesselB, "Bravo"), Timeout);
                 }
-                var afterRevert = await DrainAllStreamDataAsync(client, Quiet);
+                var afterRevert = await DrainAllStreamDataAsync(engine, client);
 
                 // The doomed crash never surfaces...
                 Assert.DoesNotContain(afterRevert, f =>

@@ -23,7 +23,6 @@ namespace Sitrep.Host.IntegrationTests
     public class ActiveVesselLedgerDelayTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const string G = "G";
         private const string H = "H";
@@ -164,7 +163,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 Tick(engine, 0.0, craft: 1.0);
                 Tick(engine, 10.0, craft: 2.0);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 Assert.Equal(2.0, Read(engine, PilotOfG, 10.0));
                 Assert.Null(Read(engine, Home, 10.0));
@@ -200,7 +199,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetUnroutable(new Dictionary<string, IReadOnlyCollection<string>> { [OtherGround] = new[] { ChannelEngine.NodeId } });
                 Tick(engine, 1.0, craft: 5.0);
                 Tick(engine, 2.0, craft: 5.0);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 engine.SetUnroutable(new Dictionary<string, IReadOnlyCollection<string>>());
                 WriteRows(engine, G);
@@ -209,7 +208,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, ut, craft: 5.0);
                 }
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == HomeLedgerTestUplink.CraftTopic && f.Payload != null);
             }
             finally
@@ -246,7 +245,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetUnroutable(unroutable);
                 Tick(engine, 2010.0, craft: 5.0);
                 Tick(engine, 2015.0, craft: 5.0);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 // The revert, with no craft in the editor.
                 engine.SetGameState(GamePhase.Loading, "EDITOR");
@@ -262,7 +261,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
                 Tick(engine, 100.1, craft: 7.0);
                 Tick(engine, 100.2, craft: 7.0);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 engine.SetUnroutable(new Dictionary<string, IReadOnlyCollection<string>>());
                 WriteRows(engine, H);
@@ -271,7 +270,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, ut, craft: 7.0);
                 }
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == HomeLedgerTestUplink.CraftTopic && Convert.ToDouble(f.Payload) == 7.0 && f.Meta.TimelineEpoch == 1);
             }
             finally
@@ -304,7 +303,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 1.0, craft: 5.0);
                 Tick(engine, 2.0, craft: 5.0);
                 engine.AdvanceDue(4.5);
-                var before = await DrainAllStreamDataAsync(client, Quiet);
+                var before = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(before, f => f.Topic == HomeLedgerTestUplink.CraftTopic && Convert.ToDouble(f.Payload) == 5.0);
 
                 engine.SetUnroutable(new Dictionary<string, IReadOnlyCollection<string>> { [OtherGround] = new[] { ChannelEngine.NodeId } });
@@ -318,7 +317,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, ut, craft: 7.0);
                 }
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == HomeLedgerTestUplink.CraftTopic && Convert.ToDouble(f.Payload) == 7.0);
             }
             finally

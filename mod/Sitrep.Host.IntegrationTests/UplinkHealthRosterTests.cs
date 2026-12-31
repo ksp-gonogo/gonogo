@@ -21,7 +21,6 @@ namespace Sitrep.Host.IntegrationTests
     public class UplinkHealthRosterTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         [Fact]
         public async Task AHealthChangeReachesTheRosterWhileTheActiveCraftIsOutOfContact()
@@ -36,13 +35,13 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeToRosterAsync(engine, client);
 
                 engine.TickAndWait(1.0, new KspSnapshot { Ut = 1.0 }, Timeout);
-                Assert.Equal(0, await LastStateAsync(client));
+                Assert.Equal(0, await LastStateAsync(engine, client));
 
                 uplink.Health_ = new UplinkHealth(UplinkHealthState.Degraded, "forced blackout");
                 engine.TickAndWait(2.0, new KspSnapshot { Ut = 2.0 }, Timeout);
                 engine.TickAndWait(3.0, new KspSnapshot { Ut = 3.0 }, Timeout);
 
-                Assert.Equal(1, await LastStateAsync(client));
+                Assert.Equal(1, await LastStateAsync(engine, client));
             }
             finally
             {
@@ -63,7 +62,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     await SubscribeToRosterAsync(engine, early);
                     engine.TickAndWait(1.0, new KspSnapshot { Ut = 1.0 }, Timeout);
-                    Assert.Equal(0, await LastStateAsync(early));
+                    Assert.Equal(0, await LastStateAsync(engine, early));
                 }
 
                 // Nobody is subscribed while the health changes.
@@ -74,7 +73,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeToRosterAsync(engine, late);
                 engine.TickAndWait(4.0, new KspSnapshot { Ut = 4.0 }, Timeout);
-                Assert.Equal(1, await FirstStateAsync(late));
+                Assert.Equal(1, await FirstStateAsync(engine, late));
             }
             finally
             {
@@ -96,9 +95,9 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<int> FirstStateAsync(TestClient client)
+        private static async Task<int> FirstStateAsync(ChannelEngine engine, TestClient client)
         {
-            var frames = await DrainAllStreamDataAsync(client, Quiet);
+            var frames = await DrainAllStreamDataAsync(engine, client);
             foreach (var frame in frames)
             {
                 if (frame.Topic == ChannelEngine.UplinksTopic)
@@ -127,10 +126,10 @@ namespace Sitrep.Host.IntegrationTests
             return state;
         }
 
-        private static async Task<int> LastStateAsync(TestClient client)
+        private static async Task<int> LastStateAsync(ChannelEngine engine, TestClient client)
         {
             var state = -1;
-            foreach (var frame in await DrainAllStreamDataAsync(client, Quiet))
+            foreach (var frame in await DrainAllStreamDataAsync(engine, client))
             {
                 if (frame.Topic != ChannelEngine.UplinksTopic || frame.Payload is not Dictionary<string, object?> payload)
                 {

@@ -40,8 +40,8 @@ namespace Sitrep.Host.IntegrationTests
                 seated.World.Tick(ut);
             }
             await Task.WhenAll(
-                ReckonedVantageWorld.SettleAsync(seated.HomeClient, seated.HomeView),
-                ReckonedVantageWorld.SettleAsync(seated.FarClient, seated.FarView));
+                seated.World.SettleAsync(seated.HomeClient, seated.HomeView),
+                seated.World.SettleAsync(seated.FarClient, seated.FarView));
         }
 
         private static double Sma(CentreView view) => view.Vessel(Relay)!.Value.GetProperty("orbit").GetProperty("sma").GetDouble();

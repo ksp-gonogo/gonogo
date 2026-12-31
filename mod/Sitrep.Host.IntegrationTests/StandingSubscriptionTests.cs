@@ -21,7 +21,6 @@ namespace Sitrep.Host.IntegrationTests
     public class StandingSubscriptionTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         /// <summary>The same command vantage the instant-class tests read from.</summary>
         private const string CommandVantage = "ground:Kerbal Space Center";
@@ -48,7 +47,7 @@ namespace Sitrep.Host.IntegrationTests
                     0.0,
                     FreezeGateTestUplink.Snapshot(0.0, connected: true, delay: 0.0, trueNow: 42.0),
                     Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 Assert.Equal(
                     42.0,
@@ -89,7 +88,7 @@ namespace Sitrep.Host.IntegrationTests
                 // reach the wire ahead of its own ack.
                 await client.SendAsync(EnvelopeCodec.WriteSubscribe(
                     new Subscribe { Topic = FreezeGateTestUplink.TrueNowTopic }));
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
 
                 var caught = frames.Single(f => f.Topic == FreezeGateTestUplink.TrueNowTopic);
                 Assert.Equal(42.0, Convert.ToDouble(caught.Payload));
@@ -119,13 +118,13 @@ namespace Sitrep.Host.IntegrationTests
 
                 await client.SendAsync(EnvelopeCodec.WriteUnsubscribe(
                     new Unsubscribe { Topic = FreezeGateTestUplink.TrueNowTopic }));
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 engine.TickAndWait(
                     0.0,
                     FreezeGateTestUplink.Snapshot(0.0, connected: true, delay: 0.0, trueNow: 42.0),
                     Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 Assert.Equal(
                     42.0,
@@ -159,7 +158,7 @@ namespace Sitrep.Host.IntegrationTests
                     0.0,
                     FreezeGateTestUplink.Snapshot(0.0, connected: true, delay: 0.0, trueNow: 42.0),
                     Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 Assert.Null(engine.ReadTopicAtVantage(FreezeGateTestUplink.TrueNowTopic, CommandVantage, 0.0));
             }
@@ -193,7 +192,7 @@ namespace Sitrep.Host.IntegrationTests
                     0.0,
                     FreezeGateTestUplink.Snapshot(0.0, connected: true, delay: 0.0, trueNow: 42.0),
                     Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 Assert.Null(engine.ReadTopicAtVantage(FreezeGateTestUplink.TrueNowTopic, CommandVantage, 0.0));
                 Assert.False(engine.IsAnyTopicSubscribed(FreezeGateTestUplink.DelayedTopic));

@@ -43,7 +43,6 @@ namespace Sitrep.Host.IntegrationTests
     public class CommsCoreEndToEndTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         // Kerbin-to-Mun-ish one-way distance: a realistic non-zero hop.
         private const double HopDistanceMeters = 12_000_000.0;
@@ -89,13 +88,13 @@ namespace Sitrep.Host.IntegrationTests
 
                 // Nothing on the emitting tick: the ledger holds it for the
                 // light-time the payload itself reports.
-                Assert.Empty(await DrainAllStreamDataAsync(client, Quiet));
+                Assert.Empty(await DrainAllStreamDataAsync(engine, client));
 
                 // One light-time later it lands, stamped with the UT it was
                 // measured at rather than the UT it arrived at.
                 var horizon = ut + uplink.ExpectedOneWaySeconds;
                 engine.TickAndWait(horizon, new KspSnapshot { Ut = horizon }, Timeout);
-                var frames = await DrainAllStreamDataAsync(client, Timeout);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var delivered = Assert.Single(frames, f => f.Topic == TestCommsCoreUplink.DelayTopic);
 
                 Assert.Equal(ut, delivered.Meta.ValidAt);

@@ -38,7 +38,6 @@ namespace Sitrep.Host.IntegrationTests
     public class ScetVantageEquivalenceTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const string CommandVantage = "ground:Kerbal Space Center";
         private const string Holder = "scet-alarm:equivalence";
@@ -172,7 +171,7 @@ namespace Sitrep.Host.IntegrationTests
         {
             var snapshot = ScetVantageTestUplink.Snapshot(ut, altitudeAsl, delay);
             engine.TickAndWait(ut, snapshot, Timeout);
-            await DrainAllStreamDataAsync(client, Quiet);
+            await DrainAllStreamDataAsync(engine, client);
 
             var tick = roster.BeginTick(ut);
             roster.EvaluatePass(

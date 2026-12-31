@@ -49,7 +49,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 foreach (var (client, view) in _seats)
                 {
-                    await ReckonedVantageWorld.SettleAsync(client, view);
+                    await World.SettleAsync(client, view);
                 }
             }
 

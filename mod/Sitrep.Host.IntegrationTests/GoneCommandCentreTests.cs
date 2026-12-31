@@ -21,7 +21,6 @@ namespace Sitrep.Host.IntegrationTests
     public class GoneCommandCentreTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const string G = "G";
         private const string Craft = "vessel:G";
@@ -44,7 +43,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
                 TickAll(engine, 9.0, 100.1, 100.2, 100.3, 100.4, 100.5, 100.6, 100.7, 104.0, 110.0);
 
-                var (errors, frames) = await DrainAsync(client);
+                var (errors, frames) = await DrainAsync(engine, client);
                 var error = Assert.Single(errors);
                 Assert.Equal(FaultCode.UnknownVantage, error.Code);
                 Assert.True(string.IsNullOrEmpty(error.RequestId));
@@ -73,7 +72,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 Remove(engine, crewed);
                 TickAll(engine, 9.0, 201.0, 202.0, 203.0, 204.0, 205.0, 206.0);
-                Assert.Single((await DrainAsync(client)).Errors);
+                Assert.Single((await DrainAsync(engine, client)).Errors);
                 Assert.True(FastDemand(engine));
                 Assert.Equal(Home, (await SendFromHereAsync(client, "released")).Vantage);
 
@@ -83,7 +82,7 @@ namespace Sitrep.Host.IntegrationTests
                 await client.SendAsync(EnvelopeCodec.WriteSetVantage(new SetVantage { CentreId = Craft }));
                 Assert.Equal(Craft, (await SendFromHereAsync(client, "again")).Vantage);
                 TickAll(engine, 9.0, 208.0, 209.0, 210.0, 211.0, 212.0, 213.0);
-                Assert.Empty((await DrainAsync(client)).Errors);
+                Assert.Empty((await DrainAsync(engine, client)).Errors);
             }
             finally
             {
@@ -117,7 +116,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, ut += 1.0, craft: 9.0);
                 }
 
-                Assert.Empty((await DrainAsync(client)).Errors);
+                Assert.Empty((await DrainAsync(engine, client)).Errors);
                 Assert.Equal(Craft, (await SendFromHereAsync(client, "still")).Vantage);
             }
             finally
@@ -142,7 +141,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
                 TickAll(engine, 9.0, 209.0, 210.0);
 
-                Assert.Empty((await DrainAsync(client)).Errors);
+                Assert.Empty((await DrainAsync(engine, client)).Errors);
                 Assert.Equal(Craft, (await SendFromHereAsync(client, "loaded")).Vantage);
             }
             finally
@@ -165,11 +164,11 @@ namespace Sitrep.Host.IntegrationTests
                 readable = false;
                 Remove(engine, crewed);
                 TickAll(engine, 9.0, 201.0, 202.0, 203.0, 204.0, 205.0, 206.0, 207.0, 208.0);
-                Assert.Empty((await DrainAsync(client)).Errors);
+                Assert.Empty((await DrainAsync(engine, client)).Errors);
 
                 readable = true;
                 TickAll(engine, 9.0, 209.0, 210.0, 211.0, 212.0, 213.0);
-                Assert.Single((await DrainAsync(client)).Errors);
+                Assert.Single((await DrainAsync(engine, client)).Errors);
             }
             finally
             {
@@ -193,7 +192,7 @@ namespace Sitrep.Host.IntegrationTests
                 WriteRows(engine, crewed);
                 TickAll(engine, 9.0, 201.0, 202.0, 203.0, 204.0, 205.0, 206.0, 207.0, 208.0);
 
-                Assert.Empty((await DrainAsync(client)).Errors);
+                Assert.Empty((await DrainAsync(engine, client)).Errors);
                 Assert.Equal(Craft, (await SendFromHereAsync(client, "inactive")).Vantage);
             }
             finally
@@ -215,7 +214,7 @@ namespace Sitrep.Host.IntegrationTests
             await client.SendAsync(EnvelopeCodec.WriteSetVantage(new SetVantage { CentreId = Craft }));
             await SubscribeAsync(client, HomeLedgerTestUplink.CraftTopic, Timeout);
             TickAll(engine, 6.0, 2.0, 200.0);
-            var (errors, frames) = await DrainAsync(client);
+            var (errors, frames) = await DrainAsync(engine, client);
             Assert.Empty(errors);
             Assert.Contains(frames, f => f.Topic == HomeLedgerTestUplink.CraftTopic && f.Meta.Vantage == Craft);
             return client;
@@ -261,21 +260,12 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>Everything the client was sent until the line went quiet, the refusals apart from the readings.</summary>
-        private static async Task<(List<ErrorMsg> Errors, List<StreamData> Frames)> DrainAsync(TestClient client)
+        private static async Task<(List<ErrorMsg> Errors, List<StreamData> Frames)> DrainAsync(ChannelEngine engine, TestClient client)
         {
             var errors = new List<ErrorMsg>();
             var frames = new List<StreamData>();
-            while (true)
+            foreach (var raw in await ReceiveAllSentAsync(engine, client))
             {
-                string raw;
-                try
-                {
-                    raw = await client.ReceiveAsync(Quiet);
-                }
-                catch (OperationCanceledException)
-                {
-                    return (errors, frames);
-                }
                 switch (EnvelopeCodec.ParseServerMessage(raw))
                 {
                     case ErrorMsg error:
@@ -286,6 +276,7 @@ namespace Sitrep.Host.IntegrationTests
                         break;
                 }
             }
+            return (errors, frames);
         }
 
         private static bool FastDemand(ChannelEngine engine) =>

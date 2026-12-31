@@ -18,7 +18,6 @@ namespace Sitrep.Host.IntegrationTests
     public class ActiveVesselSwitchBlackoutTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string VesselA = "aaaaaaaa-0000-0000-0000-000000000000";
         private const string VesselB = "bbbbbbbb-0000-0000-0000-000000000000";
 
@@ -55,7 +54,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, Snap(ut, VesselA, connected: false, delay: 0.0, onboard: ut));
                 }
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 Tick(engine, Snap(5.0, VesselB, connected: true, delay: 1.0, onboard: 50.0));
                 foreach (var ut in new[] { 6.0, 7.0, 8.0 })
@@ -63,7 +62,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, Snap(ut, VesselB, connected: true, delay: 1.0, onboard: 50.0));
                 }
 
-                var frames = (await DrainAllStreamDataAsync(client, Quiet))
+                var frames = (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic && f.Payload != null)
                     .Select(f => Convert.ToDouble(f.Payload))
                     .ToList();
@@ -91,7 +90,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, Snap(ut, VesselA, connected: true, delay: 1.0, onboard: 7.0));
                 }
-                var before = await DrainAllStreamDataAsync(client, Quiet);
+                var before = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(before, f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic && f.Payload != null);
 
                 foreach (var ut in new[] { 4.0, 5.0, 6.0 })
@@ -99,7 +98,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, Snap(ut, VesselB, connected: false, delay: 0.0));
                 }
 
-                var after = (await DrainAllStreamDataAsync(client, Quiet))
+                var after = (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic)
                     .ToList();
                 Assert.NotEmpty(after);
@@ -126,13 +125,13 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, Snap(ut, VesselA, connected: true, delay: 1.0, onboard: 7.0));
                 }
-                var before = await DrainAllStreamDataAsync(client, Quiet);
+                var before = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(before, f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic && f.Payload != null);
 
                 Tick(engine, Snap(4.0, VesselB, connected: true, delay: 30.0));
                 Tick(engine, Snap(5.0, VesselB, connected: true, delay: 30.0, onboard: 50.0));
 
-                var after = (await DrainAllStreamDataAsync(client, Quiet))
+                var after = (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic)
                     .ToList();
                 Assert.NotEmpty(after);

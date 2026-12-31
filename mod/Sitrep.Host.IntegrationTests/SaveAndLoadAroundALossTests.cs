@@ -201,12 +201,18 @@ namespace Sitrep.Host.IntegrationTests
                 await DrainAsync();
             }
 
-            private Task DrainAsync() => Task.WhenAll(
-                _screens.Select(screen => DrainAsync(screen.Key, screen.Value)).Append(World.TakeInAllSentAsync()));
+            private async Task DrainAsync()
+            {
+                await World.SettleAsync();
+                foreach (var screen in _screens)
+                {
+                    await DrainAsync(screen.Key, screen.Value);
+                }
+            }
 
             private async Task DrainAsync(string centre, TestClient screen)
             {
-                foreach (var raw in await ReceiveAllSentAsync(screen, TestBudgets.Op))
+                foreach (var raw in await ReceiveAllSentAsync(Engine, screen))
                 {
                     using var doc = JsonDocument.Parse(raw);
                     var frame = doc.RootElement;

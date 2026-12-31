@@ -1478,7 +1478,6 @@ namespace Sitrep.Host.IntegrationTests
     internal sealed class ReckonedVantageWorld : IAsyncDisposable
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private bool _watchTelemetry;
         private TestClient _home = null!;
@@ -1641,36 +1640,18 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        /// <summary>Waits for both sockets to go quiet and takes in everything that arrived.</summary>
+        /// <summary>Takes in everything both screens have been sent up to now.</summary>
         public async Task SettleAsync()
         {
-            await Task.WhenAll(DrainAsync(_home, Home), DrainAsync(_far, Far));
+            var sent = await ReceiveAllSentAsync(Engine, new[] { _home, _far });
+            TakeIn(sent[0], Home);
+            TakeIn(sent[1], Far);
         }
 
-        /// <summary>Takes in everything both sockets have been sent, for a world that sends nothing between its ticks.</summary>
-        public Task TakeInAllSentAsync() => Task.WhenAll(TakeInAllSentAsync(_home, Home), TakeInAllSentAsync(_far, Far));
-
-        private static async Task TakeInAllSentAsync(TestClient client, CentreView view)
+        private static void TakeIn(List<string> received, CentreView view)
         {
-            foreach (var raw in await ReceiveAllSentAsync(client, Timeout))
+            foreach (var raw in received)
             {
-                TakeIn(raw, view);
-            }
-        }
-
-        private static async Task DrainAsync(TestClient client, CentreView view)
-        {
-            while (true)
-            {
-                string raw;
-                try
-                {
-                    raw = await client.ReceiveAsync(Quiet);
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
                 TakeIn(raw, view);
             }
         }
@@ -1737,8 +1718,8 @@ namespace Sitrep.Host.IntegrationTests
             return (client, new CentreView());
         }
 
-        /// <summary>Waits for <paramref name="client"/>'s socket to go quiet and takes in everything that arrived.</summary>
-        public static Task SettleAsync(TestClient client, CentreView view) => DrainAsync(client, view);
+        /// <summary>Takes in everything <paramref name="client"/> has been sent up to now.</summary>
+        public async Task SettleAsync(TestClient client, CentreView view) => TakeIn(await ReceiveAllSentAsync(Engine, client), view);
 
         private async Task<TestClient> ConnectAtAsync(string centre)
         {

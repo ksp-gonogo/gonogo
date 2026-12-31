@@ -29,7 +29,6 @@ namespace Sitrep.Host.IntegrationTests
     public class MiddlemanDestructionTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const string Topic = ConnectivityHorizonTestUplink.DelayedTopic;
 
@@ -57,7 +56,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 // Only the UT 1 sample has arrived (1 + 4 = 5). Four are still
                 // crossing the old path when the relay dies.
-                var throughUt5 = await DrainAllStreamDataAsync(client, Quiet);
+                var throughUt5 = await DrainAllStreamDataAsync(engine, client);
                 Assert.Equal(
                     new[] { 1.0 },
                     throughUt5.Where(f => f.Topic == Topic).Select(f => f.Meta.ValidAt).ToArray());
@@ -73,7 +72,7 @@ namespace Sitrep.Host.IntegrationTests
                         ? ConnectivityHorizonTestUplink.Snapshot(ut, connected: false, delay: 4.0, delayed: 10.0 + ut, breakOut: breakOut)
                         : ConnectivityHorizonTestUplink.Snapshot(ut, connected: false, delay: 4.0, delayed: 10.0 + ut);
                     engine.TickAndWait(ut, snapshot, Timeout);
-                    var frames = await DrainAllStreamDataAsync(client, Quiet);
+                    var frames = await DrainAllStreamDataAsync(engine, client);
                     byTick[ut] = frames.Where(f => f.Topic == Topic).Select(f => f.Meta.ValidAt).ToList();
                 }
                 return byTick;

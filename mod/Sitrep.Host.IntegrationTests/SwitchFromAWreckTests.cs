@@ -84,7 +84,7 @@ namespace Sitrep.Host.IntegrationTests
                         : ut < SwitchAt ? AtTheWreck(ut) : Flying(Other, ut, inContact ? OtherDelay : (double?)null);
                     TickAndWaitForOutboxes(engine, ut, snapshot, TestBudgets.Op);
                 }
-                return (await DrainAllStreamDataAsync(home, TestBudgets.Quiet))
+                return (await DrainAllStreamDataAsync(engine, home))
                     .Where(frame => frame.Topic == Flight && frame.Payload != null && Convert.ToDouble(frame.Payload) >= 1e6)
                     .Select(frame => (frame.Meta.ValidAt, frame.Meta.DeliveredAt))
                     .ToList();

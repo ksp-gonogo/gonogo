@@ -85,8 +85,8 @@ namespace Sitrep.Host.IntegrationTests
             engine.WriteCraftSnapshot(vessel, CraftLaneSnapshot.Of(ut, Entry(vessel), groups: mark == null ? null : Systems(mark.Value)));
         }
 
-        private static async Task<List<Frame>> Frames(TestClient client, string topic) =>
-            (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+        private static async Task<List<Frame>> Frames(ChannelEngine engine, TestClient client, string topic) =>
+            (await DrainAllStreamDataAsync(engine, client))
             .Where(frame => frame.Topic == topic && frame.Payload != null)
             .Select(frame => new Frame(JsonSerializer.Serialize(frame.Payload), frame.Meta.ValidAt, frame.Meta.DeliveredAt))
             .ToList();
@@ -132,10 +132,10 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     Fly(engine, ut, VesselA, OfA);
                 }
-                await Frames(client, topic);
+                await Frames(engine, client, topic);
 
                 Fly(engine, 1101.0, VesselB, OfBLater);
-                var atSwitch = await Frames(client, topic);
+                var atSwitch = await Frames(engine, client, topic);
                 Assert.NotEmpty(atSwitch);
                 Assert.All(atSwitch, f => Assert.Contains(Said(topic, OfB), f.Payload));
 
@@ -143,7 +143,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Fly(engine, ut, VesselB, OfBLater);
                 }
-                var after = await Frames(client, topic);
+                var after = await Frames(engine, client, topic);
                 Assert.All(atSwitch.Concat(after), f => Assert.True(f.DeliveredAt - f.ValidAt >= Delay - 0.01));
                 Assert.Equal(1050.0, after.First(f => f.Payload.Contains(Said(topic, OfBLater))).ValidAt);
             });
@@ -165,10 +165,10 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     Fly(engine, ut, VesselA, OfA);
                 }
-                await Frames(client, topic);
+                await Frames(engine, client, topic);
 
                 Fly(engine, 1401.0, VesselB, OfBLater);
-                var atSwitch = await Frames(client, topic);
+                var atSwitch = await Frames(engine, client, topic);
 
                 Assert.NotEmpty(atSwitch);
                 Assert.All(atSwitch, f => Assert.Contains(Said(topic, OfB), f.Payload));
@@ -201,7 +201,7 @@ namespace Sitrep.Host.IntegrationTests
             With(topic, Stock, async (engine, client) =>
             {
                 await FarCraftThenSwitch(engine, client, topic);
-                var atSwitch = await Frames(client, topic);
+                var atSwitch = await Frames(engine, client, topic);
                 Assert.NotEmpty(atSwitch);
                 Assert.All(atSwitch, f => Assert.Contains(Said(topic, OfB), f.Payload));
                 Assert.All(atSwitch, f => Assert.True(f.DeliveredAt - f.ValidAt >= Delay - 0.01));
@@ -212,7 +212,7 @@ namespace Sitrep.Host.IntegrationTests
             With(PartsViewProvider.PowerTopic, Stock, async (engine, client) =>
             {
                 await FarCraftThenSwitch(engine, client, PartsViewProvider.PowerTopic);
-                Assert.Empty(await Frames(client, PartsViewProvider.PowerTopic));
+                Assert.Empty(await Frames(engine, client, PartsViewProvider.PowerTopic));
             });
 
         private static async Task FarCraftThenSwitch(ChannelEngine engine, TestClient client, string topic)
@@ -226,7 +226,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 Fly(engine, ut, VesselA, OfA);
             }
-            await Frames(client, topic);
+            await Frames(engine, client, topic);
             Fly(engine, 1301.0, VesselB, OfBLater);
         }
 
@@ -251,7 +251,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 Fly(engine, ut, VesselA, OfA);
             }
-            await Frames(client, topic);
+            await Frames(engine, client, topic);
             Fly(engine, 1401.0, VesselB, OfBLater);
         }
 
@@ -268,7 +268,7 @@ namespace Sitrep.Host.IntegrationTests
             With(topic, Stock, async (engine, client) =>
             {
                 await FlownThenOnRailsThenSwitch(engine, client, topic, Systems(OfB), SavedSystems(OfB));
-                var atSwitch = await Frames(client, topic);
+                var atSwitch = await Frames(engine, client, topic);
 
                 Assert.NotEmpty(atSwitch);
                 Assert.All(atSwitch, f => Assert.Contains(Said(topic, OfB), f.Payload));
@@ -288,7 +288,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 await FlownThenOnRailsThenSwitch(
                     engine, client, BreakingGroundViewProvider.RoboticsTopic, WithRotor(Systems(OfB), 4321.5), WithRotor(SavedSystems(OfB), null));
-                var atSwitch = await Frames(client, BreakingGroundViewProvider.RoboticsTopic);
+                var atSwitch = await Frames(engine, client, BreakingGroundViewProvider.RoboticsTopic);
 
                 Assert.NotEmpty(atSwitch);
                 Assert.All(atSwitch, f => Assert.Contains("4321.5", f.Payload));
@@ -307,7 +307,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 await FlownThenOnRailsThenSwitch(
                     engine, client, ScienceViewProvider.ExperimentsTopic, WithResult(Systems(OfB), 4321.5), WithResult(SavedSystems(OfB), null));
-                var atSwitch = await Frames(client, ScienceViewProvider.ExperimentsTopic);
+                var atSwitch = await Frames(engine, client, ScienceViewProvider.ExperimentsTopic);
 
                 Assert.NotEmpty(atSwitch);
                 Assert.All(atSwitch, f => Assert.Contains("4321.5", f.Payload));
@@ -345,7 +345,7 @@ namespace Sitrep.Host.IntegrationTests
                     Fly(engine, ut, VesselB, OfBLater);
                 }
 
-                var frames = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet)).Where(f => f.Topic == topic).ToList();
+                var frames = (await DrainAllStreamDataAsync(engine, client)).Where(f => f.Topic == topic).ToList();
                 var none = frames.First(f => JsonSerializer.Serialize(f.Payload) is "null" or "[]" or "{\"available\":null}");
                 Assert.Equal(1050.0, none.Meta.ValidAt);
                 Assert.Contains(frames, f => f.Meta.ValidAt < 1050.0 && JsonSerializer.Serialize(f.Payload).Contains(Said(topic, OfB)));
@@ -363,10 +363,10 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     Fly(engine, ut, VesselA, OfA);
                 }
-                Assert.Contains(await Frames(client, ScienceViewProvider.ExperimentsTopic), f => f.Payload.Contains("flown craft only"));
+                Assert.Contains(await Frames(engine, client, ScienceViewProvider.ExperimentsTopic), f => f.Payload.Contains("flown craft only"));
 
                 Fly(engine, 1101.0, VesselB, OfB);
-                Assert.Empty(await Frames(client, ScienceViewProvider.ExperimentsTopic));
+                Assert.Empty(await Frames(engine, client, ScienceViewProvider.ExperimentsTopic));
             });
 
         private sealed class NoActuator : IScienceActuator

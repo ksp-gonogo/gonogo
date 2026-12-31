@@ -36,13 +36,13 @@ namespace Sitrep.Host.IntegrationTests
             game.ActiveEnd = CraftEnd.Destroyed;
             game.ActiveDestroyed = true;
             Run(world, Lost, Lost + Delay - 5.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.Contains(ScriptedContactGame.Active, view.Latest(ContactPlanSource.RouteTopic));
             Assert.Equal(JsonValueKind.True, Linked(view));
 
             Run(world, Lost + Delay - 4.0, Lost + Delay + 70.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.NotEqual(JsonValueKind.Null, view.Vessel(Craft)!.Value.GetProperty("endedUt").ValueKind);
             Assert.Equal(JsonValueKind.False, Linked(view));

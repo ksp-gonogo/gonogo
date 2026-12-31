@@ -16,7 +16,6 @@ namespace Sitrep.Host.IntegrationTests
     public class KeyRoutedRepointTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string Topic = "routed.core1";
 
         [Fact]
@@ -33,14 +32,14 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(client, Topic, Timeout);
                 Tick(engine, 1.0);
                 Tick(engine, 2.0);
-                Assert.NotEmpty(await DrainAllStreamDataAsync(client, Quiet));
+                Assert.NotEmpty(await DrainAllStreamDataAsync(engine, client));
 
                 uplink.Place("core1", "craftB");
                 Tick(engine, 3.0);
                 Tick(engine, 4.0);
                 Tick(engine, 5.0);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == Topic && PayloadAt(f) >= 3.0);
             }
             finally
@@ -65,8 +64,8 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(second, Topic, Timeout);
                 Tick(engine, 1.0);
                 Tick(engine, 2.0);
-                await DrainAllStreamDataAsync(first, Quiet);
-                await DrainAllStreamDataAsync(second, Quiet);
+                await DrainAllStreamDataAsync(engine, first);
+                await DrainAllStreamDataAsync(engine, second);
 
                 uplink.Place("core1", "craftB");
                 Tick(engine, 3.0);
@@ -75,7 +74,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 foreach (var client in new[] { first, second })
                 {
-                    var frames = await DrainAllStreamDataAsync(client, Quiet);
+                    var frames = await DrainAllStreamDataAsync(engine, client);
                     Assert.Contains(frames, f => f.Topic == Topic && PayloadAt(f) >= 3.0);
                 }
             }
@@ -99,7 +98,7 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(client, Topic, Timeout);
                 Tick(engine, 1.0);
                 Tick(engine, 2.0);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 uplink.Unplace("core1");
                 Tick(engine, 3.0);
@@ -108,7 +107,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 5.0);
                 Tick(engine, 6.0);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == Topic && PayloadAt(f) >= 4.0);
             }
             finally

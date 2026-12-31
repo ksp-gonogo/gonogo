@@ -120,7 +120,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 10.0 + HomeDelay + 1.0, craft: 2.0);
                 Tick(engine, 10.0 + HomeDelay + 2.0, craft: 2.0);
 
-                var before = await WsTestHarness.DrainAllStreamDataAsync(seated, TestBudgets.Quiet);
+                var before = await WsTestHarness.DrainAllStreamDataAsync(engine, seated);
                 Assert.DoesNotContain(before, f => f.Topic == HomeLedgerTestUplink.CraftTopic);
                 Assert.Equal(2.0, System.Convert.ToDouble(Read(engine, Home, 10.0 + HomeDelay + 2.0)));
 
@@ -130,7 +130,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 304.0, craft: 9.0);
                 Tick(engine, 306.0, craft: 9.0);
 
-                var after = await WsTestHarness.DrainAllStreamDataAsync(seated, TestBudgets.Quiet);
+                var after = await WsTestHarness.DrainAllStreamDataAsync(engine, seated);
                 var heard = Assert.Single(after, f => f.Topic == HomeLedgerTestUplink.CraftTopic);
                 Assert.Equal(300.0, heard.Meta.ValidAt);
                 Assert.Equal(305.0, heard.Meta.DeliveredAt);

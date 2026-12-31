@@ -128,7 +128,7 @@ namespace Sitrep.Host.IntegrationTests
 
             var (late, view) = await world.SitDownAtAsync(ScriptedContactGame.Home, Parts);
             await using var second = late;
-            await ReckonedVantageWorld.SettleAsync(late, view);
+            await world.SettleAsync(late, view);
 
             Assert.Equal("null", view.Latest(Parts));
         }

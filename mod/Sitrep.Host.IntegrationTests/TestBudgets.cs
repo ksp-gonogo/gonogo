@@ -65,6 +65,15 @@ namespace Sitrep.Host.IntegrationTests
             TimeSpan.FromMilliseconds(ReadDouble("SITREP_TEST_QUIET_MS", 1500.0));
 
         /// <summary>
+        /// Set <c>SITREP_TEST_PROVE_DRAINS=1</c> to have every read of what was
+        /// sent also wait out <see cref="Quiet"/>, and fail if anything still
+        /// arrives. Slow, and the check to run after a change to how frames
+        /// leave the engine or to how a test reads them.
+        /// </summary>
+        public static readonly bool ProveDrains =
+            Environment.GetEnvironmentVariable("SITREP_TEST_PROVE_DRAINS") == "1";
+
+        /// <summary>
         /// Poll deadline the fixture-generator tests give their reader loop
         /// between ticks. Was 2s.
         /// </summary>

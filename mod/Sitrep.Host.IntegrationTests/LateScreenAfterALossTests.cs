@@ -67,7 +67,7 @@ namespace Sitrep.Host.IntegrationTests
             var (client, view) = await world.SitDownAtAsync(centre, Topics);
             await using var seated = client;
             Fly(world, 1301.0, 1305.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.InRange(Shown(view, PerCraft), Lost - 1.0, Lost);
             Assert.InRange(Shown(view, OfTheActiveCraft), Lost - 1.0, Lost);

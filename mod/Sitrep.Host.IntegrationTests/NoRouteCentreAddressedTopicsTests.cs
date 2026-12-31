@@ -49,7 +49,7 @@ namespace Sitrep.Host.IntegrationTests
                 game.ActiveValue = ut;
                 world.Tick(ut);
             }
-            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+            await Task.WhenAll(world.SettleAsync(), world.SettleAsync(client, view));
 
             Assert.Null(view.Latest(ScriptedContactUplink.ActiveTelemetryTopic));
             Assert.True(NoRoute(view));
@@ -76,7 +76,7 @@ namespace Sitrep.Host.IntegrationTests
                 game.ActiveValue = ut;
                 world.Tick(ut);
             }
-            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+            await Task.WhenAll(world.SettleAsync(), world.SettleAsync(client, view));
 
             using var doc = JsonDocument.Parse(view.Latest(ContactPlanSource.DelayTopic)!);
             Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("oneWaySeconds").ValueKind);
@@ -98,7 +98,7 @@ namespace Sitrep.Host.IntegrationTests
                 world.Game.ActiveValue = ut;
                 world.Tick(ut);
             }
-            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+            await Task.WhenAll(world.SettleAsync(), world.SettleAsync(client, view));
 
             Assert.DoesNotContain(Centre, Listed(view));
             Assert.False(NoRoute(view));

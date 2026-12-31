@@ -24,7 +24,6 @@ namespace Sitrep.Host.IntegrationTests
     public class CraftLaneSwitchTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string VesselA = "aaaaaaaa-0000-0000-0000-000000000000";
         private const string VesselB = "bbbbbbbb-0000-0000-0000-000000000000";
         private const string Topic = "craft-lane-test.flight";
@@ -156,8 +155,8 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<List<(double Value, double ValidAt, double DeliveredAt)>> Frames(TestClient client) =>
-            (await DrainAllStreamDataAsync(client, Quiet))
+        private static async Task<List<(double Value, double ValidAt, double DeliveredAt)>> Frames(ChannelEngine engine, TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client))
                 .Where(f => f.Topic == Topic && f.Payload != null)
                 .Select(f => (Convert.ToDouble(f.Payload), f.Meta.ValidAt, f.Meta.DeliveredAt))
                 .ToList();
@@ -166,8 +165,8 @@ namespace Sitrep.Host.IntegrationTests
             new CommsLink { Connected = connected, Meta = new PayloadMeta { Source = "vessel:" + craft } };
 
         /// <summary>Every frame a screen has been sent since the last drain: the craft readings, and the links each naming its craft.</summary>
-        private static async Task<(List<(double Value, double ValidAt, double DeliveredAt)> Readings, List<(string Craft, bool? Connected, double ValidAt, double DeliveredAt)> Links)> Both(TestClient client) =>
-            Split(await DrainAllStreamDataAsync(client, Quiet));
+        private static async Task<(List<(double Value, double ValidAt, double DeliveredAt)> Readings, List<(string Craft, bool? Connected, double ValidAt, double DeliveredAt)> Links)> Both(ChannelEngine engine, TestClient client) =>
+            Split(await DrainAllStreamDataAsync(engine, client));
 
         private static (List<(double Value, double ValidAt, double DeliveredAt)> Readings, List<(string Craft, bool? Connected, double ValidAt, double DeliveredAt)> Links) Split(List<StreamData<object?>> drained)
         {
@@ -219,13 +218,13 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     world.Tick(ut);
                 }
-                var beforeSwitch = await Frames(client);
+                var beforeSwitch = await Frames(engine, client);
                 Assert.NotEmpty(beforeSwitch);
                 Assert.All(beforeSwitch, f => Assert.Equal(VesselA, CraftOf(f.Value)));
 
                 world.Active = VesselB;
                 world.Tick(1101.0);
-                var atSwitch = await Frames(client);
+                var atSwitch = await Frames(engine, client);
                 var firstOfB = atSwitch.Where(f => CraftOf(f.Value) == VesselB).ToList();
                 Assert.True(firstOfB.Count > 0, "the switch to B showed no reading of B, though B's lane held readings its light had brought");
                 // The re-point lands before the tick moves the clock from 1100, so the screen is handed what had reached it by 1100, then what lands by 1101.
@@ -236,11 +235,11 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     world.Tick(ut);
                 }
-                var whileB = await Frames(client);
+                var whileB = await Frames(engine, client);
 
                 world.Active = VesselA;
                 world.Tick(1151.0);
-                var backAtA = await Frames(client);
+                var backAtA = await Frames(engine, client);
                 var firstOfA = backAtA.Where(f => CraftOf(f.Value) == VesselA).ToList();
                 Assert.True(firstOfA.Count > 0, "the switch back to A showed no reading of A, though A's lane kept recording while B was flown");
                 Assert.True(firstOfA.Max(f => f.ValidAt) >= 1150.0 - delayA, "A was shown only as of UT " + firstOfA.Max(f => f.ValidAt));
@@ -250,7 +249,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     world.Tick(ut);
                 }
-                var after = await Frames(client);
+                var after = await Frames(engine, client);
 
                 NoneEarly(beforeSwitch.Concat(atSwitch).Concat(whileB).Concat(backAtA).Concat(after), world.Delays);
                 Assert.All(whileB, f => Assert.Equal(VesselB, CraftOf(f.Value)));
@@ -276,7 +275,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Snap(ut, VesselA, null), Timeout);
                 }
-                Assert.Empty(await Frames(client));
+                Assert.Empty(await Frames(engine, client));
 
                 for (var ut = 1002.0; ut <= 1012.0; ut += 1.0)
                 {
@@ -284,7 +283,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 Assert.Equal(
                     new[] { (1000.0, 1010.0), (1001, 1011), (1002, 1012) },
-                    (await Frames(client)).Select(f => (f.ValidAt, f.DeliveredAt)));
+                    (await Frames(engine, client)).Select(f => (f.ValidAt, f.DeliveredAt)));
             }
             finally
             {
@@ -333,7 +332,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     for (var i = 0; i < screens.Length; i++)
                     {
-                        var (readings, linkFrames) = await Both(screens[i]);
+                        var (readings, linkFrames) = await Both(engine, screens[i]);
                         seen[i].AddRange(readings);
                         links[i].AddRange(linkFrames);
                     }
@@ -343,7 +342,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     for (var i = 0; i < screens.Length; i++)
                     {
-                        var (fresh, freshLinks) = await Both(screens[i]);
+                        var (fresh, freshLinks) = await Both(engine, screens[i]);
                         seen[i].AddRange(fresh);
                         links[i].AddRange(freshLinks);
                         Assert.True(
@@ -455,7 +454,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     world.Tick(ut);
                 }
-                seen.AddRange(await Frames(client));
+                seen.AddRange(await Frames(engine, client));
 
                 world.Active = VesselB;
                 world.TickOnBusySockets(ToB);
@@ -463,7 +462,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     world.Tick(ut);
                 }
-                seen.AddRange(await Frames(client));
+                seen.AddRange(await Frames(engine, client));
 
                 world.Active = VesselA;
                 world.Tick(BackToA);
@@ -471,7 +470,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     world.Tick(ut);
                 }
-                seen.AddRange(await Frames(client));
+                seen.AddRange(await Frames(engine, client));
 
                 var history = seen.Where(f => CraftOf(f.Value) == VesselA).Select(f => f.ValidAt).Distinct().OrderBy(v => v).ToList();
                 for (var i = 1; i < history.Count; i++)
@@ -520,11 +519,11 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     world.Tick(ut);
                 }
-                await Both(client);
+                await Both(engine, client);
 
                 world.Active = VesselB;
                 world.Tick(ToB);
-                var drained = await DrainAllStreamDataAsync(client, Quiet);
+                var drained = await DrainAllStreamDataAsync(engine, client);
                 var (_, links) = Split(drained);
 
                 var shown = links.Where(l => l.Craft == VesselB).ToList();
@@ -587,8 +586,8 @@ namespace Sitrep.Host.IntegrationTests
                     world.Tick(ut);
                 }
 
-                var (readings, seatLinks) = await Both(seat);
-                var (_, groundLinks) = await Both(ground);
+                var (readings, seatLinks) = await Both(engine, seat);
+                var (_, groundLinks) = await Both(engine, ground);
 
                 Assert.True(
                     readings.Any(f => f.ValidAt > LostAt && f.DeliveredAt - f.ValidAt < 0.01),
@@ -663,21 +662,21 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     world.Tick(ut);
                 }
-                var atNear = await Delivered(client);
+                var atNear = await Delivered(engine, client);
 
                 var atFar = await MoveTo(Far);
                 for (var ut = ToFar + Step; ut <= BackToNear; ut += Step)
                 {
                     world.Tick(ut);
                 }
-                atFar.AddRange(await Delivered(client));
+                atFar.AddRange(await Delivered(engine, client));
 
                 var backAtNear = await MoveTo(Near);
                 for (var ut = BackToNear + Step; ut <= End; ut += Step)
                 {
                     world.Tick(ut);
                 }
-                backAtNear.AddRange(await Delivered(client));
+                backAtNear.AddRange(await Delivered(engine, client));
 
                 var delays = new Dictionary<string, double> { [Near] = NearDelay, [Far] = FarDelay };
                 void NoneEarly(IEnumerable<(double ValidAt, double DeliveredAt, string Vantage)> frames)
@@ -776,7 +775,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     world.Tick(ut);
                 }
-                shown.AddRange(await Delivered(client));
+                shown.AddRange(await Delivered(engine, client));
 
                 // The far centre's newest reading is queued on the busy socket as the screen moves.
                 engine.HoldLatestFrames(true);
@@ -797,7 +796,7 @@ namespace Sitrep.Host.IntegrationTests
                 // The socket takes the reading it held before the next one is delivered, which would replace it.
                 WaitForOutboxes(engine, Timeout);
                 world.Tick(BackToNear + 2 * Step);
-                shown.AddRange(await Delivered(client));
+                shown.AddRange(await Delivered(engine, client));
 
                 var history = shown.Select(f => f.ValidAt).Distinct().OrderBy(v => v).ToList();
                 for (var i = 1; i < history.Count; i++)
@@ -818,8 +817,8 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>Each craft reading a screen has been sent since the last drain, with the centre it was delivered to.</summary>
-        private static async Task<List<(double ValidAt, double DeliveredAt, string Vantage)>> Delivered(TestClient client) =>
-            (await DrainAllStreamDataAsync(client, Quiet))
+        private static async Task<List<(double ValidAt, double DeliveredAt, string Vantage)>> Delivered(ChannelEngine engine, TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client))
                 .Where(f => f.Topic == Topic && f.Payload != null)
                 .Select(f => (f.Meta.ValidAt, f.Meta.DeliveredAt, f.Meta.Vantage ?? ""))
                 .ToList();
@@ -923,13 +922,13 @@ namespace Sitrep.Host.IntegrationTests
                     engine.WriteCraftSnapshot(VesselB, CraftOnly(ut, VesselB));
                     TickAndWaitForOutboxes(engine, ut, Named(Snap(ut, VesselA, Delay), VesselA), Timeout);
                 }
-                await Frames(client);
+                await Frames(engine, client);
 
                 // The game names B; the vessel entry is still A's.
                 engine.SetVesselDelay(VesselB, Delay);
                 TickAndWaitForOutboxes(engine, 1021.0, Named(Snap(1021.0, VesselA, Delay), VesselB), Timeout);
 
-                var atSwitch = await Frames(client);
+                var atSwitch = await Frames(engine, client);
                 var ofB = atSwitch.Where(f => CraftOf(f.Value) == VesselB).ToList();
                 Assert.True(ofB.Count > 0, "the screen showed nothing of B on the tick the game named it");
                 Assert.All(ofB, f => Assert.True(f.DeliveredAt >= 1021.0, "B's reading was delivered at UT " + f.DeliveredAt + ", before the tick that named B"));
@@ -975,14 +974,14 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(ut);
                 }
-                seen.AddRange(await Frames(client));
+                seen.AddRange(await Frames(engine, client));
 
                 var ut2 = 1060.0;
                 foreach (var to in new[] { VesselB, VesselA, VesselB, VesselA })
                 {
                     named = to;
                     Tick(++ut2);
-                    var atSwitch = await Frames(client);
+                    var atSwitch = await Frames(engine, client);
                     seen.AddRange(atSwitch);
                     Assert.True(
                         atSwitch.Any(f => CraftOf(f.Value) == to),
@@ -992,7 +991,7 @@ namespace Sitrep.Host.IntegrationTests
                     {
                         Tick(++ut2);
                     }
-                    seen.AddRange(await Frames(client));
+                    seen.AddRange(await Frames(engine, client));
                 }
 
                 NoneEarly(seen, delays);
@@ -1030,11 +1029,11 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     TickAndWaitForOutboxes(engine, ut, Named(Snap(ut, VesselA, 5.0), VesselA), Timeout);
                 }
-                await Frames(client);
+                await Frames(engine, client);
 
                 TickAndWaitForOutboxes(engine, 1301.0, Named(Snap(1301.0, VesselA, 5.0), VesselB), Timeout);
 
-                var ofB = (await Frames(client)).Where(f => CraftOf(f.Value) == VesselB).ToList();
+                var ofB = (await Frames(engine, client)).Where(f => CraftOf(f.Value) == VesselB).ToList();
                 Assert.True(ofB.Count > 0, "the first switch to a craft on rails for five minutes showed nothing of it");
                 Assert.Equal(1270.0, ofB.Max(f => f.ValidAt), 3);
                 Assert.Contains(ofB, f => f.ValidAt <= 1000.0 + 30.0);
@@ -1071,11 +1070,11 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     TickAndWaitForOutboxes(engine, ut, Named(Snap(ut, VesselA, 5.0), VesselA), Timeout);
                 }
-                await Frames(client);
+                await Frames(engine, client);
 
                 TickAndWaitForOutboxes(engine, 2201.0, Named(Snap(2201.0, VesselA, 5.0), VesselB), Timeout);
 
-                var ofB = (await Frames(client)).Where(f => CraftOf(f.Value) == VesselB).ToList();
+                var ofB = (await Frames(engine, client)).Where(f => CraftOf(f.Value) == VesselB).ToList();
                 Assert.True(ofB.Count > 0, "the first switch to a craft showed nothing of it");
                 var span = ofB.Max(f => f.ValidAt) - ofB.Min(f => f.ValidAt);
                 Assert.True(span >= 600.0 - 30.0, "the screen was handed " + span + " UT of a craft it had never been shown");
@@ -1109,11 +1108,11 @@ namespace Sitrep.Host.IntegrationTests
                     engine.WriteCraftSnapshot(VesselB, CraftOnly(ut, VesselB));
                     TickAndWaitForOutboxes(engine, ut, Snap(ut, VesselA, 5.0), Timeout);
                 }
-                await Frames(client);
+                await Frames(engine, client);
 
                 TickAndWaitForOutboxes(engine, 1041.0, Snap(1041.0, VesselB, null), Timeout);
 
-                var atSwitch = await Frames(client);
+                var atSwitch = await Frames(engine, client);
                 Assert.DoesNotContain(atSwitch, f => CraftOf(f.Value) == VesselB);
             }
             finally
@@ -1137,7 +1136,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Snap(ut, VesselA, 5.0), Timeout);
                 }
-                await Frames(client);
+                await Frames(engine, client);
 
                 for (var ut = 1021.0; ut <= 1060.0; ut += 1.0)
                 {
@@ -1146,7 +1145,7 @@ namespace Sitrep.Host.IntegrationTests
                     TickAndWaitForOutboxes(engine, ut, dark, Timeout);
                 }
 
-                var whileDark = await Frames(client);
+                var whileDark = await Frames(engine, client);
                 Assert.DoesNotContain(whileDark, f => f.ValidAt >= 1021.0);
             }
             finally
@@ -1174,7 +1173,7 @@ namespace Sitrep.Host.IntegrationTests
                     TickAndWaitForOutboxes(engine, ut, Snap(ut, VesselA, 5.0), Timeout);
                 }
 
-                var frames = (await DrainAllStreamDataAsync(client, Quiet)).Where(f => f.Topic == savedTanks && f.Payload != null).ToList();
+                var frames = (await DrainAllStreamDataAsync(engine, client)).Where(f => f.Topic == savedTanks && f.Payload != null).ToList();
                 Assert.NotEmpty(frames);
                 Assert.All(frames, f => Assert.True(f.Meta.DeliveredAt - f.Meta.ValidAt >= 15.0 - 0.01, "saved tanks made at " + f.Meta.ValidAt + " arrived at " + f.Meta.DeliveredAt));
                 Assert.All(frames, f => Assert.Equal(f.Meta.ValidAt, Convert.ToDouble(f.Payload)));

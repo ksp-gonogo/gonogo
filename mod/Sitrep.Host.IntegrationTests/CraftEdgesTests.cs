@@ -262,8 +262,8 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(world, uts);
                 await Task.WhenAll(
                     world.SettleAsync(),
-                    ReckonedVantageWorld.SettleAsync(far.Client, far.View),
-                    ReckonedVantageWorld.SettleAsync(home.Client, home.View));
+                    world.SettleAsync(far.Client, far.View),
+                    world.SettleAsync(home.Client, home.View));
                 foreach (var (centre, view) in new[] { (Far, far.View), (Home, home.View) })
                 {
                     if (!view.Stamps.TryGetValue(ScriptedContactUplink.ActiveTelemetryTopic, out var sent))

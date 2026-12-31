@@ -24,7 +24,6 @@ namespace Sitrep.Host.IntegrationTests
     public class EngineStateCatchUpTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         /// <summary>Subscribes without discarding the catch-up the way the ack-only helper does, and returns once the engine has taken the subscription.</summary>
         private static async Task SubscribeRawAsync(ChannelEngine engine, TestClient client, string topic)
@@ -77,9 +76,9 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<string?> FirstFrameAsync(TestClient client, string topic)
+        private static async Task<string?> FirstFrameAsync(ChannelEngine engine, TestClient client, string topic)
         {
-            foreach (var frame in await DrainAllStreamDataAsync(client, Quiet))
+            foreach (var frame in await DrainAllStreamDataAsync(engine, client))
             {
                 if (frame.Topic == topic)
                 {
@@ -104,7 +103,7 @@ namespace Sitrep.Host.IntegrationTests
                     await SubscribeRawAsync(engine, early, ChannelEngine.UplinkGatesTopic);
                     engine.SampleCommandGatesAt(0.0);
                     engine.TickAndWait(1.0, new KspSnapshot { Ut = 1.0 }, Timeout);
-                    before = await FirstFrameAsync(early, ChannelEngine.UplinkGatesTopic);
+                    before = await FirstFrameAsync(engine, early, ChannelEngine.UplinkGatesTopic);
                 }
                 await NoSubscribersAsync(engine, ChannelEngine.UplinkGatesTopic);
                 Assert.NotNull(before);
@@ -117,7 +116,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SampleCommandGatesAt(10.0);
                 engine.TickAndWait(3.0, new KspSnapshot { Ut = 3.0 }, Timeout);
 
-                var first = await FirstFrameAsync(late, ChannelEngine.UplinkGatesTopic);
+                var first = await FirstFrameAsync(engine, late, ChannelEngine.UplinkGatesTopic);
                 Assert.NotNull(first);
                 Assert.NotEqual(before, first);
             }
@@ -140,7 +139,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     await SubscribeRawAsync(engine, early, ChannelEngine.UplinkPendingTopic);
                     engine.TickAndWait(0.0, PendingUplink.Snapshot(0.0), Timeout);
-                    Assert.NotNull(await FirstFrameAsync(early, ChannelEngine.UplinkPendingTopic));
+                    Assert.NotNull(await FirstFrameAsync(engine, early, ChannelEngine.UplinkPendingTopic));
                 }
                 await NoSubscribersAsync(engine, ChannelEngine.UplinkPendingTopic);
 
@@ -150,7 +149,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeRawAsync(engine, late, ChannelEngine.UplinkPendingTopic);
                 engine.TickAndWait(2.0, PendingUplink.Snapshot(2.0), Timeout);
-                var first = await FirstFrameAsync(late, ChannelEngine.UplinkPendingTopic);
+                var first = await FirstFrameAsync(engine, late, ChannelEngine.UplinkPendingTopic);
 
                 Assert.NotNull(first);
                 Assert.Contains("run.", first);
@@ -182,7 +181,7 @@ namespace Sitrep.Host.IntegrationTests
                     await SubscribeRawAsync(engine, early, topic);
                     engine.SampleModSettings("save");
                     engine.TickAndWait(1.0, new KspSnapshot { Ut = 1.0 }, Timeout);
-                    before = await FirstFrameAsync(early, topic);
+                    before = await FirstFrameAsync(engine, early, topic);
                 }
                 await NoSubscribersAsync(engine, topic);
                 Assert.NotNull(before);
@@ -194,7 +193,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeRawAsync(engine, late, topic);
                 engine.TickAndWait(6.0, new KspSnapshot { Ut = 6.0 }, Timeout);
-                var first = await FirstFrameAsync(late, topic);
+                var first = await FirstFrameAsync(engine, late, topic);
 
                 Assert.NotNull(first);
                 Assert.NotEqual(before, first);
@@ -219,7 +218,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     await SubscribeRawAsync(engine, early, ChannelEngine.ChannelsTopic);
                     engine.TickAndWait(1.0, new KspSnapshot { Ut = 1.0 }, Timeout);
-                    before = await FirstFrameAsync(early, ChannelEngine.ChannelsTopic);
+                    before = await FirstFrameAsync(engine, early, ChannelEngine.ChannelsTopic);
                 }
                 await NoSubscribersAsync(engine, ChannelEngine.ChannelsTopic);
                 Assert.NotNull(before);
@@ -234,7 +233,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeRawAsync(engine, late, ChannelEngine.ChannelsTopic);
                 engine.TickAndWait(4.0, new KspSnapshot { Ut = 4.0 }, Timeout);
-                var first = await FirstFrameAsync(late, ChannelEngine.ChannelsTopic);
+                var first = await FirstFrameAsync(engine, late, ChannelEngine.ChannelsTopic);
 
                 Assert.NotNull(first);
                 Assert.NotEqual(before, first);

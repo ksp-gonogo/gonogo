@@ -30,7 +30,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var _ = home;
             await using var __ = far;
             world.Tick(T0);
-            await Task.WhenAll(ReckonedVantageWorld.SettleAsync(home, atHome), ReckonedVantageWorld.SettleAsync(far, atFar));
+            await Task.WhenAll(world.SettleAsync(home, atHome), world.SettleAsync(far, atFar));
 
             world.Engine.DispatchCommandAndWait(ScriptedContactUplink.RelayCommand, "x", Home, _ => { }, TestBudgets.Op);
             var real = world.Game.RelayFromHomeSeconds;
@@ -38,11 +38,11 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await Task.WhenAll(ReckonedVantageWorld.SettleAsync(home, atHome), ReckonedVantageWorld.SettleAsync(far, atFar));
+            await Task.WhenAll(world.SettleAsync(home, atHome), world.SettleAsync(far, atFar));
             Assert.Equal(0, Events(atHome));
 
             world.Tick(T0 + (2.0 * real) + 1.0);
-            await Task.WhenAll(ReckonedVantageWorld.SettleAsync(home, atHome), ReckonedVantageWorld.SettleAsync(far, atFar));
+            await Task.WhenAll(world.SettleAsync(home, atHome), world.SettleAsync(far, atFar));
 
             // The command ran at the relay one light-time out, and the report of
             // it came home one light-time after that.
@@ -58,14 +58,14 @@ namespace Sitrep.Host.IntegrationTests
             var (late, atLate) = await world.SitDownAtAsync(Home, Journey);
             await using var ___ = late;
             world.Tick(T0 + (2.0 * real) + 2.0);
-            await ReckonedVantageWorld.SettleAsync(late, atLate);
+            await world.SettleAsync(late, atLate);
             Assert.Equal(1, Events(atLate));
 
             // And it is owed again on its keyframe interval while it holds still.
             await Task.Delay(1100);
             world.Tick(T0 + (2.0 * real) + 100.0);
             world.Tick(T0 + (2.0 * real) + 101.0);
-            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(home, atHome));
+            await Task.WhenAll(world.SettleAsync(), world.SettleAsync(home, atHome));
             Assert.True(atHome.Stamps[Journey].ValidAt >= T0 + (2.0 * real) + 100.0, "the journey was last said at " + atHome.Stamps[Journey].ValidAt);
         }
 

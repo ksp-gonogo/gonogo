@@ -49,10 +49,10 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     world.Tick(ut);
                 }
-                await DrainAllStreamDataAsync(ksc, TestBudgets.Quiet);
+                await DrainAllStreamDataAsync(engine, ksc);
                 if (pilot != null)
                 {
-                    await DrainAllStreamDataAsync(pilot, TestBudgets.Quiet);
+                    await DrainAllStreamDataAsync(engine, pilot);
                 }
 
                 world.Active = B;
@@ -65,8 +65,8 @@ namespace Sitrep.Host.IntegrationTests
                     {
                         pilot = await world.Join(ChannelEngine.ActiveCraftVantage);
                     }
-                    await Note(ksc, ut, kscHas);
-                    await Note(pilot, ut, pilotHas);
+                    await Note(engine, ksc, ut, kscHas);
+                    await Note(engine, pilot, ut, pilotHas);
                     if (kscHas.Count == 3 && pilotHas.Count == 3)
                     {
                         break;
@@ -99,7 +99,7 @@ namespace Sitrep.Host.IntegrationTests
                     world.Active = ut < SwitchAt ? A : B;
                     world.Tick(ut);
                 }
-                var frames = await DrainAllStreamDataAsync(ksc, TestBudgets.Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, ksc);
                 Assert.Contains(frames, f => f.Payload?.ToString()?.EndsWith(B, StringComparison.Ordinal) == true);
                 Assert.All(frames, f => Assert.True(f.Meta.DeliveredAt - f.Meta.ValidAt >= delay - 1e-6, f.Topic + " taken at " + f.Meta.ValidAt + " reached KSC at " + f.Meta.DeliveredAt));
             }
@@ -130,7 +130,7 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     world.Tick(ut);
                 }
-                var frames = await DrainAllStreamDataAsync(pilot, TestBudgets.Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, pilot);
                 Assert.Contains(frames, f => f.Payload?.ToString()?.EndsWith(A, StringComparison.Ordinal) == true);
                 Assert.DoesNotContain(frames, f => f.Payload?.ToString()?.EndsWith(B, StringComparison.Ordinal) == true);
             }
@@ -143,9 +143,9 @@ namespace Sitrep.Host.IntegrationTests
         private static string Said(Dictionary<string, double> has) =>
             has.Count == 0 ? "nothing in 40 s" : string.Join(", ", has.OrderBy(h => h.Key).Select(h => h.Key + " +" + (h.Value - SwitchAt)));
 
-        private static async Task Note(TestClient screen, double ut, Dictionary<string, double> has)
+        private static async Task Note(ChannelEngine engine, TestClient screen, double ut, Dictionary<string, double> has)
         {
-            foreach (var frame in await DrainAllStreamDataAsync(screen, TestBudgets.Quiet))
+            foreach (var frame in await DrainAllStreamDataAsync(engine, screen))
             {
                 if (frame.Payload?.ToString()?.EndsWith(B, StringComparison.Ordinal) == true && !has.ContainsKey(frame.Topic))
                 {

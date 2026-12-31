@@ -27,7 +27,6 @@ namespace Sitrep.Host.IntegrationTests
     public class VantageReadInstantClassTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         /// <summary>
         /// The vantage a command centre observes from. Any id with no explicit
@@ -56,7 +55,7 @@ namespace Sitrep.Host.IntegrationTests
                     FreezeGateTestUplink.Snapshot(0.0, connected: true, delay: 240.0, trueNow: 42.0),
                     Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var seen = frames.Single(f => f.Topic == FreezeGateTestUplink.TrueNowTopic);
                 Assert.Equal(42.0, Convert.ToDouble(seen.Payload));
 
@@ -100,7 +99,7 @@ namespace Sitrep.Host.IntegrationTests
                     ConnectivityHorizonTestUplink.Snapshot(0.0, connected: true, delay: 240.0),
                     Timeout);
 
-                var early = await DrainAllStreamDataAsync(client, Quiet);
+                var early = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(early, f => f.Topic == ConnectivityHorizonTestUplink.LinkTopic);
                 Assert.Null(engine.ReadTopicAtVantage(ConnectivityHorizonTestUplink.LinkTopic, CommandVantage, 0.0));
 
@@ -109,7 +108,7 @@ namespace Sitrep.Host.IntegrationTests
                     ConnectivityHorizonTestUplink.Snapshot(241.0, connected: true, delay: 240.0),
                     Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == ConnectivityHorizonTestUplink.LinkTopic);
 
                 var read = engine.ReadTopicAtVantage(ConnectivityHorizonTestUplink.LinkTopic, CommandVantage, 241.0);
@@ -143,7 +142,7 @@ namespace Sitrep.Host.IntegrationTests
                     0.0,
                     FreezeGateTestUplink.Snapshot(0.0, connected: true, delay: 240.0, delayed: 100.0),
                     Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 Assert.Null(engine.ReadTopicAtVantage(FreezeGateTestUplink.DelayedTopic, CommandVantage, 0.0));
 

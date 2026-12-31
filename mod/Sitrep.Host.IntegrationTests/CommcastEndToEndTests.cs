@@ -141,13 +141,13 @@ namespace Sitrep.Host.IntegrationTests
             scene.Inputs!.SetLinks(new Sitrep.Host.Comms.LiveLinkGraph(new[] { (B, C, 18.0) }));
             // The ledgers a screen is handed on subscribing arrive on the first tick.
             scene.Tick(1);
-            await DrainAllStreamDataAsync(scene.A, Quiet);
-            await DrainAllStreamDataAsync(scene.C, Quiet);
+            await DrainAllStreamDataAsync(scene.Engine, scene.A);
+            await DrainAllStreamDataAsync(scene.Engine, scene.C);
             await scene.CommandAsync(scene.B, CommcastUplink.OpenCommand, Open("g1", C));
             await scene.CommandAsync(scene.B, CommcastUplink.SendCommand, Send("m1", "g1", "hello"));
 
             scene.Tick(17);
-            Assert.DoesNotContain(await DrainAllStreamDataAsync(scene.C, Quiet), f => f.Topic == CommcastUplink.LedgerTopic && Items(f.Payload).Count > 0);
+            Assert.DoesNotContain(await DrainAllStreamDataAsync(scene.Engine, scene.C), f => f.Topic == CommcastUplink.LedgerTopic && Items(f.Payload).Count > 0);
 
             scene.Tick(19);
             var ledger = await LedgerWhereAsync(scene.C, items => HasText(items, "hello"));
@@ -155,7 +155,7 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(B, text["from"]);
             Assert.Equal(19.0, Math.Round(Convert.ToDouble(text["arrivedUt"])), 0);
             Assert.Contains(ledger, i => (string?)i["kind"] == "members");
-            Assert.DoesNotContain(await DrainAllStreamDataAsync(scene.A, Quiet), f => f.Topic == CommcastUplink.LedgerTopic && Items(f.Payload).Count > 0);
+            Assert.DoesNotContain(await DrainAllStreamDataAsync(scene.Engine, scene.A), f => f.Topic == CommcastUplink.LedgerTopic && Items(f.Payload).Count > 0);
         }
 
         /// <summary>What a centre said is in its own ledger at once, for every screen there, with how each recipient stands.</summary>
@@ -184,7 +184,7 @@ namespace Sitrep.Host.IntegrationTests
             var colleague = await scene.OpenScreenAtAsync(B);
             scene.Tick(1001);
             await LedgerWhereAsync(colleague, items => HasText(items, "hello"));
-            await DrainAllStreamDataAsync(colleague, Quiet);
+            await DrainAllStreamDataAsync(scene.Engine, colleague);
 
             await Task.Delay(1100);
             scene.Tick(1100);
@@ -215,7 +215,7 @@ namespace Sitrep.Host.IntegrationTests
             // An hour with no path, and a centre outside the group hears nothing.
             var bystander = await scene.OpenScreenAtAsync(A);
             scene.Tick(3700);
-            await DrainAllStreamDataAsync(bystander, Quiet);
+            await DrainAllStreamDataAsync(scene.Engine, bystander);
 
             // The path opens and the command lands.
             scene.Inputs!.SetLinks(new Sitrep.Host.Comms.LiveLinkGraph(new[] { (B, C, 20.0) }));
@@ -335,7 +335,7 @@ namespace Sitrep.Host.IntegrationTests
             scene.Tick(60);
             var ledger = await LedgerWhereAsync(scene.B, items => TextOf(items, "hello")?.ContainsKey("ended") == true);
             Assert.Equal("cancelled", (string?)((IDictionary<string, object?>)TextOf(ledger, "hello")!["ended"]!)[C]);
-            var heard = await DrainAllStreamDataAsync(scene.C, Quiet);
+            var heard = await DrainAllStreamDataAsync(scene.Engine, scene.C);
             Assert.DoesNotContain(heard, f => f.Topic == CommcastUplink.LedgerTopic && HasText(Items(f.Payload), "hello"));
         }
 

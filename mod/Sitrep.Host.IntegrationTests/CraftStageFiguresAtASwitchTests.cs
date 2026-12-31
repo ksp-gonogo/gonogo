@@ -65,15 +65,15 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     TickAndWaitForOutboxes(engine, ut, Craft(ut, VesselA, OfA, active: true), Timeout);
                 }
-                await Frames(client, topic);
+                await Frames(engine, client, topic);
 
                 TickAndWaitForOutboxes(engine, 1101.0, Craft(1101.0, VesselB, 1400.0, active: true), Timeout);
-                var atSwitch = await Frames(client, topic);
+                var atSwitch = await Frames(engine, client, topic);
                 for (var ut = 1102.0; ut <= 1230.0; ut += 1.0)
                 {
                     TickAndWaitForOutboxes(engine, ut, Craft(ut, VesselB, 1400.0, active: true), Timeout);
                 }
-                return (atSwitch, await Frames(client, topic));
+                return (atSwitch, await Frames(engine, client, topic));
             }
             finally
             {
@@ -81,8 +81,8 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<List<Frame>> Frames(TestClient client, string topic) =>
-            (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+        private static async Task<List<Frame>> Frames(ChannelEngine engine, TestClient client, string topic) =>
+            (await DrainAllStreamDataAsync(engine, client))
             .Where(frame => frame.Topic == topic)
             .Select(frame => new Frame(DeltaVOf(JsonDocument.Parse(JsonSerializer.Serialize(frame.Payload)).RootElement), frame.Meta.ValidAt, frame.Meta.DeliveredAt, frame.Meta.Staleness))
             .ToList();
@@ -161,7 +161,7 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     TickAndWaitForOutboxes(engine, ut, Craft(ut, VesselA, OfA, active: true), Timeout);
                 }
-                await Frames(client, topic);
+                await Frames(engine, client, topic);
 
                 for (var ut = SwitchUt; ut < FiguresUt; ut += 1.0)
                 {
@@ -176,7 +176,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Craft(ut, VesselB, OfB, active: true), Timeout);
                 }
-                return await Frames(client, topic);
+                return await Frames(engine, client, topic);
             }
             finally
             {

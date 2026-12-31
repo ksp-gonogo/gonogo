@@ -38,7 +38,6 @@ namespace Sitrep.Host.IntegrationTests
     public class CommNetDisabledFreezeTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private static ChannelEngine EngineWith(CommNetDisabledTestUplink uplink)
         {
@@ -69,7 +68,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 TickThrough(engine);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(frames, f => f.Topic == CommNetDisabledTestUplink.DelayedTopic);
                 // And the delay says nothing measurable, which is the honest
                 // report of a link that is down.
@@ -101,7 +100,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 TickThrough(engine);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == CommNetDisabledTestUplink.DelayedTopic);
             }
             finally
@@ -130,7 +129,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 TickThrough(engine);
 
-                var latest = Latest(await DrainAllStreamDataAsync(client, Quiet));
+                var latest = Latest(await DrainAllStreamDataAsync(engine, client));
 
                 var delay = Assert.IsType<Dictionary<string, object?>>(
                     Assert.Contains(ChannelEngine.CommsDelayTopic, latest));

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Sitrep.Contract;
 using Xunit;
@@ -71,37 +72,22 @@ namespace Sitrep.Host.IntegrationTests
             await SubscribeAsync(client, Topic, Timeout);
             await SubscribeAsync(client, ActiveVessel, Timeout);
             engine.TickAndWait(1.0, Flying(1.0), Timeout);
-            return (engine, client, await LatestByTopicAsync(client));
+            return (engine, client, await LatestByTopicAsync(engine, client));
         }
 
-        /// <summary>Every frame that arrives until the stream goes quiet, each as its payload's text.</summary>
-        private static async Task<List<string>> AllFramesAsync(TestClient client)
-        {
-            var seen = new List<string>();
-            while (true)
-            {
-                try
-                {
-                    var d = await ReceiveStreamDataAsync(client, Quiet);
-                    seen.Add(d.Payload?.ToString() ?? "null");
-                }
-                catch (Exception) { return seen; }
-            }
-        }
+        /// <summary>Every frame sent so far and not yet read, each as its payload's text.</summary>
+        private static async Task<List<string>> AllFramesAsync(ChannelEngine engine, TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client)).Select(d => d.Payload?.ToString() ?? "null").ToList();
 
-        /// <summary>The newest payload of each topic that arrives until the stream goes quiet, as its text.</summary>
-        private static async Task<Dictionary<string, string>> LatestByTopicAsync(TestClient client)
+        /// <summary>The newest payload of each topic among the frames sent so far and not yet read, as its text.</summary>
+        private static async Task<Dictionary<string, string>> LatestByTopicAsync(ChannelEngine engine, TestClient client)
         {
             var latest = new Dictionary<string, string>();
-            while (true)
+            foreach (var d in await DrainAllStreamDataAsync(engine, client))
             {
-                try
-                {
-                    var d = await ReceiveStreamDataAsync(client, Quiet);
-                    latest[d.Topic] = d.Payload?.ToString() ?? "null";
-                }
-                catch (Exception) { return latest; }
+                latest[d.Topic] = d.Payload?.ToString() ?? "null";
             }
+            return latest;
         }
 
         /*
@@ -120,7 +106,7 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.NotEqual("null", flying[Topic]);
 
                 engine.TickAndWait(3.0, NoCraft(3.0), Timeout);
-                var left = await LatestByTopicAsync(client);
+                var left = await LatestByTopicAsync(engine, client);
                 Assert.Equal("null", left[ActiveVessel]);
                 Assert.Equal("null", left[Topic]);
             }
@@ -143,7 +129,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(3.0, Flying(3.0, connected: false), Timeout);
                 engine.TickAndWait(4.0, Flying(4.0, connected: false), Timeout);
                 engine.TickAndWait(5.0, Flying(5.0, connected: false), Timeout);
-                var dark = await LatestByTopicAsync(client);
+                var dark = await LatestByTopicAsync(engine, client);
                 if (dark.TryGetValue(ActiveVessel, out var active))
                 {
                     Assert.NotEqual("null", active);
@@ -168,14 +154,14 @@ namespace Sitrep.Host.IntegrationTests
             try
             {
                 engine.TickAndWait(2.0, NoCraft(2.0), Timeout);
-                var withdrawn = await DrainToLatestStreamDataAsync(client, Quiet);
+                var withdrawn = await DrainToLatestStreamDataAsync(engine, client);
                 Assert.NotNull(withdrawn);
                 Assert.Null(withdrawn!.Payload);
 
                 // Later ticks with no craft may repeat the withdrawal, and never show the craft's reading again.
                 engine.TickAndWait(3.0, NoCraft(3.0), Timeout);
                 engine.TickAndWait(4.0, NoCraft(4.0), Timeout);
-                foreach (var frame in await AllFramesAsync(client))
+                foreach (var frame in await AllFramesAsync(engine, client))
                 {
                     Assert.Equal("null", frame);
                 }
@@ -210,13 +196,13 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, Flying(ut), Timeout);
                 }
-                var flying = await DrainToLatestStreamDataAsync(client, Quiet);
+                var flying = await DrainToLatestStreamDataAsync(engine, client);
                 Assert.NotNull(flying?.Payload);
 
                 engine.TickAndWait(100.0, NoCraft(100.0), Timeout);
                 engine.TickAndWait(100.5, NoCraft(100.5), Timeout);
                 engine.TickAndWait(101.0, NoCraft(101.0), Timeout);
-                var after = await AllFramesAsync(client);
+                var after = await AllFramesAsync(engine, client);
                 Assert.NotEmpty(after);
                 Assert.Equal("null", after[^1]);
             }
@@ -246,12 +232,12 @@ namespace Sitrep.Host.IntegrationTests
             {
                 await SubscribeAsync(client, Record, Timeout);
                 engine.TickAndWait(1.0, Flying(1.0), Timeout);
-                var recorded = await DrainToLatestStreamDataAsync(client, Quiet);
+                var recorded = await DrainToLatestStreamDataAsync(engine, client);
                 Assert.NotNull(recorded?.Payload);
 
                 engine.TickAndWait(2.0, NoCraft(2.0, record: "crashed at 1"), Timeout);
                 engine.TickAndWait(3.0, NoCraft(3.0, record: "crashed at 1"), Timeout);
-                foreach (var frame in await AllFramesAsync(client))
+                foreach (var frame in await AllFramesAsync(engine, client))
                 {
                     Assert.NotEqual("null", frame);
                 }
@@ -289,14 +275,14 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, Flying(ut), Timeout);
                 }
-                var flying = await LatestByTopicAsync(client);
+                var flying = await LatestByTopicAsync(engine, client);
                 Assert.NotEqual("null", flying[ActiveVessel]);
                 Assert.NotEqual("null", flying[Topic]);
 
                 engine.TickAndWait(100.0, NoCraft(100.0), Timeout);
                 engine.TickAndWait(100.5, NoCraft(100.5), Timeout);
                 engine.TickAndWait(101.0, NoCraft(101.0), Timeout);
-                var reverted = await LatestByTopicAsync(client);
+                var reverted = await LatestByTopicAsync(engine, client);
                 Assert.Equal("null", reverted[ActiveVessel]);
                 Assert.Equal("null", reverted[Topic]);
             }
@@ -316,7 +302,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 engine.TickAndWait(2.0, Flying(2.0, connected: false), Timeout);
                 engine.TickAndWait(3.0, NoCraft(3.0), Timeout);
-                var withdrawn = await DrainToLatestStreamDataAsync(client, Quiet);
+                var withdrawn = await DrainToLatestStreamDataAsync(engine, client);
                 Assert.NotNull(withdrawn);
                 Assert.Null(withdrawn!.Payload);
             }
@@ -337,7 +323,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(2.0, Flying(2.0, connected: false), Timeout);
                 engine.TickAndWait(3.0, Flying(3.0, connected: false), Timeout);
                 engine.TickAndWait(4.0, Flying(4.0, connected: false), Timeout);
-                var latest = await DrainToLatestStreamDataAsync(client, Quiet);
+                var latest = await DrainToLatestStreamDataAsync(engine, client);
                 Assert.True(latest == null || latest.Payload != null, "a craft out of contact is still active, so its reading is never withdrawn");
             }
             finally
@@ -356,7 +342,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 engine.SetGameState(GamePhase.Loading, "SPACECENTER");
                 engine.TickAndWait(2.0, NoCraft(2.0), Timeout);
-                var latest = await DrainToLatestStreamDataAsync(client, Quiet);
+                var latest = await DrainToLatestStreamDataAsync(engine, client);
                 Assert.True(latest == null || latest.Payload != null, "the world is still being built, so its absent vessel is not news");
             }
             finally
@@ -374,9 +360,9 @@ namespace Sitrep.Host.IntegrationTests
             try
             {
                 engine.TickAndWait(2.0, NoCraft(2.0), Timeout);
-                Assert.Null((await DrainToLatestStreamDataAsync(client, Quiet))!.Payload);
+                Assert.Null((await DrainToLatestStreamDataAsync(engine, client))!.Payload);
                 engine.TickAndWait(3.0, Flying(3.0), Timeout);
-                var back = await DrainToLatestStreamDataAsync(client, Quiet);
+                var back = await DrainToLatestStreamDataAsync(engine, client);
                 Assert.NotNull(back);
                 Assert.NotNull(back!.Payload);
             }
@@ -407,7 +393,7 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(client, Record, Timeout);
                 engine.TickAndWait(1.0, NoCraft(1.0), Timeout);
                 engine.TickAndWait(2.0, NoCraft(2.0), Timeout);
-                var latest = await LatestByTopicAsync(client);
+                var latest = await LatestByTopicAsync(engine, client);
                 Assert.Equal("null", latest[ActiveVessel]);
                 Assert.Equal("null", latest[Topic]);
                 Assert.False(latest.ContainsKey(Record), "a record nothing has happened to has nothing to withdraw");
@@ -433,7 +419,7 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(client, ActiveVessel, Timeout);
                 engine.SetGameState(GamePhase.Loading, "SPACECENTER");
                 engine.TickAndWait(1.0, NoCraft(1.0), Timeout);
-                Assert.Empty(await LatestByTopicAsync(client));
+                Assert.Empty(await LatestByTopicAsync(engine, client));
             }
             finally
             {

@@ -20,7 +20,6 @@ namespace Sitrep.Host.IntegrationTests
     public class FleetDelayTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         [Theory]
         [InlineData("fleet.abc-123.orbit", "fleet.abc-123")] // per-vessel topic -> its own node
@@ -87,7 +86,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(0.0, FleetFixture(0.0, ("near", 0.0), ("far", 0.0)), Timeout);
                 engine.TickAndWait(1.0, FleetFixture(1.0, ("near", 0.0), ("far", 0.0)), Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 // Both vessels materialize their own fleet.<id>.orbit topic and deliver.
                 Assert.Contains(frames, f => f.Topic == "trackingStation.vessel.near.orbit");
                 Assert.Contains(frames, f => f.Topic == "trackingStation.vessel.far.orbit");
@@ -122,7 +121,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, FleetFixture(ut, ("probe", 4.5)), Timeout);
                 }
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var delayFrame = frames.FirstOrDefault(f => f.Topic == "trackingStation.vessel.probe.link");
                 // Arriving at all proves TrackingStationVesselLink serialized end-to-end
                 // (no NotSupportedException at the JsonWriter boundary).
@@ -167,7 +166,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, FleetFixture(ut, ("near", 2.0), ("far", 6.0)), Timeout);
                 }
 
-                var byNearLightTime = await DrainAllStreamDataAsync(client, Quiet);
+                var byNearLightTime = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(byNearLightTime, f => f.Topic == "trackingStation.vessel.near.orbit");
                 Assert.DoesNotContain(byNearLightTime, f => f.Topic == "trackingStation.vessel.far.orbit");
 
@@ -176,7 +175,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, FleetFixture(ut, ("near", 2.0), ("far", 6.0)), Timeout);
                 }
 
-                var byFarLightTime = await DrainAllStreamDataAsync(client, Quiet);
+                var byFarLightTime = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(byFarLightTime, f => f.Topic == "trackingStation.vessel.far.orbit");
             }
             finally
@@ -214,7 +213,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, FleetFixture(ut, ("near", 2.0), ("far", 6.0)), Timeout);
                 }
 
-                var byNearLightTime = await DrainAllStreamDataAsync(client, Quiet);
+                var byNearLightTime = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(byNearLightTime, f => f.Topic == nearTopic);
                 Assert.DoesNotContain(byNearLightTime, f => f.Topic == farTopic);
 
@@ -223,7 +222,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, FleetFixture(ut, ("near", 2.0), ("far", 6.0)), Timeout);
                 }
 
-                var byFarLightTime = await DrainAllStreamDataAsync(client, Quiet);
+                var byFarLightTime = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(byFarLightTime, f => f.Topic == farTopic);
             }
             finally
@@ -247,7 +246,7 @@ namespace Sitrep.Host.IntegrationTests
                 // Both connected: both stream.
                 engine.TickAndWait(0.0, ConnFixture(0.0, ("a", true), ("b", true)), Timeout);
                 engine.TickAndWait(1.0, ConnFixture(1.0, ("a", true), ("b", true)), Timeout);
-                var warm = await DrainAllStreamDataAsync(client, Quiet);
+                var warm = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(warm, f => f.Topic == "trackingStation.vessel.a.orbit");
                 Assert.Contains(warm, f => f.Topic == "trackingStation.vessel.b.orbit");
 
@@ -256,7 +255,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(2.0, ConnFixture(2.0, ("a", false), ("b", true)), Timeout);
                 engine.TickAndWait(3.0, ConnFixture(3.0, ("a", false), ("b", true)), Timeout);
                 engine.TickAndWait(4.0, ConnFixture(4.0, ("a", false), ("b", true)), Timeout);
-                var outage = await DrainAllStreamDataAsync(client, Quiet);
+                var outage = await DrainAllStreamDataAsync(engine, client);
                 // a: no sample captured during its blackout reaches the client.
                 Assert.DoesNotContain(outage, f => f.Topic == "trackingStation.vessel.a.orbit" && f.Meta.ValidAt >= 2.0);
                 // b: keeps streaming its own fresh samples (validAt >= 2 delivered).
@@ -265,7 +264,7 @@ namespace Sitrep.Host.IntegrationTests
                 // a reconnects: it resumes; b was never interrupted.
                 engine.TickAndWait(5.0, ConnFixture(5.0, ("a", true), ("b", true)), Timeout);
                 engine.TickAndWait(6.0, ConnFixture(6.0, ("a", true), ("b", true)), Timeout);
-                var resumed = await DrainAllStreamDataAsync(client, Quiet);
+                var resumed = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(resumed, f => f.Topic == "trackingStation.vessel.a.orbit" && f.Meta.ValidAt >= 5.0);
             }
             finally
@@ -297,7 +296,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, TailFixture(ut, connected: false), Timeout);
                 }
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var v = frames.Where(f => f.Topic == "trackingStation.vessel.v.orbit").ToList();
                 // The pre-outage tail drained (a connected sample, validAt < 2, revealed).
                 Assert.Contains(v, f => f.Meta.ValidAt < 2.0);
@@ -339,7 +338,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, TailFixture(ut, connected: true), Timeout);
                 }
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var recorded = frames.Where(f => f.Topic == "trackingStation.vessel.v.orbit" && f.Meta.ValidAt >= 2.0 && f.Meta.ValidAt <= 5.0).ToList();
                 Assert.NotEmpty(recorded);
                 Assert.All(recorded, f => Assert.True(
@@ -376,7 +375,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 engine.TickAndWait(0.0, ContactFixture(0.0, connected: true), Timeout);
                 engine.TickAndWait(1.0, ContactFixture(1.0, connected: true), Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 // Dark from UT 2 to UT 8, twice the craft's 3-second light-time:
                 // long enough for anything sent early in the outage to have crossed
@@ -385,7 +384,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, ContactFixture(ut, connected: false), Timeout);
                 }
-                var duringOutage = await DrainAllStreamDataAsync(client, Quiet);
+                var duringOutage = await DrainAllStreamDataAsync(engine, client);
 
                 Assert.DoesNotContain(duringOutage, f => f.Topic == uplinkState && f.Meta.ValidAt >= 2.0);
                 Assert.DoesNotContain(duringOutage, f => f.Topic == uplinkContact && f.Meta.ValidAt >= 2.0);
@@ -394,7 +393,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, ContactFixture(ut, connected: true), Timeout);
                 }
-                var afterwards = await DrainAllStreamDataAsync(client, Quiet);
+                var afterwards = await DrainAllStreamDataAsync(engine, client);
 
                 foreach (var topic in new[] { uplinkState, uplinkContact })
                 {
@@ -457,7 +456,7 @@ namespace Sitrep.Host.IntegrationTests
                     await SubscribeAsync(seed, "trackingStation.vessel.v.orbit", Timeout);
                     engine.TickAndWait(0.0, ConnFixture(0.0, ("v", true)), Timeout);
                     engine.TickAndWait(1.0, ConnFixture(1.0, ("v", true)), Timeout);
-                    await DrainAllStreamDataAsync(seed, Quiet);
+                    await DrainAllStreamDataAsync(engine, seed);
                 }
                 await WaitUntilNothingSubscribedUnderAsync(engine, ChannelEngine.FleetNodePrefix);
 
@@ -468,7 +467,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(Sitrep.Contract.Serialization.EnvelopeCodec.WriteSubscribe(
                     new Subscribe { Topic = "trackingStation.vessel.v.orbit" }));
-                var catchUp = (await DrainAllStreamDataAsync(late, Quiet))
+                var catchUp = (await DrainAllStreamDataAsync(engine, late))
                     .Where(f => f.Topic == "trackingStation.vessel.v.orbit" && f.Payload != null)
                     .ToList();
 
@@ -506,7 +505,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(0.0, ConnFixture(0.0, ("v", true)), Timeout);
                     engine.TickAndWait(1.0, ConnFixture(1.0, ("v", true)), Timeout);
                     engine.TickAndWait(2.0, ConnFixture(2.0, ("v", false)), Timeout);
-                    await DrainAllStreamDataAsync(seed, Quiet);
+                    await DrainAllStreamDataAsync(engine, seed);
                 }
                 await WaitUntilNothingSubscribedUnderAsync(engine, ChannelEngine.FleetNodePrefix);
 
@@ -517,7 +516,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(Sitrep.Contract.Serialization.EnvelopeCodec.WriteSubscribe(
                     new Subscribe { Topic = "trackingStation.vessel.v.orbit" }));
-                var catchUp = (await DrainAllStreamDataAsync(late, Quiet))
+                var catchUp = (await DrainAllStreamDataAsync(engine, late))
                     .Where(f => f.Topic == "trackingStation.vessel.v.orbit" && f.Payload != null)
                     .ToList();
 
@@ -581,12 +580,12 @@ namespace Sitrep.Host.IntegrationTests
                 // own state must survive the sweep untouched.
                 engine.TickAndWait(0.0, ConnFixture(0.0, ("lost", true), ("home", true)), Timeout);
                 engine.TickAndWait(1.0, ConnFixture(1.0, ("lost", true), ("home", true)), Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 // "lost" goes dark at UT 2 and records through UT 3.
                 engine.TickAndWait(2.0, ConnFixture(2.0, ("lost", false), ("home", true)), Timeout);
                 engine.TickAndWait(3.0, ConnFixture(3.0, ("lost", false), ("home", true)), Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
                 Assert.True(engine.IsSubjectMarkedDark("fleet.lost"));
                 Assert.True(engine.RecordedCountForSubject("fleet.lost") > 0);
 
@@ -595,7 +594,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, ConnFixture(ut, ("home", true)), Timeout);
                 }
-                var after = await DrainAllStreamDataAsync(client, Quiet);
+                var after = await DrainAllStreamDataAsync(engine, client);
 
                 Assert.False(engine.IsSubjectMarkedDark("fleet.lost"));
                 Assert.Equal(0, engine.RecordedCountForSubject("fleet.lost"));
@@ -635,13 +634,13 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(0.0, ConnFixture(0.0, ("quiet", true)), Timeout);
                 engine.TickAndWait(1.0, ConnFixture(1.0, ("quiet", false)), Timeout);
                 engine.TickAndWait(2.0, ConnFixture(2.0, ("quiet", false)), Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
                 var held = engine.RecordedCountForSubject("fleet.quiet");
                 Assert.True(held > 0);
 
                 // A tick whose capture produced nothing at all.
                 engine.TickAndWait(3.0, ConnFixture(3.0), Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 Assert.True(engine.IsSubjectMarkedDark("fleet.quiet"));
                 Assert.Equal(held, engine.RecordedCountForSubject("fleet.quiet"));
@@ -671,7 +670,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 engine.TickAndWait(0.0, ConnFixture(0.0, ("a", true), ("b", true)), Timeout);
                 engine.TickAndWait(1.0, ConnFixture(1.0, ("a", true), ("b", true)), Timeout);
-                await DrainAllStreamDataAsync(clientB, Quiet);
+                await DrainAllStreamDataAsync(engine, clientB);
                 Assert.True(engine.HasFreezeStateForSubject("fleet.a"));
                 Assert.True(engine.HasFreezeStateForSubject("fleet.b"));
 

@@ -86,7 +86,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             // The lander reaches the far station through the relay: each hop carries its own link's strength.
             var hops = Hops(view);
@@ -104,7 +104,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.Equal(worth, Signal(view)!.Value.Strength, 6);
             Assert.True(Signal(view)!.Value.Modelled);
 
@@ -114,7 +114,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.Equal(0.95, Signal(view)!.Value.Strength, 6);
             Assert.False(Signal(view)!.Value.Modelled);
         }
@@ -164,7 +164,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             using (var doc = JsonDocument.Parse(view.Latest(ContactPlanSource.SignalTopic)!))
             {
@@ -186,14 +186,14 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.Equal(new[] { ScriptedContactGame.ActiveGuid, "Outback Station" }, MeasuredPath(view)!.Select(node => node.Id).ToArray());
 
             foreach (var ut in new[] { T0 + 700.0, T0 + 701.0, T0 + 702.0, T0 + 703.0 })
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             var later = MeasuredPath(view);
             Assert.NotNull(later);
             Assert.Equal(

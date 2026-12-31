@@ -150,25 +150,25 @@ namespace Sitrep.Host.IntegrationTests
 
                 Tick(engine, 1.0, connected: true);
                 Tick(engine, 1.0 + NearDelay - 1.0, connected: true);
-                Assert.Empty(await LinkFramesAsync(near));
+                Assert.Empty(await LinkFramesAsync(engine, near));
                 Tick(engine, 1.0 + NearDelay + 1.0, connected: true);
-                Assert.Equal(new[] { true }, (await LinkFramesAsync(near)).Distinct());
-                Assert.Empty(await LinkFramesAsync(far));
+                Assert.Equal(new[] { true }, (await LinkFramesAsync(engine, near)).Distinct());
+                Assert.Empty(await LinkFramesAsync(engine, far));
                 Tick(engine, 1.0 + FarDelay + 1.0, connected: true);
-                Assert.Equal(new[] { true }, (await LinkFramesAsync(far)).Distinct());
+                Assert.Equal(new[] { true }, (await LinkFramesAsync(engine, far)).Distinct());
 
                 WriteRows(engine, craftHeard: false);
                 Tick(engine, CutUt, connected: false);
                 Tick(engine, CutUt + NearDelay - 1.0, connected: false);
-                Assert.DoesNotContain(false, await LinkFramesAsync(near));
+                Assert.DoesNotContain(false, await LinkFramesAsync(engine, near));
                 Tick(engine, CutUt + NearDelay + 1.0, connected: false);
-                Assert.Contains(false, await LinkFramesAsync(near));
+                Assert.Contains(false, await LinkFramesAsync(engine, near));
 
                 Tick(engine, CutUt + HomeDelay + 1.0, connected: false);
                 Tick(engine, CutUt + FarDelay - 1.0, connected: false);
-                Assert.DoesNotContain(false, await LinkFramesAsync(far));
+                Assert.DoesNotContain(false, await LinkFramesAsync(engine, far));
                 Tick(engine, CutUt + FarDelay + 1.0, connected: false);
-                Assert.Contains(false, await LinkFramesAsync(far));
+                Assert.Contains(false, await LinkFramesAsync(engine, far));
             }
             finally
             {
@@ -184,9 +184,9 @@ namespace Sitrep.Host.IntegrationTests
             return client;
         }
 
-        private static async Task<bool[]> LinkFramesAsync(TestClient client)
+        private static async Task<bool[]> LinkFramesAsync(ChannelEngine engine, TestClient client)
         {
-            var frames = await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+            var frames = await DrainAllStreamDataAsync(engine, client);
             return frames
                 .Where(f => f.Topic == Link)
                 .Select(f => (bool)((IDictionary<string, object?>)f.Payload!)["connected"]!)

@@ -154,7 +154,7 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.Empty(whileLoading);
 
                 TickAndWaitForOutboxes(engine, Launch + 3.0, Snapshot(Launch + 3.0, craft: false, link: false), Timeout);
-                var arrived = await DrainAllStreamDataAsync(screen, TestBudgets.Quiet);
+                var arrived = await DrainAllStreamDataAsync(engine, screen);
                 Assert.Contains(arrived, frame => frame.Meta.ValidAt == Launch && frame.Meta.DeliveredAt == Launch + 3.0);
             }
             finally
@@ -173,7 +173,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var screen = await Screen(engine, CraftTopic);
                 Launched(engine);
                 Fly(engine, Launch + 10.0);
-                await DrainAllStreamDataAsync(screen, TestBudgets.Quiet);
+                await DrainAllStreamDataAsync(engine, screen);
 
                 engine.SetGameState(GamePhase.Loading, "EDITOR");
                 engine.NoteLoadStarted();
@@ -183,7 +183,7 @@ namespace Sitrep.Host.IntegrationTests
                     TickAndWaitForOutboxes(engine, Launch, Snapshot(Launch, craft: false, link: false), Timeout);
                 }
 
-                var frames = await DrainAllStreamDataAsync(screen, TestBudgets.Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, screen);
                 Assert.Equal(Launch, engine.LastTimelineResetUtForTests);
                 Assert.DoesNotContain(frames, frame => JsonSerializer.Serialize(frame.Payload) != "null");
             }
@@ -245,7 +245,7 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>Loads the named save and returns what the screen was sent before the game had finished loading.</summary>
         private static async Task<List<(string, double)>> Revert(ChannelEngine engine, TestClient screen, string token, double savedUt)
         {
-            await DrainAllStreamDataAsync(screen, TestBudgets.Quiet);
+            await DrainAllStreamDataAsync(engine, screen);
             engine.SetGameState(GamePhase.Loading, "FLIGHT");
             engine.NoteLoadStarted();
             engine.NoteGameLoaded(new DeliverySnapshot(), savedUt: savedUt, token: token);
@@ -256,7 +256,7 @@ namespace Sitrep.Host.IntegrationTests
             // A rewind that kept history, not a fresh timeline.
             Assert.Equal(savedUt, engine.LastTimelineResetUtForTests);
             // Only what each Topic was left showing: a reading followed by an absence leaves nothing on screen.
-            return (await DrainAllStreamDataAsync(screen, TestBudgets.Quiet))
+            return (await DrainAllStreamDataAsync(engine, screen))
                 .GroupBy(frame => frame.Topic)
                 .Select(frames => frames.Last())
                 .Where(frame => JsonSerializer.Serialize(frame.Payload) != "null")

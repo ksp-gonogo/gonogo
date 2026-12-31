@@ -80,13 +80,13 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     Tick(engine, ut, Craft(ut, VesselA, 0.98, active: true));
                 }
-                await Frames(client);
+                await Frames(engine, client);
 
                 for (var ut = SwitchUt; ut <= SwitchUt + 130.0; ut += 1.0)
                 {
                     Tick(engine, ut, Craft(ut, VesselB, afterSwitch(ut - SwitchUt), active: true));
                 }
-                return await Frames(client);
+                return await Frames(engine, client);
             }
             finally
             {
@@ -97,8 +97,8 @@ namespace Sitrep.Host.IntegrationTests
         private static void Tick(ChannelEngine engine, double ut, KspSnapshot snapshot) =>
             TickAndWaitForOutboxes(engine, ut, snapshot, Timeout);
 
-        private static async Task<List<Frame>> Frames(TestClient client) =>
-            (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+        private static async Task<List<Frame>> Frames(ChannelEngine engine, TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client))
             .Where(frame => frame.Topic == VesselViewProvider.CommsTopic)
             .Select(frame => new Frame(
                 frame.Payload == null ? null : JsonDocument.Parse(JsonSerializer.Serialize(frame.Payload)).RootElement.Clone(),

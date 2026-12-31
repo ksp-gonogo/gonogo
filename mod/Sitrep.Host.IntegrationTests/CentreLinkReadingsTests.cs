@@ -47,8 +47,8 @@ namespace Sitrep.Host.IntegrationTests
                     World.Tick(ut);
                 }
                 await Task.WhenAll(
-                    ReckonedVantageWorld.SettleAsync(HomeClient, HomeView),
-                    ReckonedVantageWorld.SettleAsync(FarClient, FarView));
+                    World.SettleAsync(HomeClient, HomeView),
+                    World.SettleAsync(FarClient, FarView));
             }
 
             public async ValueTask DisposeAsync()
@@ -523,7 +523,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var _ = late;
             seated.World.Tick(703);
             seated.World.Tick(704);
-            await ReckonedVantageWorld.SettleAsync(late, view);
+            await seated.World.SettleAsync(late, view);
 
             Assert.NotNull(Delay(view));
             Assert.Equal(0.9, Strength(view)!.Value, 6);

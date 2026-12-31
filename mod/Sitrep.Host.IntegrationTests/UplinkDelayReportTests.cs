@@ -192,7 +192,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 1.0 + PathHomeSeconds);
                 Tick(engine, 2.0 + PathHomeSeconds);
 
-                var frame = await DrainToLatestStreamDataAsync(client, TestBudgets.Quiet);
+                var frame = await DrainToLatestStreamDataAsync(engine, client);
 
                 var payload = Assert.IsType<Dictionary<string, object?>>(frame?.Payload);
                 var rows = Assert.IsAssignableFrom<System.Collections.IEnumerable>(payload["elsewhere"])
@@ -222,7 +222,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 1.0 + PathHomeSeconds);
                 Tick(engine, 2.0 + PathHomeSeconds);
 
-                var frame = await DrainToLatestStreamDataAsync(client, TestBudgets.Quiet);
+                var frame = await DrainToLatestStreamDataAsync(engine, client);
 
                 var payload = Assert.IsType<Dictionary<string, object?>>(frame?.Payload);
                 var rows = Assert.IsAssignableFrom<System.Collections.IEnumerable>(payload["elsewhere"])

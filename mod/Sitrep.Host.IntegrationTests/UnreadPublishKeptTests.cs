@@ -20,8 +20,8 @@ namespace Sitrep.Host.IntegrationTests
         private const double Delay = 1200.0;
         private static readonly TimeSpan Timeout = TestBudgets.Op;
 
-        private static async Task<List<string?>> SaidAsync(TestClient client, string topic) =>
-            (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+        private static async Task<List<string?>> SaidAsync(ChannelEngine engine, TestClient client, string topic) =>
+            (await DrainAllStreamDataAsync(engine, client))
                 .Where(frame => frame.Topic == topic && frame.Payload != null)
                 .Select(frame => frame.Payload as string)
                 .ToList();
@@ -52,13 +52,13 @@ namespace Sitrep.Host.IntegrationTests
                 await using var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeAsync(client, UnreadPublishUplink.DelayedTopic, Timeout);
 
-                Assert.Empty(await SaidAsync(client, UnreadPublishUplink.DelayedTopic));
+                Assert.Empty(await SaidAsync(engine, client, UnreadPublishUplink.DelayedTopic));
                 Tick(engine, 910, 1290, Delay);
-                Assert.Empty(await SaidAsync(client, UnreadPublishUplink.DelayedTopic));
+                Assert.Empty(await SaidAsync(engine, client, UnreadPublishUplink.DelayedTopic));
                 Tick(engine, 1300, 1690, Delay);
-                Assert.Equal(new[] { "flying" }, await SaidAsync(client, UnreadPublishUplink.DelayedTopic));
+                Assert.Equal(new[] { "flying" }, await SaidAsync(engine, client, UnreadPublishUplink.DelayedTopic));
                 Tick(engine, 1700, 1710, Delay);
-                Assert.Equal(new[] { "crashed" }, await SaidAsync(client, UnreadPublishUplink.DelayedTopic));
+                Assert.Equal(new[] { "crashed" }, await SaidAsync(engine, client, UnreadPublishUplink.DelayedTopic));
             }
             finally
             {
@@ -91,10 +91,10 @@ namespace Sitrep.Host.IntegrationTests
 
                 await using var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeAsync(client, topic, Timeout);
-                await SaidAsync(client, topic);
+                await SaidAsync(engine, client, topic);
                 Tick(engine, 800, 1710, 1.0);
 
-                var said = await SaidAsync(client, topic);
+                var said = await SaidAsync(engine, client, topic);
                 Assert.Superset(new HashSet<string?> { "far 100", "far 200", "far 300", "far 400", "far 500" }, new HashSet<string?>(said));
             }
             finally

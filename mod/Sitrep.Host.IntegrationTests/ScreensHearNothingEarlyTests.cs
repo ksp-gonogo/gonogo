@@ -23,7 +23,6 @@ namespace Sitrep.Host.IntegrationTests
     public class ScreensHearNothingEarlyTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string A = "aaaaaaaa-0000-0000-0000-000000000000";
         private const string B = "bbbbbbbb-0000-0000-0000-000000000000";
         private const string C = "cccccccc-0000-0000-0000-000000000000";
@@ -277,7 +276,7 @@ namespace Sitrep.Host.IntegrationTests
                 await client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
             }
             var screen = new Screen { Name = name, Kind = kind, SeatOf = seatOf, Client = client };
-            screen.Opening = await DrainAllStreamDataAsync(client, Quiet);
+            screen.Opening = await DrainAllStreamDataAsync(w.Engine, client);
             return screen;
         }
 
@@ -398,7 +397,7 @@ namespace Sitrep.Host.IntegrationTests
 
         private static async Task<Findings> Finish(World w, List<Screen> screens)
         {
-            var drained = await Task.WhenAll(screens.Select(s => DrainAllStreamDataAsync(s.Client, Quiet)));
+            var drained = await Task.WhenAll(screens.Select(s => DrainAllStreamDataAsync(w.Engine, s.Client)));
             var findings = new Findings();
             for (var i = 0; i < screens.Count; i++)
             {

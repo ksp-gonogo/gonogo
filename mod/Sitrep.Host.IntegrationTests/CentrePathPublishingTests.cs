@@ -179,7 +179,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var _ = late;
             world.Tick(703);
             world.Tick(704);
-            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(late, view));
+            await Task.WhenAll(world.SettleAsync(), world.SettleAsync(late, view));
 
             Assert.Equal(world.Home.Path, view.Path);
             Assert.Equal(world.Home.Network, view.Network);

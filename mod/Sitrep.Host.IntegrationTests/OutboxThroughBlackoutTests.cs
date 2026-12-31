@@ -28,16 +28,16 @@ namespace Sitrep.Host.IntegrationTests
             var (client, view) = await world.SitDownAtAsync(Home, ChannelEngine.UplinkPendingTopic);
             await using var _ = client;
             world.Tick(703.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             world.Game.ActiveConnected = false;
             world.Tick(1000.0);
             world.Tick(1001.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             world.Engine.DispatchCommandAndWait(ScriptedContactUplink.RelayCommand, "x", Home, _ => { }, TestBudgets.Op);
             world.Tick(1002.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             var pending = view.Latest(ChannelEngine.UplinkPendingTopic);
             Assert.NotNull(pending);
@@ -68,13 +68,13 @@ namespace Sitrep.Host.IntegrationTests
             await using var _ = client;
             world.Tick(703.0);
             world.Tick(1000.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             game.ActiveSeconds = 0.0;
             world.Tick(1001.0);
             world.Engine.DispatchCommandAndWait(ScriptedContactUplink.RelayCommand, "x", Home, _ => { }, TestBudgets.Op);
             world.Tick(1002.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             var pending = view.Latest(ChannelEngine.UplinkPendingTopic);
             Assert.NotNull(pending);
@@ -103,7 +103,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Engine.DispatchCommandAndWait(ScriptedContactUplink.RelayCommand, "x", Home, _ => { }, TestBudgets.Op);
             world.Tick(1006.0);
             world.Tick(1007.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             var pending = view.Latest(ChannelEngine.UplinkPendingTopic);
             Assert.NotNull(pending);
@@ -132,14 +132,14 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.Contains("true", view.Latest(ChannelEngine.ConnectivityMetaTopic));
 
             for (var ut = 1040.0; ut <= 1045.0; ut += 1.0)
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.Contains("false", view.Latest(ChannelEngine.ConnectivityMetaTopic));
             var (validAt, deliveredAt) = view.Stamps[ChannelEngine.ConnectivityMetaTopic];
@@ -167,7 +167,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             return (world, game, client, view);
         }
     }

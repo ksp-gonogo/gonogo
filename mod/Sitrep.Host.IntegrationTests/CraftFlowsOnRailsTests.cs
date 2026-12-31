@@ -78,10 +78,10 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<List<Tree>> Trees(TestClient client)
+        private static async Task<List<Tree>> Trees(ChannelEngine engine, TestClient client)
         {
             var trees = new List<Tree>();
-            foreach (var frame in await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+            foreach (var frame in await DrainAllStreamDataAsync(engine, client))
             {
                 if (frame.Topic != Topic || frame.Payload == null)
                 {
@@ -123,17 +123,17 @@ namespace Sitrep.Host.IntegrationTests
         {
             Fly(engine, VesselA, 1000, 1100);
             Fly(engine, VesselB, 1101, 1340);
-            await Trees(client);
+            await Trees(engine, client);
 
             Fly(engine, VesselA, 1341, 1580);
-            var firstReturn = (await Trees(client)).Where(t => t.Craft == VesselA).ToList();
+            var firstReturn = (await Trees(engine, client)).Where(t => t.Craft == VesselA).ToList();
             Assert.Contains(firstReturn, t => t.ValidAt is >= 1101 and <= 1340);
             Assert.All(firstReturn, t => Assert.True(t.Draw == DrawOfA, "at " + t.ValidAt + " the draw shown was " + (t.Draw?.ToString() ?? "none")));
 
             Fly(engine, VesselB, 1581, 1625);
-            await Trees(client);
+            await Trees(engine, client);
             Fly(engine, VesselA, 1626, 1760);
-            var lastReturn = (await Trees(client)).Where(t => t.Craft == VesselA).ToList();
+            var lastReturn = (await Trees(engine, client)).Where(t => t.Craft == VesselA).ToList();
             Assert.Contains(lastReturn, t => t.ValidAt is >= 1581 and <= 1625);
             Assert.All(lastReturn, t => Assert.True(t.Draw == DrawOfA, "at " + t.ValidAt + " the draw shown was " + (t.Draw?.ToString() ?? "none")));
         });
@@ -144,7 +144,7 @@ namespace Sitrep.Host.IntegrationTests
         {
             Fly(engine, VesselB, 1000, 1100);
             Fly(engine, VesselA, 1101, 1130);
-            await Trees(client);
+            await Trees(engine, client);
 
             engine.SetGameState(GamePhase.Loading, "FLIGHT");
             engine.NoteLoadStarted();
@@ -154,7 +154,7 @@ namespace Sitrep.Host.IntegrationTests
             Fly(engine, VesselA, 5001, 5100);
             Fly(engine, VesselB, 5101, 5110);
 
-            var ofB = (await Trees(client)).Where(t => t.Craft == VesselB).ToList();
+            var ofB = (await Trees(engine, client)).Where(t => t.Craft == VesselB).ToList();
             Assert.NotEmpty(ofB);
             Assert.All(ofB, t => Assert.Null(t.Draw));
         });

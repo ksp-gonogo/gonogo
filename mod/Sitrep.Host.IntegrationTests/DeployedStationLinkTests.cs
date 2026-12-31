@@ -18,7 +18,6 @@ namespace Sitrep.Host.IntegrationTests
     public class DeployedStationLinkTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const string Near = "near-station";
         private const string Far = "far-station";
@@ -54,7 +53,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, Stations(ut, (Near, 2.0, true), (Far, 6.0, true)), Timeout);
                 }
 
-                var byNearLightTime = await DrainAllStreamDataAsync(client, Quiet);
+                var byNearLightTime = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(byNearLightTime, f => f.Topic == ReportTopic(Near));
                 Assert.DoesNotContain(byNearLightTime, f => f.Topic == ReportTopic(Far));
 
@@ -63,7 +62,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, Stations(ut, (Near, 2.0, true), (Far, 6.0, true)), Timeout);
                 }
 
-                var byFarLightTime = await DrainAllStreamDataAsync(client, Quiet);
+                var byFarLightTime = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(byFarLightTime, f => f.Topic == ReportTopic(Far));
             }
             finally
@@ -86,7 +85,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 engine.TickAndWait(0.0, Stations(0.0, (Near, 0.0, true), (Far, 0.0, true)), Timeout);
                 engine.TickAndWait(1.0, Stations(1.0, (Near, 0.0, true), (Far, 0.0, true)), Timeout);
-                var warm = await DrainAllStreamDataAsync(client, Quiet);
+                var warm = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(warm, f => f.Topic == ReportTopic(Near));
                 Assert.Contains(warm, f => f.Topic == ReportTopic(Far));
 
@@ -96,14 +95,14 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, Stations(ut, (Near, 0.0, true), (Far, 0.0, false)), Timeout);
                 }
 
-                var outage = await DrainAllStreamDataAsync(client, Quiet);
+                var outage = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(outage, f => f.Topic == ReportTopic(Far) && f.Meta.ValidAt >= 2.0);
                 Assert.Contains(outage, f => f.Topic == ReportTopic(Near) && f.Meta.ValidAt >= 2.0);
 
                 // Far regains contact and resumes.
                 engine.TickAndWait(5.0, Stations(5.0, (Near, 0.0, true), (Far, 0.0, true)), Timeout);
                 engine.TickAndWait(6.0, Stations(6.0, (Near, 0.0, true), (Far, 0.0, true)), Timeout);
-                var resumed = await DrainAllStreamDataAsync(client, Quiet);
+                var resumed = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(resumed, f => f.Topic == ReportTopic(Far) && f.Meta.ValidAt >= 5.0);
             }
             finally

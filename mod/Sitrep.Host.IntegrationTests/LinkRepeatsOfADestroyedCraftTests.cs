@@ -48,8 +48,8 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, game, 0.0);
                 await using var home = await SeatAsync(engine, Home);
                 await using var other = await SeatAsync(engine, Other);
-                var atHome = new Seated(home, HomeDelay);
-                var atOther = new Seated(other, OtherDelay);
+                var atHome = new Seated(engine, home, HomeDelay);
+                var atOther = new Seated(engine, other, OtherDelay);
 
                 engine.SetActiveVesselDelays(new Dictionary<string, double> { [Home] = HomeDelay, [Other] = OtherDelay });
                 for (var ut = 1.0; ut < LostUt; ut += 100.0)
@@ -154,10 +154,12 @@ namespace Sitrep.Host.IntegrationTests
 
         private sealed class Seated
         {
+            private readonly ChannelEngine _engine;
             private readonly TestClient _client;
 
-            public Seated(TestClient client, double delay)
+            public Seated(ChannelEngine engine, TestClient client, double delay)
             {
+                _engine = engine;
                 _client = client;
                 Delay = delay;
             }
@@ -169,7 +171,7 @@ namespace Sitrep.Host.IntegrationTests
 
             public async Task ReadAsync(double ut)
             {
-                foreach (var frame in await DrainAllStreamDataAsync(_client, TestBudgets.Quiet))
+                foreach (var frame in await DrainAllStreamDataAsync(_engine, _client))
                 {
                     if (frame.Topic == Link && frame.Payload is IDictionary<string, object?> payload)
                     {

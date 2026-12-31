@@ -94,7 +94,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
             }
 
-            public Task SettleAsync() => Task.WhenAll(_screens.Select(screen => ReckonedVantageWorld.SettleAsync(screen.Client, screen.View)));
+            public Task SettleAsync() => Task.WhenAll(_screens.Select(screen => World.SettleAsync(screen.Client, screen.View)));
 
             public async ValueTask DisposeAsync()
             {
@@ -224,7 +224,7 @@ namespace Sitrep.Host.IntegrationTests
             flight.Fly(SwitchUt, SwitchUt + 3.0);
 
             var sent = new List<string>();
-            await foreach (var (topic, payload, validAt) in FramesAsync(client))
+            await foreach (var (topic, payload, validAt) in FramesAsync(flight.World.Engine, client))
             {
                 if (validAt < SwitchUt)
                 {
@@ -265,19 +265,10 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(1, game.LooksTaken - before);
         }
 
-        private static async IAsyncEnumerable<(string Topic, JsonElement Payload, double ValidAt)> FramesAsync(TestClient client)
+        private static async IAsyncEnumerable<(string Topic, JsonElement Payload, double ValidAt)> FramesAsync(ChannelEngine engine, TestClient client)
         {
-            while (true)
+            foreach (var raw in await ReceiveAllSentAsync(engine, client))
             {
-                string raw;
-                try
-                {
-                    raw = await client.ReceiveAsync(TestBudgets.Quiet);
-                }
-                catch (OperationCanceledException)
-                {
-                    yield break;
-                }
                 using var frame = JsonDocument.Parse(raw);
                 if (frame.RootElement.TryGetProperty("payload", out var payload) && frame.RootElement.TryGetProperty("topic", out var topic)
                     && payload.ValueKind == JsonValueKind.Object)
@@ -411,7 +402,7 @@ namespace Sitrep.Host.IntegrationTests
             game.NoRouteToActive.Add(Ground);
             game.ActiveNow = Taken;
             flight.Fly(SwitchUt, SwitchUt + 250.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await flight.World.SettleAsync(client, view);
 
             Assert.DoesNotContain(Since(view, SwitchUt), delay => delay.OneWaySeconds != null);
             using var told = JsonDocument.Parse(view.Latest(ContactPlanSource.ActiveVesselDelayTopic)!);

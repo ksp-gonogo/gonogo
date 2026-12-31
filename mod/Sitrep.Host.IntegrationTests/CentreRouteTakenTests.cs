@@ -155,20 +155,20 @@ namespace Sitrep.Host.IntegrationTests
             }
 
             TickThrough(new[] { 1.0, 2.0, 700.0 }.Concat(Enumerable.Range(701, 40).Select(s => (double)s)));
-            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+            await Task.WhenAll(world.SettleAsync(), world.SettleAsync(client, view));
             game.GameRoutes[Far] = rerouted;
             var reroutedAt = 741.0;
             var before = ScriptedContactGame.SecondsOver(FarRoute());
             var after = ScriptedContactGame.SecondsOver(rerouted);
             TickThrough(Enumerable.Range(741, (int)after - 2).Select(s => (double)s));
-            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+            await Task.WhenAll(world.SettleAsync(), world.SettleAsync(client, view));
 
             Assert.True(view.Stamps[ContactPlanSource.PathTopic].ValidAt > reroutedAt);
             Assert.Equal(ScriptedContactGame.RelayGuid, Hops(view.Path)[0].To);
             Assert.Equal(before, Delay(view.Latest(ContactPlanSource.DelayTopic))!.Value, 6);
 
             TickThrough(Enumerable.Range(741 + (int)after - 2, 6).Select(s => (double)s));
-            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+            await Task.WhenAll(world.SettleAsync(), world.SettleAsync(client, view));
 
             Assert.Equal(ScriptedContactGame.HomeHopId, Hops(view.Path)[0].To);
             Assert.Equal(after, Delay(view.Latest(ContactPlanSource.DelayTopic))!.Value, 6);
@@ -192,7 +192,7 @@ namespace Sitrep.Host.IntegrationTests
                 world.Game.ActiveValue = ut;
                 world.Tick(ut);
             }
-            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+            await Task.WhenAll(world.SettleAsync(), world.SettleAsync(client, view));
 
             Assert.True(view.Path == null || Hops(view.Path).Length == 0);
             var delay = view.Latest(ContactPlanSource.DelayTopic);
@@ -228,7 +228,7 @@ namespace Sitrep.Host.IntegrationTests
                     world.Game.ActiveValue = ut;
                     world.Tick(ut);
                 }
-                await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+                await Task.WhenAll(world.SettleAsync(), world.SettleAsync(client, view));
             }
 
             var seconds = ScriptedContactGame.SecondsOver(HomeRoute());
@@ -307,7 +307,7 @@ namespace Sitrep.Host.IntegrationTests
                     world.Game.ActiveValue = ut;
                     world.Tick(ut);
                 }
-                await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+                await Task.WhenAll(world.SettleAsync(), world.SettleAsync(client, view));
             }
 
             await TickThrough(new[] { 1, 2 }.Concat(Enumerable.Range(700, destroyedAt - 700)));
@@ -354,7 +354,7 @@ namespace Sitrep.Host.IntegrationTests
                 world.Game.ActiveValue = ut;
                 world.Tick(ut);
             }
-            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+            await Task.WhenAll(world.SettleAsync(), world.SettleAsync(client, view));
             return view;
         }
 

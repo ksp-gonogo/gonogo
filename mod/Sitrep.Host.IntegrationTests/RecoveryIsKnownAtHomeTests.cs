@@ -19,7 +19,6 @@ namespace Sitrep.Host.IntegrationTests
     public class RecoveryIsKnownAtHomeTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const double Delay = 30.0;
         private const double Start = 1000.0;
         private const double RecoveredAt = 1060.0;
@@ -43,7 +42,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Snapshot(ut), Timeout);
                 }
-                await DrainAllStreamDataAsync(screen, Quiet);
+                await DrainAllStreamDataAsync(engine, screen);
 
                 craft.Summary!.Publish(new Dictionary<string, object?> { ["vesselName"] = "Probe" }, RecoveredAt);
                 craft.Recent!.Publish(new Dictionary<string, object?> { ["recent"] = true }, RecoveredAt);
@@ -51,7 +50,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Snapshot(ut), Timeout);
                 }
-                var seen = await DrainAllStreamDataAsync(screen, Quiet);
+                var seen = await DrainAllStreamDataAsync(engine, screen);
 
                 foreach (var topic in new[] { RecoveryTopics.LastSummaryTopic, RecoveryTopics.HasRecentTopic })
                 {
@@ -84,14 +83,14 @@ namespace Sitrep.Host.IntegrationTests
                 TickAndWaitForOutboxes(engine, Start, Snapshot(Start), Timeout);
                 await using var far = await Open(engine, Centres.Far);
                 Tick(engine, Start + 1.0, RecoveredAt);
-                await DrainAllStreamDataAsync(far, Quiet);
+                await DrainAllStreamDataAsync(engine, far);
 
                 craft.Recover(RecoveredAt);
                 Tick(engine, RecoveredAt + 1.0, RecoveredAt + fromHome - 2.0);
-                Assert.DoesNotContain(await DrainAllStreamDataAsync(far, Quiet), IsNews);
+                Assert.DoesNotContain(await DrainAllStreamDataAsync(engine, far), IsNews);
 
                 Tick(engine, RecoveredAt + fromHome - 1.0, RecoveredAt + fromHome + 3.0);
-                var news = (await DrainAllStreamDataAsync(far, Quiet)).Where(IsNews).ToList();
+                var news = (await DrainAllStreamDataAsync(engine, far)).Where(IsNews).ToList();
                 Assert.Equal(2, news.Count);
                 Assert.All(news, f => Assert.True(f.Meta.DeliveredAt - f.Meta.ValidAt >= fromHome - 0.01, f.Topic + " arrived early"));
             }
@@ -115,14 +114,14 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, Start + 1.0, RecoveredAt);
                 craft.Recover(RecoveredAt);
                 Tick(engine, RecoveredAt + 1.0, RecoveredAt + 3.0);
-                Assert.Contains(await DrainAllStreamDataAsync(open, Quiet), IsNews);
+                Assert.Contains(await DrainAllStreamDataAsync(engine, open), IsNews);
 
                 const double loaded = 1030.0;
                 Tick(engine, loaded, loaded + 10.0);
-                Assert.DoesNotContain(await DrainAllStreamDataAsync(open, Quiet), IsNews);
+                Assert.DoesNotContain(await DrainAllStreamDataAsync(engine, open), IsNews);
                 await using var late = await Open(engine);
                 Tick(engine, loaded + 11.0, loaded + 13.0);
-                Assert.DoesNotContain(await DrainAllStreamDataAsync(late, Quiet), IsNews);
+                Assert.DoesNotContain(await DrainAllStreamDataAsync(engine, late), IsNews);
             }
             finally
             {

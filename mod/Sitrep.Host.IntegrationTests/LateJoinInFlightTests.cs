@@ -18,7 +18,6 @@ namespace Sitrep.Host.IntegrationTests
     public class LateJoinInFlightTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string Craft = "aaaaaaaa-0000-0000-0000-000000000000";
         private const double Delay = 1200.0;
         private const double Start = 10_000.0;
@@ -127,7 +126,7 @@ namespace Sitrep.Host.IntegrationTests
                     TickAndWaitForOutboxes(engine, ut, Snapshot(ut), Timeout);
                 }
 
-                var sent = (await DrainAllStreamDataAsync(client, Quiet)).Where(f => f.Topic == lane).Select(f => f.Meta.ValidAt).ToList();
+                var sent = (await DrainAllStreamDataAsync(engine, client)).Where(f => f.Topic == lane).Select(f => f.Meta.ValidAt).ToList();
                 Assert.Contains(LinkLoss, sent);
                 Assert.Contains(LinkRegained, sent);
             }
@@ -164,7 +163,7 @@ namespace Sitrep.Host.IntegrationTests
                     }
                 }
 
-                var regained = (await DrainAllStreamDataAsync(client, Quiet)).First(f => f.Topic == lane && f.Meta.ValidAt == LinkRegained);
+                var regained = (await DrainAllStreamDataAsync(engine, client)).First(f => f.Topic == lane && f.Meta.ValidAt == LinkRegained);
                 Assert.InRange(regained.Meta.DeliveredAt - regained.Meta.ValidAt, lived - 0.01, lived + 1.01);
             }
             finally
@@ -201,7 +200,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Snapshot(ut), Timeout);
                 }
-                frames.AddRange(await DrainAllStreamDataAsync(client, Quiet));
+                frames.AddRange(await DrainAllStreamDataAsync(engine, client));
                 return frames.Where(f => f.Topic == topic && f.Payload != null && f.Meta.ValidAt <= Impact).ToList();
             }
             finally

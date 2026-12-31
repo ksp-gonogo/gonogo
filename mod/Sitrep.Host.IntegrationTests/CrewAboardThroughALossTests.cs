@@ -231,19 +231,10 @@ namespace Sitrep.Host.IntegrationTests
                 }
             }
 
-            private static async Task DrainAsync(Screen screen)
+            private async Task DrainAsync(Screen screen)
             {
-                while (true)
+                foreach (var raw in await ReceiveAllSentAsync(Engine, screen.Client))
                 {
-                    string raw;
-                    try
-                    {
-                        raw = await screen.Client.ReceiveAsync(TestBudgets.Quiet);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        return;
-                    }
                     using var doc = JsonDocument.Parse(raw);
                     var frame = doc.RootElement;
                     if (frame.GetProperty("type").GetString() == "stream-data" && frame.GetProperty("topic").GetString() == ChannelEngine.ConnectivityMetaTopic)

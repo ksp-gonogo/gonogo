@@ -19,7 +19,6 @@ namespace Sitrep.Host.IntegrationTests
     public class ReadingsInFlightOnShorterDelayTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         [Fact]
         public async Task ReadingsTakenWithNoPathStayHeldWhenTheDelayIsSwitchedOff()
@@ -35,11 +34,11 @@ namespace Sitrep.Host.IntegrationTests
 
                 engine.TickAndWait(0.0, FreezeGateTestUplink.Snapshot(0.0, connected: true, delay: 5.0, delayed: 10.0), Timeout);
                 engine.TickAndWait(10.0, FreezeGateTestUplink.Snapshot(10.0, connected: false, delay: 5.0, delayed: 99.0), Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 using var off = engine.DelayModifiers.Register(0.0, "test: switched off");
                 engine.TickAndWait(12.0, FreezeGateTestUplink.Snapshot(12.0, connected: false, delay: 0.0, delayed: 98.0), Timeout);
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
 
                 Assert.DoesNotContain(frames, f => f.Topic == FreezeGateTestUplink.DelayedTopic && f.Payload != null && Convert.ToDouble(f.Payload) >= 98.0);
             }

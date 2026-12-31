@@ -20,7 +20,6 @@ namespace Sitrep.Host.IntegrationTests
     public class EqualFiguresAtACraftSwitchTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string VesselA = "aaaaaaaa-0000-0000-0000-000000000000";
         private const string VesselB = "bbbbbbbb-0000-0000-0000-000000000000";
         private const double FirstTick = 1000.0;
@@ -128,7 +127,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Snap(ut, VesselA, delay), Timeout);
                 }
-                var before = await DrainAllStreamDataAsync(client, Quiet);
+                var before = await DrainAllStreamDataAsync(engine, client);
                 foreach (var topic in Topics)
                 {
                     Assert.True(before.Any(f => f.Topic == topic && f.Payload != null), topic + " was never sent for the first craft");
@@ -139,7 +138,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Snap(ut, VesselB, delay), Timeout);
                 }
-                var after = await DrainAllStreamDataAsync(client, Quiet);
+                var after = await DrainAllStreamDataAsync(engine, client);
 
                 var silent = Topics
                     .Where(topic => !after.Any(f => f.Topic == topic && f.Payload != null && Math.Abs(f.Meta.ValidAt - SwitchUt) < 1e-6))

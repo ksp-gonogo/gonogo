@@ -36,8 +36,8 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     World.Tick(ut);
                 }
-                await ReckonedVantageWorld.SettleAsync(FarClient, FarView);
-                await ReckonedVantageWorld.SettleAsync(HomeClient, HomeView);
+                await World.SettleAsync(FarClient, FarView);
+                await World.SettleAsync(HomeClient, HomeView);
             }
 
             public async ValueTask DisposeAsync()

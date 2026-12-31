@@ -53,7 +53,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var seated = client;
             world.Tick(705.0);
             world.Tick(706.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             var facts = HopFacts(view);
             Assert.NotEmpty(facts);

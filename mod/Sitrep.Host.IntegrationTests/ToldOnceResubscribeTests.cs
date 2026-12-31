@@ -20,12 +20,11 @@ namespace Sitrep.Host.IntegrationTests
     public class ToldOnceResubscribeTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private static KspSnapshot At(double ut) => new KspSnapshot { Ut = ut };
 
-        private static async Task<List<StreamData<object?>>> CopiesAsync(WsTestHarness.TestClient client) =>
-            (await DrainAllStreamDataAsync(client, Quiet)).Where(d => d.Topic == ToldOnceUplink.Topic).ToList();
+        private static async Task<List<StreamData<object?>>> CopiesAsync(ChannelEngine engine, WsTestHarness.TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client)).Where(d => d.Topic == ToldOnceUplink.Topic).ToList();
 
         [Fact]
         public async Task ASubscriberThatLeavesAndReturnsBetweenTwoCapturesIsGivenWhatIsHeld()
@@ -40,18 +39,18 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(client, ToldOnceUplink.Topic, Timeout);
                 engine.TickAndWait(1.0, At(1.0), Timeout);
                 engine.TickAndWait(2.0, At(2.0), Timeout);
-                Assert.Equal("craft", Assert.Single(await CopiesAsync(client)).Payload?.ToString());
+                Assert.Equal("craft", Assert.Single(await CopiesAsync(engine, client)).Payload?.ToString());
                 Assert.Equal(1, uplink.Published);
 
                 // No capture runs between the two: the source never sees the Topic without a subscriber.
                 await client.SendAsync(EnvelopeCodec.WriteUnsubscribe(new Unsubscribe { Topic = ToldOnceUplink.Topic }));
                 // Sent bare, and everything after it collected: a frame the host sends before its acknowledgement must not be passed over.
                 await client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = ToldOnceUplink.Topic }));
-                var onSubscribe = await CopiesAsync(client);
+                var onSubscribe = await CopiesAsync(engine, client);
 
                 engine.TickAndWait(3.0, At(3.0), Timeout);
                 engine.TickAndWait(4.0, At(4.0), Timeout);
-                var afterCaptures = await CopiesAsync(client);
+                var afterCaptures = await CopiesAsync(engine, client);
 
                 Assert.Equal(0, uplink.SeenUnsubscribed);
                 Assert.Equal(2, uplink.Published);
@@ -76,7 +75,7 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(client, ToldOnceUplink.Topic, Timeout);
                 engine.TickAndWait(1.0, At(1.0), Timeout);
                 engine.TickAndWait(2.0, At(2.0), Timeout);
-                Assert.Single(await CopiesAsync(client));
+                Assert.Single(await CopiesAsync(engine, client));
 
                 await client.SendAsync(EnvelopeCodec.WriteUnsubscribe(new Unsubscribe { Topic = ToldOnceUplink.Topic }));
                 // The unsubscribe is taken off the socket on its own time, so captures run until one has seen it.
@@ -90,10 +89,10 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.True(uplink.SeenUnsubscribed > 0);
 
                 await client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = ToldOnceUplink.Topic }));
-                await CopiesAsync(client);
+                await CopiesAsync(engine, client);
                 engine.TickAndWait(ut, At(ut), Timeout);
                 engine.TickAndWait(ut + 1.0, At(ut + 1.0), Timeout);
-                await CopiesAsync(client);
+                await CopiesAsync(engine, client);
 
                 Assert.Equal(2, uplink.Published);
             }

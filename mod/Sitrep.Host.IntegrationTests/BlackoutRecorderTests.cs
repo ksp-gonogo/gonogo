@@ -32,7 +32,6 @@ namespace Sitrep.Host.IntegrationTests
     public class BlackoutRecorderTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private static List<StreamData> On(IEnumerable<StreamData> frames, string topic) =>
             frames.Where(f => f.Topic == topic && f.Payload != null).ToList();
@@ -73,18 +72,18 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, Snap(ut, connected: false, delay: 0.0, onboard: ut));
                 }
-                var duringOutage = On(await DrainAllStreamDataAsync(client, Quiet), BlackoutRecorderTestUplink.OnboardTopic);
+                var duringOutage = On(await DrainAllStreamDataAsync(engine, client), BlackoutRecorderTestUplink.OnboardTopic);
                 Assert.DoesNotContain(duringOutage, f => Value(f) >= 2.0);
 
                 // Reacquired at UT 5, now 2s away. The dump transmits at UT 5 and
                 // lands at UT 7. Nothing at UT 5 or 6.
                 Tick(engine, Snap(5.0, connected: true, delay: 2.0, onboard: 5.0));
                 Tick(engine, Snap(6.0, connected: true, delay: 2.0, onboard: 5.0));
-                var beforeArrival = On(await DrainAllStreamDataAsync(client, Quiet), BlackoutRecorderTestUplink.OnboardTopic);
+                var beforeArrival = On(await DrainAllStreamDataAsync(engine, client), BlackoutRecorderTestUplink.OnboardTopic);
                 Assert.DoesNotContain(beforeArrival, f => Value(f) is 2.0 or 3.0 or 4.0);
 
                 Tick(engine, Snap(7.0, connected: true, delay: 2.0, onboard: 5.0));
-                var dump = On(await DrainAllStreamDataAsync(client, Quiet), BlackoutRecorderTestUplink.OnboardTopic);
+                var dump = On(await DrainAllStreamDataAsync(engine, client), BlackoutRecorderTestUplink.OnboardTopic);
 
                 foreach (var expected in new[] { 2.0, 3.0, 4.0 })
                 {
@@ -142,7 +141,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, Snap(ut, connected: true, delay: 0.0, onboard: 4.0));
                 }
 
-                var frames = On(await DrainAllStreamDataAsync(client, Quiet), BlackoutRecorderTestUplink.OnboardTopic);
+                var frames = On(await DrainAllStreamDataAsync(engine, client), BlackoutRecorderTestUplink.OnboardTopic);
                 Assert.Contains(frames, f => f.Meta.Staleness == Staleness.Recorded && Value(f) == 4.0);
                 Assert.Contains(frames, f => f.Meta.Staleness == Staleness.Fresh && f.Meta.ValidAt >= 5.0 && Value(f) == 4.0);
             }
@@ -180,7 +179,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, Snap(ut, connected: true, delay: 2.0));
                 }
 
-                var frames = On(await DrainAllStreamDataAsync(client, Quiet), BlackoutRecorderTestUplink.LinkTopic);
+                var frames = On(await DrainAllStreamDataAsync(engine, client), BlackoutRecorderTestUplink.LinkTopic);
                 Assert.Contains(frames, f => f.Meta.ValidAt >= 3.0);
                 for (var i = 1; i < frames.Count; i++)
                 {
@@ -229,7 +228,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 Tick(engine, Snap(5.0, connected: true, delay: 0.0, session: 5.0));
 
-                var frames = On(await DrainAllStreamDataAsync(client, Quiet), BlackoutRecorderTestUplink.SessionTopic);
+                var frames = On(await DrainAllStreamDataAsync(engine, client), BlackoutRecorderTestUplink.SessionTopic);
 
                 // Nothing from inside the outage.
                 Assert.DoesNotContain(frames, f => Value(f) is 2.0 or 3.0 or 4.0);
@@ -291,7 +290,7 @@ namespace Sitrep.Host.IntegrationTests
                 var reacquiredAt = lastOutageUt + 1.0;
                 Tick(engine, Snap(reacquiredAt, connected: true, delay: 0.0, onboard: reacquiredAt));
 
-                var dump = On(await DrainAllStreamDataAsync(client, Quiet), BlackoutRecorderTestUplink.OnboardTopic)
+                var dump = On(await DrainAllStreamDataAsync(engine, client), BlackoutRecorderTestUplink.OnboardTopic)
                     .Where(f => f.Meta.Staleness == Staleness.Recorded)
                     .OrderBy(f => f.Meta.ValidAt)
                     .ToList();
@@ -356,7 +355,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 Tick(engine, Snap(0.0, connected: true, delay: 0.0));
                 Tick(engine, Snap(1.0, connected: true, delay: 0.0, onboard: 1.0));
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 var outage = ChannelEngine.ReleaseSamplesPerSecond * 5 / 2;
                 for (var ut = 2.0; ut < 2.0 + outage; ut += 1.0)
@@ -367,12 +366,12 @@ namespace Sitrep.Host.IntegrationTests
 
                 var lumps = new List<List<StreamData>>();
                 Tick(engine, Snap(reacquiredAt, connected: true, delay: 0.0, onboard: reacquiredAt));
-                lumps.Add(Recorded(await DrainAllStreamDataAsync(client, Quiet)));
+                lumps.Add(Recorded(await DrainAllStreamDataAsync(engine, client)));
                 for (var i = 1; i <= 4; i++)
                 {
                     wall += 1.0;
                     Tick(engine, Snap(reacquiredAt + i, connected: true, delay: 0.0, onboard: reacquiredAt + i));
-                    lumps.Add(Recorded(await DrainAllStreamDataAsync(client, Quiet)));
+                    lumps.Add(Recorded(await DrainAllStreamDataAsync(engine, client)));
                 }
 
                 // More than one lump, none over the allowance (plus the one sample
@@ -430,7 +429,7 @@ namespace Sitrep.Host.IntegrationTests
                     ut += 0.02;
                     Tick(engine, Snap(ut, connected: true, delay: 0.0, onboard: ut));
                 }
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 Assert.Equal(0, engine.RecordedBytes);
                 Assert.Equal(0, engine.BlackoutReplayExceedancesForTests);
@@ -473,13 +472,13 @@ namespace Sitrep.Host.IntegrationTests
                 // Back for one tick: the first burst goes. Down again at once.
                 Tick(engine, Snap(ut, connected: true, delay: 0.0, onboard: ut));
                 ut += 1.0;
-                var first = Recorded(await DrainAllStreamDataAsync(client, Quiet));
+                var first = Recorded(await DrainAllStreamDataAsync(engine, client));
                 Assert.InRange(first.Count, 1, outage - 1);
                 Assert.True(engine.RecordedBytes > 0);
 
                 Tick(engine, Snap(ut, connected: false, delay: 0.0, onboard: ut));
                 ut += 1.0;
-                Assert.Empty(Recorded(await DrainAllStreamDataAsync(client, Quiet)));
+                Assert.Empty(Recorded(await DrainAllStreamDataAsync(engine, client)));
 
                 // Back for good, and the wall clock runs.
                 for (var i = 0; i < 6; i++)
@@ -488,7 +487,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, Snap(ut, connected: true, delay: 0.0, onboard: ut));
                     ut += 1.0;
                 }
-                var rest = Recorded(await DrainAllStreamDataAsync(client, Quiet));
+                var rest = Recorded(await DrainAllStreamDataAsync(engine, client));
 
                 var all = first.Concat(rest).ToList();
                 Assert.Equal(all.OrderBy(f => f.Meta.ValidAt).Select(Value), all.Select(Value));
@@ -625,7 +624,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 Tick(engine, Snap(0.0, connected: true, delay: 0.0));
                 Tick(engine, Snap(1.0, connected: true, delay: 0.0, onboard: 1.0));
-                await DrainAllStreamDataAsync(first, Quiet);
+                await DrainAllStreamDataAsync(engine, first);
 
                 // Out of contact from UT 2.
                 Tick(engine, Snap(2.0, connected: false, delay: 0.0, onboard: 2.0));
@@ -641,7 +640,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(
                     new Subscribe { Topic = BlackoutRecorderTestUplink.OnboardTopic }));
-                var catchUp = On(await DrainAllStreamDataAsync(late, Quiet), BlackoutRecorderTestUplink.OnboardTopic);
+                var catchUp = On(await DrainAllStreamDataAsync(engine, late), BlackoutRecorderTestUplink.OnboardTopic);
 
                 var served = catchUp.Single();
                 Assert.Equal(1.0, Value(served));
@@ -681,7 +680,7 @@ namespace Sitrep.Host.IntegrationTests
                     await SubscribeAsync(seed, BlackoutRecorderTestUplink.LinkTopic, Timeout);
                     Tick(engine, Snap(0.0, connected: true, delay: 0.0));
                     Tick(engine, Snap(1.0, connected: true, delay: 0.0, onboard: 1.0));
-                    await DrainAllStreamDataAsync(seed, Quiet);
+                    await DrainAllStreamDataAsync(engine, seed);
                 }
 
                 // The seed's departure is processed on the engine's own queue.
@@ -697,7 +696,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(
                     new Subscribe { Topic = BlackoutRecorderTestUplink.OnboardTopic }));
-                var catchUp = On(await DrainAllStreamDataAsync(late, Quiet), BlackoutRecorderTestUplink.OnboardTopic);
+                var catchUp = On(await DrainAllStreamDataAsync(engine, late), BlackoutRecorderTestUplink.OnboardTopic);
 
                 var served = catchUp.Single();
                 Assert.Equal(1.0, Value(served));
@@ -741,7 +740,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, Snap(ut, connected: false, delay: 0.0, onboard: 99.0));
                 }
 
-                var frames = On(await DrainAllStreamDataAsync(client, Quiet), BlackoutRecorderTestUplink.OnboardTopic);
+                var frames = On(await DrainAllStreamDataAsync(engine, client), BlackoutRecorderTestUplink.OnboardTopic);
                 var tail = frames.Single(f => Value(f) == 1.0);
                 Assert.Equal(1.0, tail.Meta.ValidAt);
                 Assert.Equal(Staleness.Fresh, tail.Meta.Staleness);
@@ -794,7 +793,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, At(ut, true, 3.0));
                 }
-                Assert.Contains(On(await DrainAllStreamDataAsync(first, Quiet), topic), f => Value(f) == 3.0);
+                Assert.Contains(On(await DrainAllStreamDataAsync(engine, first), topic), f => Value(f) == 3.0);
 
                 if (!firstStays)
                 {
@@ -809,7 +808,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
-                var catchUp = On(await DrainAllStreamDataAsync(late, Quiet), topic);
+                var catchUp = On(await DrainAllStreamDataAsync(engine, late), topic);
 
                 var served = catchUp.Single();
                 Assert.Equal(3.0, Value(served));
@@ -867,7 +866,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, At(ut, true, 2.0));
                 }
-                Assert.Contains(On(await DrainAllStreamDataAsync(first, Quiet), topic), f => Value(f) == 2.0);
+                Assert.Contains(On(await DrainAllStreamDataAsync(engine, first), topic), f => Value(f) == 2.0);
 
                 var loss = 210.0 + secondsInContactBetween;
                 if (reloadWhileLinked)
@@ -890,7 +889,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
-                var served = On(await DrainAllStreamDataAsync(late, Quiet), topic).Single();
+                var served = On(await DrainAllStreamDataAsync(engine, late), topic).Single();
 
                 Assert.Equal(2.0, Value(served));
                 Assert.Equal(Staleness.LastBeforeBlackout, served.Meta.Staleness);
@@ -940,7 +939,7 @@ namespace Sitrep.Host.IntegrationTests
                 // Contact returns for one tick, the dump goes, and the link drops at once.
                 Tick(engine, At(75.0, true, 2.0));
                 Tick(engine, At(80.0, false, 2.0));
-                Assert.Contains(On(await DrainAllStreamDataAsync(first, Quiet), topic), f => Value(f) == 2.0 && f.Meta.Staleness == Staleness.Recorded);
+                Assert.Contains(On(await DrainAllStreamDataAsync(engine, first), topic), f => Value(f) == 2.0 && f.Meta.Staleness == Staleness.Recorded);
                 for (var ut = 85.0; ut < 120.0; ut += 5.0)
                 {
                     Tick(engine, At(ut, false, 2.0));
@@ -949,7 +948,7 @@ namespace Sitrep.Host.IntegrationTests
                 await first.DisposeAsync();
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
-                var served = On(await DrainAllStreamDataAsync(late, Quiet), topic).Single();
+                var served = On(await DrainAllStreamDataAsync(engine, late), topic).Single();
 
                 Assert.Equal(2.0, Value(served));
             }

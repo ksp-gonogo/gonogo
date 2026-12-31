@@ -16,7 +16,6 @@ namespace Sitrep.Host.IntegrationTests
     public class HeldAtHomeNamespaceTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string Home = "ground:Cape";
         private const double ActiveVesselDelay = 240.0;
 
@@ -46,7 +45,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 engine.TickAndWait(0.0, HeldNamespaceUplink.Snapshot(0.0, delay: ActiveVesselDelay, connected: true), Timeout);
                 engine.TickAndWait(5.0, HeldNamespaceUplink.Snapshot(5.0, delay: ActiveVesselDelay, connected: false), Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 // At UT 5 the ground centre already holds the value published at UT 5, with the active craft 240 s away and out of contact.
                 Assert.Equal(5.0, Convert.ToDouble(engine.ReadTopicAtVantage(HeldNamespaceUplink.Topic, Home, 5.0)));

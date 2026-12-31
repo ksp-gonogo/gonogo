@@ -29,7 +29,6 @@ namespace Sitrep.Host.IntegrationTests
     public class CurrencyEventRevealTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private static double? Latest(IEnumerable<StreamData> frames, string topic)
         {
@@ -80,7 +79,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 // The credit happens at UT 1. Its reveal horizon is UT 5.
                 engine.TickAndWait(1.0, Fixture(1.0, delay: 4.0, creditAmount: 7.8), Timeout);
-                var atCredit = await DrainAllStreamDataAsync(client, Quiet);
+                var atCredit = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(atCredit, f => f.Topic == CurrencyEventTopics.Science("probe"));
 
                 // Still withheld right up to the horizon: the operator cannot learn the
@@ -89,12 +88,12 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, Fixture(ut, delay: 4.0), Timeout);
                 }
-                var beforeHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeHorizon = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(beforeHorizon, f => f.Topic == CurrencyEventTopics.Science("probe"));
 
                 // At UT 5 the horizon reaches the UT-1 event and it reveals, intact.
                 engine.TickAndWait(5.0, Fixture(5.0, delay: 4.0), Timeout);
-                var atHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var atHorizon = await DrainAllStreamDataAsync(engine, client);
                 var revealed = atHorizon.LastOrDefault(f => f.Topic == CurrencyEventTopics.Science("probe"));
                 Assert.NotNull(revealed);
                 var payload = Assert.IsType<Dictionary<string, object?>>(revealed!.Payload);
@@ -128,7 +127,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(1.0, Fixture(1.0, delay: 0.0, creditAmount: 2.5), Timeout);
                 engine.TickAndWait(2.0, Fixture(2.0, delay: 0.0), Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var arrived = frames.LastOrDefault(f => f.Topic == CurrencyEventTopics.Science("onpad"));
                 Assert.NotNull(arrived);
                 var payload = Assert.IsType<Dictionary<string, object?>>(arrived!.Payload);
@@ -166,7 +165,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, TwoVesselFixture(ut, credit: false), Timeout);
                 }
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var near = frames.Where(f => f.Topic == CurrencyEventTopics.Science("near")).ToList();
                 var far = frames.Where(f => f.Topic == CurrencyEventTopics.Science("far")).ToList();
                 Assert.NotEmpty(near);
@@ -205,7 +204,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(0.0, Fixture(0.0, delay: 4.0), Timeout);
                 engine.TickAndWait(1.0, WithTrueNow(Fixture(1.0, delay: 4.0, creditAmount: 7.8), 245.3), Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 // The instant total arrived on the same tick it changed.
                 Assert.Equal(245.3, Latest(frames, RevealGateTestUplink.TrueNowTopic));
                 // The source-attributed event has NOT: it is still crossing 4 light-seconds.
@@ -239,11 +238,11 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, Fixture(ut, delay: 4.0), Timeout);
                 }
-                var beforeHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeHorizon = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(beforeHorizon, f => f.Topic == CurrencyEventTopics.Reputation("probe"));
 
                 engine.TickAndWait(5.0, Fixture(5.0, delay: 4.0), Timeout);
-                var atHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var atHorizon = await DrainAllStreamDataAsync(engine, client);
                 var revealed = atHorizon.LastOrDefault(f => f.Topic == CurrencyEventTopics.Reputation("probe"));
                 Assert.NotNull(revealed);
                 var payload = Assert.IsType<Dictionary<string, object?>>(revealed!.Payload);
@@ -280,7 +279,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(1.0, Fixture(1.0, delay: 0.0, lossDelta: -6.0), Timeout);
                 engine.TickAndWait(2.0, Fixture(2.0, delay: 0.0), Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var arrived = frames.LastOrDefault(f => f.Topic == CurrencyEventTopics.Reputation("onpad"));
                 Assert.NotNull(arrived);
                 var payload = Assert.IsType<Dictionary<string, object?>>(arrived!.Payload);
@@ -323,7 +322,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, Fixture(ut, delay: 4.0), Timeout);
                 }
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var science = frames.LastOrDefault(f => f.Topic == CurrencyEventTopics.Science("probe"));
                 var reputation = frames.LastOrDefault(f => f.Topic == CurrencyEventTopics.Reputation("probe"));
                 Assert.NotNull(science);

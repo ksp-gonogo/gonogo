@@ -23,7 +23,7 @@ const NAMESPACE = "Sitrep.Host.IntegrationTests";
 const WEIGHTS = join(ROOT, "scripts", "integration-shard-weights.json");
 const TEST_ATTRIBUTE = /\[(Fact|Theory|RecordingFact)\b/g;
 
-const SECONDS_PER_UNMEASURED_TEST = 1.7;
+const SECONDS_PER_UNMEASURED_TEST = 0.25;
 
 /**
  * Seconds per top-level class: measured in scripts/integration-shard-weights.json,

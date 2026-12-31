@@ -52,7 +52,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var seated = client;
             world.Tick(702.0);
             world.Tick(702.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.True(view.Vessel(ScriptedContactGame.RelayGuid) != null, "a centre was told nothing of a craft it knew of, because the game listed no craft to read");
         }
@@ -82,7 +82,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var seated = client;
             world.Tick(702.0);
             world.Tick(702.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.NotNull(view.Vessel(ScriptedContactGame.RelayGuid));
         }
 
@@ -109,7 +109,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var seated = client;
             world.Tick(704.0);
             world.Tick(705.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.True(view.Vessel(ScriptedContactGame.RelayGuid) != null, "a craft the centre knew of dropped off its list across a load");
         }
@@ -124,7 +124,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var seated = client;
             world.Tick(702.0);
             world.Tick(702.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             var roster = view.Latest(ContactPlanSource.RosterTopic);
             Assert.True(roster != null && roster.Contains(Home), "a centre was told no roster, because the game listed no craft to read");
@@ -160,7 +160,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.ListNotStanding = false;
             world.Tick(705.0);
             world.Tick(706.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.NotNull(view.Vessel(ScriptedContactGame.RelayGuid));
         }
 
@@ -198,7 +198,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.NoGame = false;
             world.Tick(707.0);
             world.Tick(708.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.NotNull(view.Vessel(ScriptedContactGame.RelayGuid));
         }
 

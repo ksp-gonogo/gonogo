@@ -25,7 +25,6 @@ namespace Sitrep.Host.IntegrationTests
     public class HomeCommandLedgerDelayTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const string Vessel = "vessel:G";
         private const string Home = "ground:Cape";
@@ -58,7 +57,7 @@ namespace Sitrep.Host.IntegrationTests
                 var bookedUt = KscDelayPolicy.RevealUt(route, transmittedUt, DelayOn);
                 engine.TickAndWait(bookedUt, HomeLedgerTestUplink.Snapshot(bookedUt, ledger: 25.0, delay: ActiveVesselDelay), Timeout);
                 // Reads below touch Courier-owned state, so let its queue go quiet first.
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 // The ground network has it the instant it is booked, whatever the active craft's light-time.
                 Assert.Equal(25.0, Read(engine, Home, bookedUt));
@@ -127,12 +126,12 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetHomeCommandDelays(new Dictionary<string, double> { [Home] = 0.0, [Vessel] = 5.0 });
                 engine.TickAndWait(0.0, HomeLedgerTestUplink.Snapshot(0.0, ledger: 10.0), Timeout);
                 engine.TickAndWait(10.0, HomeLedgerTestUplink.Snapshot(10.0, ledger: 10.0), Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
                 Assert.Equal(10.0, Read(engine, Vessel, 10.0));
 
                 engine.SetHomeCommandDelays(new Dictionary<string, double> { [Home] = 0.0 });
                 engine.TickAndWait(20.0, HomeLedgerTestUplink.Snapshot(20.0, ledger: 30.0), Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 Assert.Equal(double.PositiveInfinity, engine.LedgerDelayFor(Vessel, ChannelEngine.HomeCommandNode));
                 Assert.Equal(10.0, Read(engine, Vessel, 20.0));
@@ -213,7 +212,7 @@ namespace Sitrep.Host.IntegrationTests
                 WriteHomeRows(engine, _ => 0.0);
                 engine.TickAndWait(0.0, HomeLedgerTestUplink.Snapshot(0.0, ledger: 10.0, craft: 1.0, connected: true), Timeout);
                 engine.TickAndWait(5.0, HomeLedgerTestUplink.Snapshot(5.0, ledger: 20.0, craft: 2.0, connected: false), Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 Assert.Equal(20.0, Read(engine, Home, 5.0));
                 Assert.Equal(1.0, Convert.ToDouble(engine.ReadTopicAtVantage(HomeLedgerTestUplink.CraftTopic, Home, 5.0)));

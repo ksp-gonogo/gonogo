@@ -29,20 +29,11 @@ namespace Sitrep.Host.IntegrationTests
         private sealed record Reading(double ValidAt, double DeliveredAt, bool Current);
 
         /// <summary>Every reading of <paramref name="topic"/> the screen has been sent since it was last asked.</summary>
-        private static async Task<List<Reading>> ShownAsync(TestClient screen, string topic)
+        private static async Task<List<Reading>> ShownAsync(ChannelEngine engine, TestClient screen, string topic)
         {
             var shown = new List<Reading>();
-            while (true)
+            foreach (var raw in await ReceiveAllSentAsync(engine, screen))
             {
-                string raw;
-                try
-                {
-                    raw = await screen.ReceiveAsync(TestBudgets.Quiet);
-                }
-                catch (OperationCanceledException)
-                {
-                    return shown;
-                }
                 using var doc = JsonDocument.Parse(raw);
                 var frame = doc.RootElement;
                 if (frame.GetProperty("type").GetString() == "stream-data"
@@ -56,6 +47,7 @@ namespace Sitrep.Host.IntegrationTests
                         meta.GetProperty("staleness").GetInt32() != (int)Staleness.Recorded));
                 }
             }
+            return shown;
         }
 
         private static KspSnapshot Of(string craft, double ut) => new KspSnapshot
@@ -114,9 +106,9 @@ namespace Sitrep.Host.IntegrationTests
                     world.Engine.NoteSaved(new DeliverySnapshot(), null, savedAt, token: "own-save");
                 }
             }
-            var before = await ShownAsync(inContact, Topic);
+            var before = await ShownAsync(world.Engine, inContact, Topic);
             Assert.Contains(before, reading => reading.ValidAt == savedAt - 10.0);
-            Assert.InRange((await ShownAsync(cutOff, Topic)).Max(reading => reading.ValidAt), 1.0, lostAt);
+            Assert.InRange((await ShownAsync(world.Engine, cutOff, Topic)).Max(reading => reading.ValidAt), 1.0, lostAt);
 
             var engine = world.Engine;
             engine.SetGameState(GamePhase.Loading, "FLIGHT");
@@ -140,7 +132,7 @@ namespace Sitrep.Host.IntegrationTests
 
             foreach (var screen in new[] { inContact, openedAfter })
             {
-                var after = await ShownAsync(screen, Topic);
+                var after = await ShownAsync(world.Engine, screen, Topic);
                 // What is handed over as recorded history fills a chart, and is never the reading shown.
                 Assert.DoesNotContain(after, reading => reading.Current && reading.ValidAt < savedAt - 10.0);
                 Assert.Contains(after, reading => reading.ValidAt > savedAt);
@@ -185,8 +177,8 @@ namespace Sitrep.Host.IntegrationTests
             }
 
             var made = Enumerable.Range(1, 98).Select(i => i * step).ToList();
-            var atHome = (await ShownAsync(near, lane)).Where(reading => reading.ValidAt >= step && reading.ValidAt <= 490.0).ToList();
-            var atFar = (await ShownAsync(far, lane)).Where(reading => reading.ValidAt >= step && reading.ValidAt <= 490.0).ToList();
+            var atHome = (await ShownAsync(world.Engine, near, lane)).Where(reading => reading.ValidAt >= step && reading.ValidAt <= 490.0).ToList();
+            var atFar = (await ShownAsync(world.Engine, far, lane)).Where(reading => reading.ValidAt >= step && reading.ValidAt <= 490.0).ToList();
             Assert.Equal(made, atHome.Select(reading => reading.ValidAt));
             Assert.Equal(made, atFar.Select(reading => reading.ValidAt));
             Assert.All(atFar, reading => Assert.Equal(farSeconds, reading.DeliveredAt - reading.ValidAt, 3));
@@ -233,8 +225,8 @@ namespace Sitrep.Host.IntegrationTests
             }
 
             var sent = Enumerable.Range(0, (int)(gone / step)).Select(at => at * step).ToList();
-            Assert.Equal(sent, (await ShownAsync(near, lane)).Select(reading => reading.ValidAt).Where(ut => ut < gone));
-            var atFar = (await ShownAsync(far, lane)).Where(reading => reading.ValidAt < gone).ToList();
+            Assert.Equal(sent, (await ShownAsync(world.Engine, near, lane)).Select(reading => reading.ValidAt).Where(ut => ut < gone));
+            var atFar = (await ShownAsync(world.Engine, far, lane)).Where(reading => reading.ValidAt < gone).ToList();
             Assert.Equal(sent, atFar.Select(reading => reading.ValidAt));
             Assert.All(atFar, reading => Assert.True(reading.DeliveredAt >= reading.ValidAt + farSeconds, reading.ValidAt + " was shown at " + reading.DeliveredAt));
         }

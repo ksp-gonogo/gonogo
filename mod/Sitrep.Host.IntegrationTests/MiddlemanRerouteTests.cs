@@ -36,7 +36,6 @@ namespace Sitrep.Host.IntegrationTests
     public class MiddlemanRerouteTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const string Topic = ConnectivityHorizonTestUplink.DelayedTopic;
 
@@ -75,7 +74,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 // Only the UT 1 sample has arrived (at its horizon of 1 + 4 = 5).
                 // Four are still crossing the old path when the relay dies.
-                var throughUt5 = await DrainAllStreamDataAsync(client, Quiet);
+                var throughUt5 = await DrainAllStreamDataAsync(engine, client);
                 Assert.Equal(
                     new[] { 1.0 },
                     throughUt5.Where(f => f.Topic == Topic).Select(f => f.Meta.ValidAt).ToArray());
@@ -98,7 +97,7 @@ namespace Sitrep.Host.IntegrationTests
                             delayed: 10.0 + ut,
                             breakOut: ut == 6.0 ? breakOut : null),
                         Timeout);
-                    var frames = await DrainAllStreamDataAsync(client, Quiet);
+                    var frames = await DrainAllStreamDataAsync(engine, client);
                     byTick[ut] = frames.Where(f => f.Topic == Topic).Select(f => f.Meta.ValidAt).ToList();
                 }
                 return byTick;
@@ -274,7 +273,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 // The reroute onto the longer path, still connected throughout.
                 engine.TickAndWait(6.0, ConnectivityHorizonTestUplink.Snapshot(6.0, connected: true, delay: 8.0, delayed: 16.0), Timeout);
-                await DrainAllStreamDataAsync(established, Quiet);
+                await DrainAllStreamDataAsync(engine, established);
 
                 // Only now does the station open.
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
@@ -282,13 +281,13 @@ namespace Sitrep.Host.IntegrationTests
 
                 var byTick = new Dictionary<double, List<double>>
                 {
-                    [6.0] = (await DrainAllStreamDataAsync(late, Quiet))
+                    [6.0] = (await DrainAllStreamDataAsync(engine, late))
                         .Where(f => f.Topic == Topic).Select(f => f.Meta.ValidAt).ToList(),
                 };
                 for (var ut = 7.0; ut <= 14.0; ut += 1.0)
                 {
                     engine.TickAndWait(ut, ConnectivityHorizonTestUplink.Snapshot(ut, connected: true, delay: 8.0, delayed: 10.0 + ut), Timeout);
-                    byTick[ut] = (await DrainAllStreamDataAsync(late, Quiet))
+                    byTick[ut] = (await DrainAllStreamDataAsync(engine, late))
                         .Where(f => f.Topic == Topic).Select(f => f.Meta.ValidAt).ToList();
                 }
 

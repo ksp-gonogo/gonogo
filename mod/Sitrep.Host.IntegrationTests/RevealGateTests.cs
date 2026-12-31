@@ -25,7 +25,6 @@ namespace Sitrep.Host.IntegrationTests
     public class RevealGateTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private static double? Latest(IEnumerable<StreamData> frames, string topic)
         {
@@ -67,7 +66,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(5.0, DelayedDynamicKeyframeOnceTestUplink.Snapshot(5.0, delay: 4.0), Timeout);
                 engine.TickAndWait(6.0, DelayedDynamicKeyframeOnceTestUplink.Snapshot(6.0, delay: 4.0), Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == DelayedDynamicKeyframeOnceTestUplink.FullTopic);
             }
             finally
@@ -106,7 +105,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, DelayedDynamicKeyframeOnceTestUplink.Snapshot(ut, delay: 4.0), Timeout);
                 }
-                await DrainAllStreamDataAsync(early, Quiet);
+                await DrainAllStreamDataAsync(engine, early);
 
                 // Client B joins LATE (long after the UT-1 publish + UT-5 reveal) and
                 // subscribes fresh: it must be seeded with the keyframe. Subscribe
@@ -115,7 +114,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(
                     new Subscribe { Topic = DelayedDynamicKeyframeOnceTestUplink.FullTopic }));
-                var lateFrames = await DrainAllStreamDataAsync(late, Quiet);
+                var lateFrames = await DrainAllStreamDataAsync(engine, late);
                 Assert.Contains(lateFrames, f => f.Topic == DelayedDynamicKeyframeOnceTestUplink.FullTopic);
             }
             finally
@@ -150,7 +149,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, FreezeGateTestUplink.Snapshot(ut, connected: false, delay: 4.0), Timeout);
                 }
-                var aFrames = await DrainAllStreamDataAsync(a, Quiet);
+                var aFrames = await DrainAllStreamDataAsync(engine, a);
                 Assert.DoesNotContain(aFrames, f => f.Topic == ReseedGridTestUplink.FullTopic); // withheld
 
                 // Reconnect.
@@ -167,7 +166,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, FreezeGateTestUplink.Snapshot(ut, connected: true, delay: 4.0), Timeout);
                 }
-                var bFrames = await DrainAllStreamDataAsync(b, Quiet);
+                var bFrames = await DrainAllStreamDataAsync(engine, b);
                 Assert.Contains(bFrames, f => f.Topic == ReseedGridTestUplink.FullTopic);
             }
             finally
@@ -208,7 +207,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, FreezeGateTestUplink.Snapshot(ut, connected: true, delay: 4.0), Timeout);
                 }
-                var bFrames = await DrainAllStreamDataAsync(b, Quiet);
+                var bFrames = await DrainAllStreamDataAsync(engine, b);
                 Assert.DoesNotContain(bFrames, f => f.Topic == ReseedGridTestUplink.FullTopic);
             }
             finally
@@ -238,7 +237,7 @@ namespace Sitrep.Host.IntegrationTests
                 // emitted: never gated by the 4s it defines (would be circular).
                 await SubscribeAsync(client, ChannelEngine.CommsDelayTopic, Timeout);
                 engine.TickAndWait(0.0, RevealGateTestUplink.Snapshot(0.0, delay: 4.0), Timeout);
-                var afterDelay = await DrainAllStreamDataAsync(client, Quiet);
+                var afterDelay = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(afterDelay, f => f.Topic == ChannelEngine.CommsDelayTopic);
 
                 // Now subscribe the two role-carrying channels and emit both at
@@ -248,7 +247,7 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(client, RevealGateTestUplink.DelayedTopic, Timeout);
                 engine.TickAndWait(1.0, RevealGateTestUplink.Snapshot(1.0, delay: 4.0, delayed: 10.0, trueNow: 20.0), Timeout);
 
-                var atUt1 = await DrainAllStreamDataAsync(client, Quiet);
+                var atUt1 = await DrainAllStreamDataAsync(engine, client);
                 Assert.Equal(20.0, Latest(atUt1, RevealGateTestUplink.TrueNowTopic));
                 Assert.DoesNotContain(atUt1, f => f.Topic == RevealGateTestUplink.DelayedTopic);
 
@@ -259,14 +258,14 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, RevealGateTestUplink.Snapshot(ut, delay: 4.0, delayed: 10.0, trueNow: 20.0), Timeout);
                 }
-                var beforeHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeHorizon = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(beforeHorizon, f => f.Topic == RevealGateTestUplink.DelayedTopic);
 
                 // UT 5: horizon = 5 − 4 = 1 finally reaches the buffered sample's
                 // UT of 1: rev.delayed is revealed, carrying its true SCET (1),
                 // arriving a full 4 UT-seconds after it was recorded.
                 engine.TickAndWait(5.0, RevealGateTestUplink.Snapshot(5.0, delay: 4.0, delayed: 10.0, trueNow: 20.0), Timeout);
-                var atHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var atHorizon = await DrainAllStreamDataAsync(engine, client);
                 var revealed = atHorizon.LastOrDefault(f => f.Topic == RevealGateTestUplink.DelayedTopic);
                 Assert.NotNull(revealed);
                 Assert.Equal(10.0, Convert.ToDouble(revealed!.Payload));
@@ -307,7 +306,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 engine.TickAndWait(6.0, RevealGateTestUplink.Snapshot(6.0, delay: 4.0, delayed: 11.0), Timeout);
                 engine.TickAndWait(7.0, RevealGateTestUplink.Snapshot(7.0, delay: 4.0, delayed: 11.0), Timeout);
-                await DrainAllStreamDataAsync(driver, Quiet);
+                await DrainAllStreamDataAsync(engine, driver);
 
                 // A brand-new client subscribes at UT 7. The horizon is 7 − 4 = 3.
                 // The only revealed sample at-or-before UT 3 is 10@UT1; 11@UT6 is
@@ -319,7 +318,7 @@ namespace Sitrep.Host.IntegrationTests
                 // discarded by SubscribeAsync's ack-only receive loop. Drain
                 // everything instead and pick the catch-up StreamData out.
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = RevealGateTestUplink.DelayedTopic }));
-                var catchUp = await DrainAllStreamDataAsync(late, Quiet);
+                var catchUp = await DrainAllStreamDataAsync(engine, late);
                 var keyframe = catchUp.LastOrDefault(f => f.Topic == RevealGateTestUplink.DelayedTopic);
                 Assert.NotNull(keyframe);
                 Assert.Equal(10.0, Convert.ToDouble(keyframe!.Payload));
@@ -369,7 +368,7 @@ namespace Sitrep.Host.IntegrationTests
                 // the Delayed channel must be withheld even though comms.delay
                 // was never subscribed (the pre-fix wire-snoop would leave the
                 // delay at 0 here and reveal it live).
-                var atUt1 = await DrainAllStreamDataAsync(client, Quiet);
+                var atUt1 = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(atUt1, f => f.Topic == RevealGateTestUplink.DelayedTopic);
 
                 // Hold short of the horizon at UT 2..4, still withheld.
@@ -377,13 +376,13 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, RevealGateTestUplink.Snapshot(ut, delay: 4.0, delayed: 10.0), Timeout);
                 }
-                var beforeHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeHorizon = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(beforeHorizon, f => f.Topic == RevealGateTestUplink.DelayedTopic);
 
                 // UT 5: horizon = 5 − 4 = 1 reaches the buffered sample's UT 1,
                 // now, and only now, it is revealed, carrying its true SCET.
                 engine.TickAndWait(5.0, RevealGateTestUplink.Snapshot(5.0, delay: 4.0, delayed: 10.0), Timeout);
-                var atHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var atHorizon = await DrainAllStreamDataAsync(engine, client);
                 var revealed = atHorizon.LastOrDefault(f => f.Topic == RevealGateTestUplink.DelayedTopic);
                 Assert.NotNull(revealed);
                 Assert.Equal(10.0, Convert.ToDouble(revealed!.Payload));
@@ -435,20 +434,20 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(1.0, ProdShapeCommsRevealUplink.Snapshot(1.0, delay: 4.0, delayed: 10.0), Timeout);
 
                 // Horizon at UT 1 is 1 − 4 = −3 ≪ the sample's UT 1: withheld.
-                var atUt1 = await DrainAllStreamDataAsync(client, Quiet);
+                var atUt1 = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(atUt1, f => f.Topic == ProdShapeCommsRevealUplink.DelayedTopic);
 
                 foreach (var ut in new[] { 2.0, 3.0, 4.0 })
                 {
                     engine.TickAndWait(ut, ProdShapeCommsRevealUplink.Snapshot(ut, delay: 4.0, delayed: 10.0), Timeout);
                 }
-                var beforeHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeHorizon = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(beforeHorizon, f => f.Topic == ProdShapeCommsRevealUplink.DelayedTopic);
 
                 // UT 5: horizon 5 − 4 = 1 reaches the buffered sample's UT 1,
                 // revealed now, carrying its true SCET.
                 engine.TickAndWait(5.0, ProdShapeCommsRevealUplink.Snapshot(5.0, delay: 4.0, delayed: 10.0), Timeout);
-                var atHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var atHorizon = await DrainAllStreamDataAsync(engine, client);
                 var revealed = atHorizon.LastOrDefault(f => f.Topic == ProdShapeCommsRevealUplink.DelayedTopic);
                 Assert.NotNull(revealed);
                 Assert.Equal(10.0, Convert.ToDouble(revealed!.Payload));
@@ -484,7 +483,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(0.0, RevealGateTestUplink.Snapshot(0.0, delay: 0.0), Timeout);
                 engine.TickAndWait(1.0, RevealGateTestUplink.Snapshot(1.0, delay: 0.0, delayed: 42.0), Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Equal(42.0, Latest(frames, RevealGateTestUplink.DelayedTopic));
             }
             finally
@@ -549,13 +548,13 @@ namespace Sitrep.Host.IntegrationTests
                 // separate path out of the same computation and is itself
                 // Delayed, so nothing carrying it reaches the wire yet.
                 engine.TickAndWait(0.0, DelayRolesTestUplink.Snapshot(0.0), Timeout);
-                var atUt0 = await DrainAllStreamDataAsync(client, Quiet);
+                var atUt0 = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(atUt0, f => f.Topic == TestCommsCoreUplink.DelayTopic);
 
                 // UT 1: emit both role channels. time.warp (TrueNow) arrives;
                 // vessel.flight (Delayed) does NOT (horizon 1 − 4 = −3 ≪ its UT 1).
                 engine.TickAndWait(1.0, DelayRolesTestUplink.Snapshot(1.0, delayed: 10.0, trueNow: 20.0), Timeout);
-                var atUt1 = await DrainAllStreamDataAsync(client, Quiet);
+                var atUt1 = await DrainAllStreamDataAsync(engine, client);
                 Assert.Equal(20.0, Latest(atUt1, DelayRolesTestUplink.TrueNowTopic));
                 Assert.DoesNotContain(atUt1, f => f.Topic == DelayRolesTestUplink.DelayedTopic);
                 // The authority is in force even though its own readout has not
@@ -567,7 +566,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, DelayRolesTestUplink.Snapshot(ut, delayed: 10.0, trueNow: 20.0), Timeout);
                 }
-                var beforeHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeHorizon = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(beforeHorizon, f => f.Topic == DelayRolesTestUplink.DelayedTopic);
 
                 // The UT-0 delay reading matured at UT 4, one light-time after
@@ -581,7 +580,7 @@ namespace Sitrep.Host.IntegrationTests
                 // vessel.flight is revealed, carrying its true SCET (1), a full
                 // 4 UT-seconds after it was recorded.
                 engine.TickAndWait(5.0, DelayRolesTestUplink.Snapshot(5.0, delayed: 10.0, trueNow: 20.0), Timeout);
-                var atHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var atHorizon = await DrainAllStreamDataAsync(engine, client);
                 var revealed = atHorizon.LastOrDefault(f => f.Topic == DelayRolesTestUplink.DelayedTopic);
                 Assert.NotNull(revealed);
                 Assert.Equal(10.0, Convert.ToDouble(revealed!.Payload));
@@ -627,7 +626,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, FreezeGateTestUplink.Snapshot(ut, connected: false, delay: 0.0, delayed: 10.0 + ut, trueNow: 20.0 + ut), Timeout);
                 }
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 // FROZEN: the Delayed channel never reached the wire.
                 Assert.DoesNotContain(frames, f => f.Topic == FreezeGateTestUplink.DelayedTopic);
                 // LIVE: the TrueNow channels kept flowing (this fixture declares
@@ -662,18 +661,18 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(0.0, FreezeGateTestUplink.Snapshot(0.0, connected: true, delay: 4.0), Timeout);
                 engine.TickAndWait(1.0, FreezeGateTestUplink.Snapshot(1.0, connected: true, delay: 4.0, delayed: 10.0), Timeout);
 
-                var atUt1 = await DrainAllStreamDataAsync(client, Quiet);
+                var atUt1 = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(atUt1, f => f.Topic == FreezeGateTestUplink.DelayedTopic);
 
                 foreach (var ut in new[] { 2.0, 3.0, 4.0 })
                 {
                     engine.TickAndWait(ut, FreezeGateTestUplink.Snapshot(ut, connected: true, delay: 4.0, delayed: 10.0), Timeout);
                 }
-                var beforeHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeHorizon = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(beforeHorizon, f => f.Topic == FreezeGateTestUplink.DelayedTopic);
 
                 engine.TickAndWait(5.0, FreezeGateTestUplink.Snapshot(5.0, connected: true, delay: 4.0, delayed: 10.0), Timeout);
-                var atHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var atHorizon = await DrainAllStreamDataAsync(engine, client);
                 var revealed = atHorizon.LastOrDefault(f => f.Topic == FreezeGateTestUplink.DelayedTopic);
                 Assert.NotNull(revealed);
                 Assert.Equal(10.0, Convert.ToDouble(revealed!.Payload));
@@ -714,12 +713,12 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, FreezeGateTestUplink.Snapshot(ut, connected: false, delay: 0.0, delayed: 10.0), Timeout);
                 }
-                var duringOutage = await DrainAllStreamDataAsync(client, Quiet);
+                var duringOutage = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(duringOutage, f => f.Topic == FreezeGateTestUplink.DelayedTopic);
 
                 // Reconnect at UT 4 (delay 0 ⇒ live) and emit a fresh value.
                 engine.TickAndWait(4.0, FreezeGateTestUplink.Snapshot(4.0, connected: true, delay: 0.0, delayed: 99.0), Timeout);
-                var afterReconnect = await DrainAllStreamDataAsync(client, Quiet);
+                var afterReconnect = await DrainAllStreamDataAsync(engine, client);
 
                 var delivered = afterReconnect.Where(f => f.Topic == FreezeGateTestUplink.DelayedTopic).ToList();
                 // The recording surfaces, carrying the instant it was taken at
@@ -771,7 +770,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 // Tick 0: establish the delay authority (comms.delay = 4s).
                 engine.TickAndWait(0.0, RecoverableSourceTestUplink.Snapshot(0.0, delay: 4.0), Timeout);
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 // Tick 1: the delay source THROWS (transient scene-settle NRE).
                 engine.TickAndWait(1.0, RecoverableSourceTestUplink.Snapshot(1.0, delay: 4.0, throwDelay: true), Timeout);
@@ -786,7 +785,7 @@ namespace Sitrep.Host.IntegrationTests
                 // comms.delay must reach the wire again, proving the channel/
                 // source resumed (old behaviour left it inert forever).
                 engine.TickAndWait(2.0, RecoverableSourceTestUplink.Snapshot(2.0, delay: 5.0), Timeout);
-                var afterRecovery = await DrainAllStreamDataAsync(client, Quiet);
+                var afterRecovery = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(afterRecovery, f => f.Topic == ChannelEngine.CommsDelayTopic);
                 Assert.True(engine.AvailabilityOf(RecoverableSourceTestUplink.Id).IsAvailable);
             }
@@ -825,7 +824,7 @@ namespace Sitrep.Host.IntegrationTests
                 // Tick 2: recovers; a delayed sample at delay 0 must be delivered
                 // live (channel is not inert, gate is not frozen).
                 engine.TickAndWait(2.0, RecoverableSourceTestUplink.Snapshot(2.0, connected: true, delay: 0.0, delayed: 11.0), Timeout);
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == RecoverableSourceTestUplink.DelayedTopic);
                 Assert.True(engine.AvailabilityOf(RecoverableSourceTestUplink.Id).IsAvailable);
             }
@@ -883,7 +882,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, RecoverableSourceTestUplink.Snapshot(ut, connected: true, delay: 4.0, delayed: 10.0), Timeout);
                 }
-                var beforeHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeHorizon = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(beforeHorizon, f => f.Topic == RecoverableSourceTestUplink.DelayedTopic);
 
                 // UT 5: horizon 5−4=1 reaches the sample's UT 1. It is revealed,
@@ -891,7 +890,7 @@ namespace Sitrep.Host.IntegrationTests
                 // the following connected tick's reconnect edge would have dropped
                 // this sample and it would never appear.
                 engine.TickAndWait(5.0, RecoverableSourceTestUplink.Snapshot(5.0, connected: true, delay: 4.0, delayed: 10.0), Timeout);
-                var atHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var atHorizon = await DrainAllStreamDataAsync(engine, client);
                 var revealed = atHorizon.LastOrDefault(f => f.Topic == RecoverableSourceTestUplink.DelayedTopic);
                 Assert.NotNull(revealed);
                 Assert.Equal(10.0, Convert.ToDouble(revealed!.Payload));
@@ -926,7 +925,7 @@ namespace Sitrep.Host.IntegrationTests
                 // CONNECTED), and the uplink must never go Unavailable.
                 engine.TickAndWait(0.0, RecoverableSourceTestUplink.Snapshot(0.0), Timeout);
                 engine.TickAndWait(1.0, RecoverableSourceTestUplink.Snapshot(1.0, delayed: 10.0), Timeout);
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
 
                 Assert.Contains(frames, f => f.Topic == RecoverableSourceTestUplink.DelayedTopic);
                 Assert.True(engine.AvailabilityOf(RecoverableSourceTestUplink.Id).IsAvailable);
@@ -987,7 +986,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, ReliableRevertTestUplink.Snapshot(ut, delay: 4.0), Timeout);
                 }
-                var beforeRevert = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeRevert = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(beforeRevert, f => f.Topic == ReliableRevertTestUplink.ReliableTopic);
 
                 // THE REVERT: backward tick to UT 2, well before the UT-5
@@ -1010,7 +1009,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, ReliableRevertTestUplink.Snapshot(ut, delay: 4.0), Timeout);
                 }
-                var afterRevert = await DrainAllStreamDataAsync(client, Quiet);
+                var afterRevert = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(afterRevert, f => f.Topic == ReliableRevertTestUplink.ReliableTopic);
 
                 // The reliable lane still works: a LEGITIMATE post-revert
@@ -1019,7 +1018,7 @@ namespace Sitrep.Host.IntegrationTests
                 // subscription the moment the next tick flushes it.
                 uplink.PublishEvent("legit-crash", 3.0);
                 engine.TickAndWait(13.0, ReliableRevertTestUplink.Snapshot(13.0, delay: 4.0), Timeout);
-                var revealed = await DrainAllStreamDataAsync(client, Quiet);
+                var revealed = await DrainAllStreamDataAsync(engine, client);
                 var legit = revealed.LastOrDefault(f => f.Topic == ReliableRevertTestUplink.ReliableTopic);
                 Assert.NotNull(legit);
                 Assert.Equal("legit-crash", legit!.Payload);
@@ -1029,7 +1028,7 @@ namespace Sitrep.Host.IntegrationTests
                 // the legit keyframe ONLY: never the doomed one.
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = ReliableRevertTestUplink.ReliableTopic }));
-                var lateCatchUp = await DrainAllStreamDataAsync(late, Quiet);
+                var lateCatchUp = await DrainAllStreamDataAsync(engine, late);
                 Assert.DoesNotContain(lateCatchUp, f => Equals(f.Payload, "doomed-crash"));
                 var lateKeyframe = lateCatchUp.LastOrDefault(f => f.Topic == ReliableRevertTestUplink.ReliableTopic);
                 Assert.NotNull(lateKeyframe);
@@ -1097,7 +1096,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, ConnectivityHorizonTestUplink.Snapshot(ut, connected: false, delay: 0.0, delayed: 999.0), Timeout);
                 }
-                var beforeLinkHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeLinkHorizon = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(
                     beforeLinkHorizon,
                     f => f.Topic == ConnectivityHorizonTestUplink.LinkTopic
@@ -1110,7 +1109,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, ConnectivityHorizonTestUplink.Snapshot(ut, connected: false, delay: 0.0, delayed: 999.0), Timeout);
                 }
-                var atAndAfterLinkHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var atAndAfterLinkHorizon = await DrainAllStreamDataAsync(engine, client);
                 var frames = beforeLinkHorizon.Concat(atAndAfterLinkHorizon).ToList();
 
                 // (1) The pre-outage tail: delayed=10 (buffered at UT 1, horizon
@@ -1174,7 +1173,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = ChannelEngine.CommsDelayTopic }));
-                var frames = await DrainAllStreamDataAsync(late, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, late);
 
                 var held = frames.LastOrDefault(f => f.Topic == ChannelEngine.CommsDelayTopic);
                 Assert.NotNull(held);
@@ -1218,7 +1217,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = GroundFactTestUplink.Topic }));
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = ConnectivityHorizonTestUplink.DelayedTopic }));
-                var frames = await DrainAllStreamDataAsync(late, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, late);
 
                 var ground = frames.LastOrDefault(f => f.Topic == GroundFactTestUplink.Topic);
                 Assert.NotNull(ground);
@@ -1290,7 +1289,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = ChannelEngine.CommsDelayTopic }));
-                var frames = await DrainAllStreamDataAsync(late, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, late);
 
                 Assert.DoesNotContain(frames, f => f.Meta.Staleness == Staleness.LastBeforeBlackout);
             }
@@ -1344,7 +1343,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 // By UT 5 exactly one sample has arrived: the UT 1 one, at its
                 // horizon of 1 + 4 = 5. The other four are still in flight.
-                var throughUt5 = await DrainAllStreamDataAsync(client, Quiet);
+                var throughUt5 = await DrainAllStreamDataAsync(engine, client);
                 var arrivedByUt5 = throughUt5
                     .Where(f => f.Topic == ConnectivityHorizonTestUplink.DelayedTopic)
                     .Select(f => f.Meta.ValidAt)
@@ -1359,7 +1358,7 @@ namespace Sitrep.Host.IntegrationTests
                 foreach (var ut in new[] { 6.0, 7.0, 8.0, 9.0 })
                 {
                     engine.TickAndWait(ut, ConnectivityHorizonTestUplink.Snapshot(ut, connected: false, delay: 0.0, delayed: 999.0), Timeout);
-                    var atUt = await DrainAllStreamDataAsync(client, Quiet);
+                    var atUt = await DrainAllStreamDataAsync(engine, client);
                     var delayed = atUt.Where(f => f.Topic == ConnectivityHorizonTestUplink.DelayedTopic).ToList();
                     // Exactly one sample lands per tick, in order: the tail plays
                     // out at the rate it was recorded, not all at once.
@@ -1376,7 +1375,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, ConnectivityHorizonTestUplink.Snapshot(ut, connected: false, delay: 0.0, delayed: 999.0), Timeout);
                 }
-                var afterTail = await DrainAllStreamDataAsync(client, Quiet);
+                var afterTail = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(afterTail, f => f.Topic == ConnectivityHorizonTestUplink.DelayedTopic);
             }
             finally

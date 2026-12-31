@@ -46,31 +46,6 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        /// <summary>
-        /// Every message sent to <paramref name="client"/> up to now, in order. Call it once
-        /// the last tick's outboxes have drained, as <see cref="TickAndWaitForOutboxes"/> leaves them.
-        /// </summary>
-        public static async Task<System.Collections.Generic.List<string>> ReceiveAllSentAsync(TestClient client, TimeSpan timeout)
-        {
-            /*
-             * A request from a place that is no command centre is refused at once and changes
-             * nothing, and its refusal is written behind every frame already sent. A ping
-             * would not do: its reply goes ahead of what the socket has still to write.
-             */
-            var marker = "end-" + Guid.NewGuid().ToString("N");
-            await client.SendAsync(EnvelopeCodec.WriteCommandRequest(new CommandRequest<object?> { RequestId = marker, Command = marker, Vantage = marker }));
-            var received = new System.Collections.Generic.List<string>();
-            while (true)
-            {
-                var raw = await client.ReceiveAsync(timeout);
-                if (raw.Contains(marker))
-                {
-                    return received;
-                }
-                received.Add(raw);
-            }
-        }
-
         public static async Task<StreamData> ReceiveStreamDataAsync(TestClient client, TimeSpan timeout)
         {
             return await ReceiveTypedAsync<StreamData>(client, timeout);
@@ -118,7 +93,7 @@ namespace Sitrep.Host.IntegrationTests
         /// Drains every message that arrives within <paramref name="quietWindow"/>
         /// of the last one seen, returning all <see cref="StreamData"/> frames
         /// observed (any topic), in arrival order: the counterpart to
-        /// <see cref="DrainToLatestStreamDataAsync"/> for asserting on the
+        /// <see cref="DrainToLatestStreamDataAsync(TestClient, TimeSpan)"/> for asserting on the
         /// full sequence (used to prove a reliable-ordered channel never
         /// drops/coalesces a frame, where "just the last one" isn't a strong
         /// enough assertion). Callers subscribed to more than one topic
@@ -146,6 +121,101 @@ namespace Sitrep.Host.IntegrationTests
                     seen.Add(streamData);
                 }
             }
+        }
+
+        /// <summary>
+        /// Every message sent to <paramref name="client"/> up to now, in order,
+        /// without waiting for a silence. It holds everything the ticks and the
+        /// client's own requests so far lead to. It does not wait for what only
+        /// the wall clock or another thread still brings, such as a command
+        /// handler running off the Courier thread or a limit in real seconds, and
+        /// it times out while <see cref="ChannelEngine.HoldLatestFrames"/> holds
+        /// frames back: read those with a quiet window.
+        /// </summary>
+        public static async Task<System.Collections.Generic.List<string>> ReceiveAllSentAsync(ChannelEngine engine, TestClient client) =>
+            (await ReceiveAllSentAsync(engine, new[] { client }))[0];
+
+        /// <summary>As <see cref="ReceiveAllSentAsync(ChannelEngine, TestClient)"/> for several clients at once, where what one of them asked for may be sent to another.</summary>
+        public static async Task<System.Collections.Generic.List<string>[]> ReceiveAllSentAsync(ChannelEngine engine, TestClient[] clients)
+        {
+            /*
+             * The first round trip means the server has read every request these
+             * clients sent. The Courier then works through what they queued and
+             * any clock advance still owed, twice because a job may queue
+             * another, and the outboxes hand all of it to the sockets. The second
+             * reply is written behind that. A ping would not do for either: a
+             * pong goes ahead of what the socket has still to write.
+             */
+            var received = Array.ConvertAll(clients, _ => new System.Collections.Generic.List<string>());
+            await ReceiveUpToAMarkerAsync(clients, received);
+            engine.WaitForTicksForTests(TestBudgets.Op);
+            engine.WaitForTicksForTests(TestBudgets.Op);
+            WaitForOutboxes(engine, TestBudgets.Op);
+            await ReceiveUpToAMarkerAsync(clients, received);
+            if (TestBudgets.ProveDrains)
+            {
+                await Task.WhenAll(Array.ConvertAll(clients, AssertNothingWasLeftAsync));
+            }
+            else
+            {
+                SilenceClock.Skip(engine, TestBudgets.Quiet);
+            }
+            return received;
+        }
+
+        private static Task ReceiveUpToAMarkerAsync(TestClient[] clients, System.Collections.Generic.List<string>[] received) =>
+            Task.WhenAll(System.Linq.Enumerable.Select(clients, (client, i) => ReceiveUpToAMarkerAsync(client, received[i])));
+
+        /// <summary>A request naming a command centre that does not exist is refused at once, changes nothing, and is answered behind every frame already handed to the socket.</summary>
+        private static async Task ReceiveUpToAMarkerAsync(TestClient client, System.Collections.Generic.List<string> received)
+        {
+            var marker = "end-" + Guid.NewGuid().ToString("N");
+            await client.SendAsync(EnvelopeCodec.WriteCommandRequest(
+                new CommandRequest<object?> { RequestId = marker, Command = marker, Vantage = marker }));
+            await ReceiveRawWhereAsync(client, TestBudgets.Op, "refusal of the marker request", raw =>
+            {
+                if (raw.Contains(marker))
+                {
+                    return true;
+                }
+                received.Add(raw);
+                return false;
+            });
+        }
+
+        private static async Task AssertNothingWasLeftAsync(TestClient client)
+        {
+            string late;
+            try
+            {
+                late = await client.ReceiveAsync(TestBudgets.Quiet);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            throw new Xunit.Sdk.XunitException("a message arrived after everything sent was said to have been read: " + late);
+        }
+
+        /// <summary>As <see cref="DrainToLatestStreamDataAsync(TestClient, TimeSpan)"/>, up to what <see cref="ReceiveAllSentAsync(ChannelEngine, TestClient)"/> reads instead of up to a silence.</summary>
+        public static async Task<StreamData?> DrainToLatestStreamDataAsync(ChannelEngine engine, TestClient client)
+        {
+            var seen = await DrainAllStreamDataAsync(engine, client);
+            return seen.Count == 0 ? null : seen[seen.Count - 1];
+        }
+
+        /// <summary>As <see cref="DrainAllStreamDataAsync(TestClient, TimeSpan)"/>, up to what <see cref="ReceiveAllSentAsync(ChannelEngine, TestClient)"/> reads instead of up to a silence.</summary>
+        public static async Task<System.Collections.Generic.List<StreamData>> DrainAllStreamDataAsync(ChannelEngine engine, TestClient client)
+        {
+            var seen = new System.Collections.Generic.List<StreamData>();
+            foreach (var raw in await ReceiveAllSentAsync(engine, client))
+            {
+                if (EnvelopeCodec.ParseServerMessage(raw) is StreamData streamData)
+                {
+                    seen.Add(streamData);
+                }
+            }
+            return seen;
         }
 
         /// <summary>

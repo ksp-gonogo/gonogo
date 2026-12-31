@@ -71,7 +71,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.BurnRelay(1000.0);
             world.Tick(1000.0);
             world.Tick(1100.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             double Sma() => view.Vessel(ScriptedContactGame.RelayGuid)!.Value.GetProperty("orbit").GetProperty("sma").GetDouble();
             Assert.Equal(ScriptedContactGame.RelayRadius, Sma(), 3);
             var saved = SavedAndReadBack(world);
@@ -82,12 +82,12 @@ namespace Sitrep.Host.IntegrationTests
             world.Tick(1101.0);
             world.Tick(1102.0);
             world.Tick(1700.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.Equal(ScriptedContactGame.RelayRadius, Sma(), 3);
 
             world.Tick(1703.0);
             world.Tick(1704.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.NotEqual(ScriptedContactGame.RelayRadius, Sma(), 3);
         }
 
@@ -136,7 +136,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.NotNull(view.Vessel(ScriptedContactGame.RelayGuid));
             var saved = SavedAndReadBack(world);
 
@@ -146,7 +146,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.True(view.Vessel(ScriptedContactGame.RelayGuid) != null, "a craft left a centre's list because the game, out of flight, listed nothing for it");
         }
@@ -342,17 +342,17 @@ namespace Sitrep.Host.IntegrationTests
             await using var seated = client;
             world.Tick(1101.0);
             world.Tick(1102.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Reckoned.True(Strength(view) != 0.4, "the load showed home a reading that had not reached it when the game was saved");
             Assert.Equal(0.9, Strength(view)!.Value, 6);
 
             world.Tick(1699.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.Equal(0.9, Strength(view)!.Value, 6);
 
             world.Tick(1703.0);
             world.Tick(1704.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.Equal(0.4, Strength(view)!.Value, 6);
         }
     }

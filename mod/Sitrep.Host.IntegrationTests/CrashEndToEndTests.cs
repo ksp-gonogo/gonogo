@@ -128,7 +128,7 @@ namespace Sitrep.Host.IntegrationTests
                 uplink.LastCrash!.Publish(SampleCrash("vessel-b", "Destroyed", 101.0), 101.0);
                 engine.TickAndWait(101.0, null, Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var crashes = frames.FindAll(f => f.Topic == CrashTopics.LastCrashTopic);
                 Assert.Equal(2, crashes.Count);
 

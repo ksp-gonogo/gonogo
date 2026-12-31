@@ -111,7 +111,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(1001.0, new KspSnapshot { Ut = 1001.0 }, Timeout);
                 engine.TickAndWait(1002.0, new KspSnapshot { Ut = 1002.0 }, Timeout);
 
-                var delivered = await DrainToLatestStreamDataAsync(client, TestBudgets.Quiet);
+                var delivered = await DrainToLatestStreamDataAsync(engine, client);
                 Assert.NotNull(delivered);
                 Assert.Equal(ProcessorsStyleUplink.Topic, delivered!.Topic);
             }

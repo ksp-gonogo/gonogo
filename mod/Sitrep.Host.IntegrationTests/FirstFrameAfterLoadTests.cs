@@ -19,7 +19,6 @@ namespace Sitrep.Host.IntegrationTests
     public class FirstFrameAfterLoadTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         [Fact]
         public async Task ASampledChannelsFirstFrameAfterALoadIsReadFromTheLoadedWorld()
@@ -33,12 +32,12 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetGameState(GamePhase.Loading, "FLIGHT");
                 Tick(engine, 2.0, value: null);
                 Tick(engine, 2.1, value: null);
-                Assert.Empty(await DrainAllStreamDataAsync(client, Quiet));
+                Assert.Empty(await DrainAllStreamDataAsync(engine, client));
 
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
                 Tick(engine, 2.2, value: "saved");
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 var frame = Assert.Single(frames);
                 Assert.Equal("saved", frame.Payload);
                 Assert.Equal(1, frame.Meta.TimelineEpoch);
@@ -69,7 +68,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 2.0, value: "editor");
                 uplink.Push("editor", 2.0);
                 Tick(engine, 2.0, value: "editor");
-                Assert.Empty(await DrainAllStreamDataAsync(client, Quiet));
+                Assert.Empty(await DrainAllStreamDataAsync(engine, client));
 
                 engine.NoteLoadAbandoned();
                 Tick(engine, 1.5, value: "editor");
@@ -77,7 +76,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 1.5, value: "editor");
                 Tick(engine, 1.5, value: "editor");
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.All(frames, frame => Assert.Equal(1, frame.Meta.TimelineEpoch));
                 Assert.All(frames, frame => Assert.Equal(1.5, frame.Meta.ValidAt));
                 Assert.All(frames, frame => Assert.Equal("editor", frame.Payload));
@@ -105,12 +104,12 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 2.0, value: null);
                 uplink.Push("loaded", 2.0);
                 Tick(engine, 2.0, value: null);
-                Assert.Empty(await DrainAllStreamDataAsync(client, Quiet));
+                Assert.Empty(await DrainAllStreamDataAsync(engine, client));
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
                 Tick(engine, 50.0, value: null);
                 Tick(engine, 51.0, value: null);
 
-                Assert.Equal("loaded", Assert.Single(await DrainAllStreamDataAsync(client, Quiet)).Payload);
+                Assert.Equal("loaded", Assert.Single(await DrainAllStreamDataAsync(engine, client)).Payload);
             }
             finally
             {
@@ -132,7 +131,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
                 Tick(engine, 2.2, value: null);
 
-                var frame = Assert.Single(await DrainAllStreamDataAsync(client, Quiet));
+                var frame = Assert.Single(await DrainAllStreamDataAsync(engine, client));
                 Assert.Null(frame.Payload);
                 Assert.Equal(1, frame.Meta.TimelineEpoch);
             }
@@ -155,13 +154,13 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetGameState(GamePhase.Loading, "FLIGHT");
                 Tick(engine, 2.0, value: null);
                 Tick(engine, 2.1, value: null);
-                Assert.Empty(await DrainAllStreamDataAsync(client, Quiet));
+                Assert.Empty(await DrainAllStreamDataAsync(engine, client));
 
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
                 Tick(engine, 2.2, value: "saved");
                 Tick(engine, 2.3, value: "saved");
 
-                var frame = Assert.Single(await DrainAllStreamDataAsync(client, Quiet));
+                var frame = Assert.Single(await DrainAllStreamDataAsync(engine, client));
                 Assert.Equal("survivor", frame.Payload);
                 Assert.Equal(1, frame.Meta.TimelineEpoch);
             }
@@ -188,7 +187,7 @@ namespace Sitrep.Host.IntegrationTests
                 uplink.Push("loaded", 2.2);
                 Tick(engine, 2.3, value: "saved");
 
-                var frame = Assert.Single(await DrainAllStreamDataAsync(client, Quiet));
+                var frame = Assert.Single(await DrainAllStreamDataAsync(engine, client));
                 Assert.Equal("loaded", frame.Payload);
             }
             finally
@@ -212,13 +211,13 @@ namespace Sitrep.Host.IntegrationTests
                 uplink.Push("half built", 2.0);
                 uplink.Push("built", 2.0);
                 Tick(engine, 2.1, value: null);
-                Assert.Empty(await DrainAllStreamDataAsync(client, Quiet));
+                Assert.Empty(await DrainAllStreamDataAsync(engine, client));
 
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
                 Tick(engine, 2.2, value: "saved");
                 Tick(engine, 2.3, value: "saved");
 
-                var frame = Assert.Single(await DrainAllStreamDataAsync(client, Quiet));
+                var frame = Assert.Single(await DrainAllStreamDataAsync(engine, client));
                 Assert.Equal("built", frame.Payload);
             }
             finally
@@ -241,7 +240,7 @@ namespace Sitrep.Host.IntegrationTests
                 uplink.PushNotice("mid load", 2.0);
                 Tick(engine, 2.1, value: null);
 
-                var frame = Assert.Single(await DrainAllStreamDataAsync(client, Quiet));
+                var frame = Assert.Single(await DrainAllStreamDataAsync(engine, client));
                 Assert.Equal("mid load", frame.Payload);
             }
             finally
@@ -261,7 +260,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 Tick(engine, 2.0, value: "rewound");
 
-                var frame = Assert.Single(await DrainAllStreamDataAsync(client, Quiet));
+                var frame = Assert.Single(await DrainAllStreamDataAsync(engine, client));
                 Assert.Equal("rewound", frame.Payload);
                 Assert.Equal(1, frame.Meta.TimelineEpoch);
             }
@@ -281,7 +280,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 0.5, value: "before the save");
                 Tick(engine, 1.0, value: "at the save");
                 Tick(engine, 5.0, value: "abandoned");
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 engine.SetGameState(GamePhase.Loading, "FLIGHT");
                 Tick(engine, 2.0, value: null);
@@ -289,12 +288,12 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 2.1, value: "loaded world");
                 Tick(engine, 2.2, value: "loaded world");
 
-                var heard = Assert.Single(await DrainAllStreamDataAsync(client, Quiet));
+                var heard = Assert.Single(await DrainAllStreamDataAsync(engine, client));
                 Assert.Equal("at the save", heard.Payload);
                 Assert.Equal(1, heard.Meta.TimelineEpoch);
 
                 Tick(engine, 4.0, value: "loaded world");
-                var later = await DrainAllStreamDataAsync(client, Quiet);
+                var later = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(later, f => (string?)f.Payload == "loaded world" && f.Meta.TimelineEpoch == 1);
                 Assert.DoesNotContain(later, f => (string?)f.Payload == "abandoned");
             }
@@ -339,7 +338,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 Tick(engine, 2.4, value: "saved");
 
-                var frames = await DrainAllStreamDataAsync(late, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, late);
                 Assert.NotEmpty(frames);
                 Assert.All(frames, frame =>
                 {
@@ -378,7 +377,7 @@ namespace Sitrep.Host.IntegrationTests
                     uplink.Push("abandoned " + ut, ut);
                 }
                 Tick(engine, 4001.0, value: "abandoned");
-                await DrainAllStreamDataAsync(other, Quiet);
+                await DrainAllStreamDataAsync(engine, other);
 
                 engine.SetGameState(GamePhase.Loading, "FLIGHT");
                 Tick(engine, savedAt, value: null);
@@ -389,7 +388,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await AskFor(late, LoadWorldUplink.Pushed);
                 Tick(engine, savedAt + 0.4, value: "saved");
-                var onSubscribing = await DrainAllStreamDataAsync(late, Quiet);
+                var onSubscribing = await DrainAllStreamDataAsync(engine, late);
                 Assert.Equal(wasCurrent, onSubscribing.Count > 0);
                 Assert.All(onSubscribing, frame =>
                 {
@@ -399,7 +398,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 uplink.Push("said again", savedAt + 0.5);
                 Tick(engine, savedAt + 0.5, value: "saved");
-                var said = Assert.Single(await DrainAllStreamDataAsync(late, Quiet));
+                var said = Assert.Single(await DrainAllStreamDataAsync(engine, late));
                 Assert.Equal("said again", said.Payload);
                 Assert.Equal(1, said.Meta.TimelineEpoch);
             }
@@ -430,7 +429,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 15.0, value: "abandoned");
                 uplink.Push("abandoned", 15.0);
                 Tick(engine, 25.0, value: "abandoned");
-                await DrainAllStreamDataAsync(throughout, Quiet);
+                await DrainAllStreamDataAsync(engine, throughout);
 
                 engine.SetGameState(GamePhase.Loading, "FLIGHT");
                 Tick(engine, 10.0, value: null);
@@ -444,7 +443,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 foreach (var screen in new[] { throughout, late })
                 {
-                    var early = await DrainAllStreamDataAsync(screen, Quiet);
+                    var early = await DrainAllStreamDataAsync(engine, screen);
                     Assert.NotEmpty(early);
                     Assert.All(early, frame =>
                     {
@@ -458,7 +457,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 foreach (var screen in new[] { throughout, late })
                 {
-                    var arrived = Assert.Single(await DrainAllStreamDataAsync(screen, Quiet));
+                    var arrived = Assert.Single(await DrainAllStreamDataAsync(engine, screen));
                     Assert.Equal("on its way at the save", arrived.Payload);
                     Assert.Equal(9.0, arrived.Meta.ValidAt);
                     Assert.Equal(1, arrived.Meta.TimelineEpoch);
@@ -494,7 +493,7 @@ namespace Sitrep.Host.IntegrationTests
         {
             Tick(engine, 1.0, value: "before the save");
             Tick(engine, 5.0, value: "abandoned");
-            await DrainAllStreamDataAsync(client, Quiet);
+            await DrainAllStreamDataAsync(engine, client);
         }
 
         private static void Tick(ChannelEngine engine, double ut, string? value)

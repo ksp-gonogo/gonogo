@@ -20,7 +20,6 @@ namespace Sitrep.Host.IntegrationTests
     public class OwnSeatFreezeTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string Craft = "seat1";
         private const string Seat = "vessel:" + Craft;
 
@@ -72,7 +71,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 Tick(engine);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == CommNetDisabledTestUplink.DelayedTopic);
             }
             finally
@@ -92,7 +91,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 Tick(engine);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(frames, f => f.Topic == CommNetDisabledTestUplink.DelayedTopic);
             }
             finally
@@ -132,7 +131,7 @@ namespace Sitrep.Host.IntegrationTests
                     TickAndWaitForOutboxes(engine, ut, BreakSnapshot(ut, connected: false, breakOut: null), Timeout);
                 }
 
-                var read = (await DrainAllStreamDataAsync(client, Quiet))
+                var read = (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == ConnectivityHorizonTestUplink.DelayedTopic && f.Payload != null)
                     .Select(f => Convert.ToDouble(f.Payload))
                     .ToList();

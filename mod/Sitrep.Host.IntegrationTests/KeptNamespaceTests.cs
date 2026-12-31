@@ -26,8 +26,8 @@ namespace Sitrep.Host.IntegrationTests
 
         private static KspSnapshot At(double ut) => new KspSnapshot { Ut = ut };
 
-        private static async Task<List<StreamData<object?>>> CopiesAsync(WsTestHarness.TestClient client) =>
-            (await DrainAllStreamDataAsync(client, Quiet)).Where(d => d.Topic == Topic).ToList();
+        private static async Task<List<StreamData<object?>>> CopiesAsync(ChannelEngine engine, WsTestHarness.TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client)).Where(d => d.Topic == Topic).ToList();
 
         [Fact]
         public async Task ASecondConnectionGetsOneCopyAndTheFirstGetsNoneExtra()
@@ -42,16 +42,16 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(first, Topic, Timeout);
                 uplink.KeepOnNextTick("fuelTank", "shape");
                 engine.TickAndWait(1.0, At(1.0), Timeout);
-                Assert.Single(await CopiesAsync(first));
+                Assert.Single(await CopiesAsync(engine, first));
 
                 await using var second = await WsTestHarness.TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeAsync(second, Topic, Timeout);
                 engine.TickAndWait(2.0, At(2.0), Timeout);
                 engine.TickAndWait(3.0, At(3.0), Timeout);
 
-                var copy = Assert.Single(await CopiesAsync(second));
+                var copy = Assert.Single(await CopiesAsync(engine, second));
                 Assert.Equal("shape", copy.Payload?.ToString());
-                Assert.Empty(await CopiesAsync(first));
+                Assert.Empty(await CopiesAsync(engine, first));
                 Assert.Equal(new[] { Topic, Topic }, uplink.Subscribed);
             }
             finally
@@ -73,16 +73,16 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(watching, Topic, Timeout);
                 uplink.KeepOnNextTick("fuelTank", "shape");
                 engine.TickAndWait(5.0, At(5.0), Timeout);
-                Assert.Single(await CopiesAsync(watching));
+                Assert.Single(await CopiesAsync(engine, watching));
 
                 engine.TickAndWait(2.0, At(2.0), Timeout);
 
-                var resent = Assert.Single(await CopiesAsync(watching));
+                var resent = Assert.Single(await CopiesAsync(engine, watching));
                 Assert.Equal(1, resent.Meta.TimelineEpoch);
 
                 await using var late = await WsTestHarness.TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeAsync(late, Topic, Timeout);
-                var copy = Assert.Single(await CopiesAsync(late));
+                var copy = Assert.Single(await CopiesAsync(engine, late));
                 Assert.Equal(1, copy.Meta.TimelineEpoch);
                 Assert.Equal("shape", copy.Payload?.ToString());
             }
@@ -105,7 +105,7 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(first, Topic, Timeout);
                 uplink.KeepOnNextTick("fuelTank", "shape");
                 engine.TickAndWait(1.0, At(1.0), Timeout);
-                Assert.Single(await CopiesAsync(first));
+                Assert.Single(await CopiesAsync(engine, first));
                 await first.SendAsync(EnvelopeCodec.WriteUnsubscribe(new Unsubscribe { Topic = Topic }));
 
                 uplink.TrimOnNextTick(engine, Topic);
@@ -114,8 +114,8 @@ namespace Sitrep.Host.IntegrationTests
 
                 await using var late = await WsTestHarness.TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeAsync(late, Topic, Timeout);
-                Assert.Equal("shape", Assert.Single(await CopiesAsync(late)).Payload?.ToString());
-                Assert.Empty(await CopiesAsync(first));
+                Assert.Equal("shape", Assert.Single(await CopiesAsync(engine, late)).Payload?.ToString());
+                Assert.Empty(await CopiesAsync(engine, first));
             }
             finally
             {
@@ -223,8 +223,8 @@ namespace Sitrep.Host.IntegrationTests
         private const string FarCentre = "ground:far";
         private const string HeldTopic = KeptTestUplink.HeldPrefix + "body";
 
-        private static async Task<List<StreamData<object?>>> HeldCopiesAsync(WsTestHarness.TestClient client) =>
-            (await DrainAllStreamDataAsync(client, Quiet)).Where(d => d.Topic == HeldTopic).ToList();
+        private static async Task<List<StreamData<object?>>> HeldCopiesAsync(ChannelEngine engine, WsTestHarness.TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client)).Where(d => d.Topic == HeldTopic).ToList();
 
         private static ChannelEngine StartedAtCentres(KeptTestUplink uplink)
         {
@@ -256,7 +256,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var far = await ConnectedAtAsync(engine, FarCentre);
                 engine.TickAndWait(1.0, At(1.0), Timeout);
                 engine.TickAndWait(2.0, At(2.0), Timeout);
-                Assert.Empty(await HeldCopiesAsync(far));
+                Assert.Empty(await HeldCopiesAsync(engine, far));
             }
             finally
             {
@@ -283,10 +283,10 @@ namespace Sitrep.Host.IntegrationTests
                 uplink.KeepOnNextTick("body", "map");
                 await using var far = await ConnectedAtAsync(engine, FarCentre);
                 TickThrough(engine, 1, 4);
-                Assert.Empty(await HeldCopiesAsync(far));
+                Assert.Empty(await HeldCopiesAsync(engine, far));
 
                 TickThrough(engine, 5, 5);
-                var copy = Assert.Single(await HeldCopiesAsync(far));
+                var copy = Assert.Single(await HeldCopiesAsync(engine, far));
                 Assert.Equal("map", copy.Payload?.ToString());
                 Assert.Equal(1.0, copy.Meta.ValidAt);
                 Assert.Equal(5.0, copy.Meta.DeliveredAt);
@@ -294,14 +294,14 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0 });
                 await using var lost = await ConnectedAtAsync(engine, FarCentre);
                 TickThrough(engine, 6, 12);
-                Assert.Empty(await HeldCopiesAsync(lost));
+                Assert.Empty(await HeldCopiesAsync(engine, lost));
 
                 engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0, [FarCentre] = 4.0 });
                 TickThrough(engine, 13, 16);
-                Assert.Empty(await HeldCopiesAsync(lost));
+                Assert.Empty(await HeldCopiesAsync(engine, lost));
 
                 TickThrough(engine, 17, 17);
-                var regained = Assert.Single(await HeldCopiesAsync(lost));
+                var regained = Assert.Single(await HeldCopiesAsync(engine, lost));
                 Assert.Equal(1.0, regained.Meta.ValidAt);
                 Assert.Equal(17.0, regained.Meta.DeliveredAt);
             }
@@ -323,7 +323,7 @@ namespace Sitrep.Host.IntegrationTests
                 TickThrough(engine, 1, 10);
 
                 await using var late = await ConnectedAtAsync(engine, FarCentre);
-                var copy = Assert.Single(await HeldCopiesAsync(late));
+                var copy = Assert.Single(await HeldCopiesAsync(engine, late));
                 Assert.Equal(1.0, copy.Meta.ValidAt);
                 Assert.Equal(10.0, copy.Meta.DeliveredAt);
             }
@@ -348,8 +348,8 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(100_000.0, At(100_000.0), Timeout);
                 engine.TickAndWait(100_001.0, At(100_001.0), Timeout);
 
-                Assert.Single(await HeldCopiesAsync(home));
-                Assert.Empty(await HeldCopiesAsync(far));
+                Assert.Single(await HeldCopiesAsync(engine, home));
+                Assert.Empty(await HeldCopiesAsync(engine, far));
             }
             finally
             {
@@ -369,13 +369,13 @@ namespace Sitrep.Host.IntegrationTests
                 TickThrough(engine, 1, 19);
                 uplink.KeepOnNextTick("body", "map");
                 TickThrough(engine, 20, 24);
-                Assert.Single(await HeldCopiesAsync(far));
+                Assert.Single(await HeldCopiesAsync(engine, far));
 
                 TickThrough(engine, 10, 13);
-                Assert.Empty(await HeldCopiesAsync(far));
+                Assert.Empty(await HeldCopiesAsync(engine, far));
 
                 TickThrough(engine, 14, 14);
-                var again = Assert.Single(await HeldCopiesAsync(far));
+                var again = Assert.Single(await HeldCopiesAsync(engine, far));
                 Assert.Equal(10.0, again.Meta.ValidAt);
                 Assert.Equal(14.0, again.Meta.DeliveredAt);
                 Assert.Equal(1, again.Meta.TimelineEpoch);
@@ -397,7 +397,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var client = await ConnectedAtAsync(engine, HomeCentre);
                 engine.TickAndWait(1.0, At(1.0), Timeout);
                 engine.TickAndWait(2.0, At(2.0), Timeout);
-                Assert.Empty(await HeldCopiesAsync(client));
+                Assert.Empty(await HeldCopiesAsync(engine, client));
             }
             finally
             {

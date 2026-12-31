@@ -24,7 +24,6 @@ namespace Sitrep.Host.IntegrationTests
     public class DelayedCraftLostTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string Craft = "aaaaaaaa-0000-0000-0000-000000000000";
         private const string OtherCraft = "bbbbbbbb-0000-0000-0000-000000000000";
         private const string Far = "ground:far";
@@ -114,9 +113,9 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>What each screen was sent on opening, before its first drain.</summary>
         private readonly Dictionary<TestClient, List<StreamData<object?>>> _sentOnOpening = new();
 
-        private async Task<List<StreamData<object?>>> Drain(TestClient client)
+        private async Task<List<StreamData<object?>>> Drain(ChannelEngine engine, TestClient client)
         {
-            var frames = await DrainAllStreamDataAsync(client, Quiet);
+            var frames = await DrainAllStreamDataAsync(engine, client);
             if (_sentOnOpening.Remove(client, out var first))
             {
                 frames.InsertRange(0, first);
@@ -148,7 +147,7 @@ namespace Sitrep.Host.IntegrationTests
                 await client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
             }
             // Waiting for each acknowledgement would drop the readings sent with it.
-            _sentOnOpening[client] = await DrainAllStreamDataAsync(client, Quiet);
+            _sentOnOpening[client] = await DrainAllStreamDataAsync(engine, client);
             return client;
         }
 
@@ -181,7 +180,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 await using var open = await Open(engine);
                 Ticks(engine, Start, LostAt - 1.0, Flying);
-                await Drain(open);
+                await Drain(engine, open);
 
                 if (after == After.LeftAliveForSpaceCenter)
                 {
@@ -190,7 +189,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.SetGameState(GamePhase.Ready, "SPACECENTER");
                 }
                 Ticks(engine, after == After.LeftAliveForSpaceCenter ? LostAt + 4.0 : LostAt, LostAt + 15.0, ut => Gone(ut, after));
-                var seen = await Drain(open);
+                var seen = await Drain(engine, open);
                 Assert.Null(Newest(seen, ActiveVessel)!.Payload);
                 NothingEarly(seen, "open screen");
                 Assert.Equal(LostAt + 15.0 - Delay, Convert.ToDouble(Newest(seen, Following)!.Payload), 3);
@@ -198,20 +197,20 @@ namespace Sitrep.Host.IntegrationTests
 
                 await using var late = await Open(engine);
                 Ticks(engine, LostAt + 16.0, LostAt + 25.0, ut => Gone(ut, after));
-                var lateSeen = await Drain(late);
+                var lateSeen = await Drain(engine, late);
                 NothingEarly(lateSeen, "late screen");
                 foreach (var topic in CraftTopics)
                 {
                     Assert.True(Newest(lateSeen, topic)?.Payload != null, "the late screen was shown no value of " + topic);
                 }
-                seen = await Drain(open);
+                seen = await Drain(engine, open);
                 NothingEarly(seen, "open screen");
                 Assert.DoesNotContain(seen, f => CraftTopics.Contains(f.Topic) && f.Payload == null);
 
                 Ticks(engine, LostAt + 26.0, LostAt + Delay + 5.0, ut => Gone(ut, after));
                 foreach (var (name, screen) in new[] { ("open screen", open), ("late screen", late) })
                 {
-                    var end = await Drain(screen);
+                    var end = await Drain(engine, screen);
                     NothingEarly(end, name);
                     foreach (var topic in CraftTopics)
                     {
@@ -222,7 +221,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 await using var afterwards = await Open(engine);
                 Ticks(engine, LostAt + Delay + 6.0, LostAt + Delay + 7.0, ut => Gone(ut, after));
-                var told = await Drain(afterwards);
+                var told = await Drain(engine, afterwards);
                 foreach (var topic in CraftTopics)
                 {
                     Assert.Null(Newest(told, topic)?.Payload);
@@ -258,7 +257,7 @@ namespace Sitrep.Host.IntegrationTests
                 Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Flying);
                 foreach (var client in new[] { pilot, chosenSeat, near, far })
                 {
-                    await Drain(client);
+                    await Drain(engine, client);
                 }
 
                 Ticks(engine, seat, LostAt, LostAt + 10.0, Lost);
@@ -267,23 +266,23 @@ namespace Sitrep.Host.IntegrationTests
 
                 foreach (var (name, client) in new[] { ("pilot", pilot), ("chosen seat", chosenSeat), ("near centre", near), ("late pilot", latePilot) })
                 {
-                    var frames = await Drain(client);
+                    var frames = await Drain(engine, client);
                     foreach (var topic in CraftTopics)
                     {
                         var ofTopic = frames.Where(f => f.Topic == topic).ToList();
                         Assert.True(ofTopic.Count > 0 && ofTopic[^1].Payload == null, name + " was not told at once that " + topic + " is gone");
                     }
                 }
-                var farSeen = await Drain(far);
+                var farSeen = await Drain(engine, far);
                 NothingEarly(farSeen, "far centre");
                 Assert.All(CraftTopics, topic => Assert.NotNull(Newest(farSeen, topic)?.Payload ?? (topic == Identity ? "unchanged" : null)));
 
                 Ticks(engine, seat, LostAt + 13.0, LostAt + Delay + 5.0, Lost);
                 foreach (var client in new[] { pilot, chosenSeat, near, latePilot })
                 {
-                    Assert.DoesNotContain(await Drain(client), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
+                    Assert.DoesNotContain(await Drain(engine, client), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
                 }
-                var end = await Drain(far);
+                var end = await Drain(engine, far);
                 Assert.All(CraftTopics, topic => Assert.Null(Newest(end, topic)!.Payload));
             }
             finally
@@ -341,16 +340,16 @@ namespace Sitrep.Host.IntegrationTests
                 await using var unpicked = await OpenAll();
                 await using var picked = await OpenAll(Far);
                 Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Fly);
-                var aboard = await Drain(pilot);
+                var aboard = await Drain(engine, pilot);
                 Assert.All(new[] { Following, Plain }, topic => Assert.Equal(LostAt - 1.0, Convert.ToDouble(Newest(aboard, topic)!.Payload), 3));
                 foreach (var screen in new[] { unpicked, picked })
                 {
-                    var before = await Drain(screen);
+                    var before = await Drain(engine, screen);
                     Assert.All(topics, topic => Assert.NotNull(Newest(before, topic)?.Payload));
                 }
 
                 Ticks(engine, seat, LostAt, LostAt, Destroyed);
-                var told = await Drain(pilot);
+                var told = await Drain(engine, pilot);
                 foreach (var topic in topics)
                 {
                     Assert.True(Newest(told, topic) is { Payload: null }, "the pilot was not told at once that " + topic + " is gone");
@@ -358,17 +357,17 @@ namespace Sitrep.Host.IntegrationTests
 
                 Ticks(engine, seat, LostAt + 1.0, LostAt + Delay - 2.0, Destroyed);
                 await using var latePilot = await OpenAll(ChannelEngine.ActiveCraftVantage);
-                Assert.DoesNotContain(await Drain(latePilot), f => topics.Contains(f.Topic) && f.Payload != null);
+                Assert.DoesNotContain(await Drain(engine, latePilot), f => topics.Contains(f.Topic) && f.Payload != null);
                 foreach (var screen in new[] { unpicked, picked })
                 {
-                    Assert.DoesNotContain(await Drain(screen), f => topics.Contains(f.Topic) && f.Payload == null);
+                    Assert.DoesNotContain(await Drain(engine, screen), f => topics.Contains(f.Topic) && f.Payload == null);
                 }
 
                 Ticks(engine, seat, LostAt + Delay - 1.0, LostAt + Delay + 15.0, Destroyed);
-                Assert.DoesNotContain(await Drain(pilot), f => topics.Contains(f.Topic) && f.Payload != null);
+                Assert.DoesNotContain(await Drain(engine, pilot), f => topics.Contains(f.Topic) && f.Payload != null);
                 foreach (var screen in new[] { unpicked, picked })
                 {
-                    var end = await Drain(screen);
+                    var end = await Drain(engine, screen);
                     foreach (var topic in topics)
                     {
                         Assert.Equal(inContact, end.Any(f => f.Topic == topic && f.Payload == null));
@@ -428,8 +427,8 @@ namespace Sitrep.Host.IntegrationTests
                 await using var pilot = await OpenAll(ChannelEngine.ActiveCraftVantage);
                 await using var ground = await OpenAll(Far);
                 Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Fly);
-                await Drain(pilot);
-                await Drain(ground);
+                await Drain(engine, pilot);
+                await Drain(engine, ground);
 
                 if (reportedAheadOfTheTick)
                 {
@@ -441,25 +440,25 @@ namespace Sitrep.Host.IntegrationTests
                     Report();
                 }
                 Ticks(engine, seat, LostAt + 1.0, LostAt + 2.0, Destroyed);
-                Assert.True(Reports(await Drain(pilot)) > 0, "the pilot was not sent the report of the end");
+                Assert.True(Reports(await Drain(engine, pilot)) > 0, "the pilot was not sent the report of the end");
                 await using var latePilot = await OpenAll(ChannelEngine.ActiveCraftVantage);
                 Ticks(engine, seat, LostAt + 3.0, LostAt + Delay - 4.0, Destroyed);
-                Assert.True(Reports(await Drain(latePilot)) > 0, "a pilot who joined at the wreck was not sent the report of the end");
-                Assert.Equal(0, Reports(await Drain(ground)));
+                Assert.True(Reports(await Drain(engine, latePilot)) > 0, "a pilot who joined at the wreck was not sent the report of the end");
+                Assert.Equal(0, Reports(await Drain(engine, ground)));
 
                 Ticks(engine, seat, LostAt + Delay - 3.0, LostAt + (4 * Delay), Destroyed);
                 await using var lateGround = await OpenAll(Far);
                 Ticks(engine, seat, LostAt + (4 * Delay) + 1.0, LostAt + (4 * Delay) + 3.0, Destroyed);
-                Assert.Equal(inContact, Reports(await Drain(ground)) > 0);
-                Assert.Equal(inContact, Reports(await Drain(lateGround)) > 0);
+                Assert.Equal(inContact, Reports(await Drain(engine, ground)) > 0);
+                Assert.Equal(inContact, Reports(await Drain(engine, lateGround)) > 0);
 
                 Ticks(engine, seat, LostAt + (4 * Delay) + 4.0, LostAt + (4 * Delay) + 6.0, ut => Flying(ut, OtherCraft));
                 await using var nextPilot = await OpenAll(ChannelEngine.ActiveCraftVantage);
                 Ticks(engine, seat, LostAt + (4 * Delay) + 7.0, LostAt + (6 * Delay), ut => Flying(ut, OtherCraft));
                 if (!inContact)
                 {
-                    Assert.Equal(0, Reports(await Drain(nextPilot)));
-                    Assert.Equal(0, Reports(await Drain(ground)));
+                    Assert.Equal(0, Reports(await Drain(engine, nextPilot)));
+                    Assert.Equal(0, Reports(await Drain(engine, ground)));
                 }
             }
             finally
@@ -490,7 +489,7 @@ namespace Sitrep.Host.IntegrationTests
                 ((ICraftSaidPublisher)up.Ended!).PublishSaidBy(
                     OtherCraft, new FlightEnded { FlightId = "f2", VesselId = OtherCraft, VesselName = "Other", Reason = FlightEndReason.Crashed, Ut = LostAt }, LostAt);
                 Ticks(engine, seat, LostAt + 1.0, LostAt + (2 * Delay), Destroyed);
-                Assert.DoesNotContain(await Drain(pilot), f => f.Topic == FlightTopics.EndedTopic && f.Payload != null);
+                Assert.DoesNotContain(await Drain(engine, pilot), f => f.Topic == FlightTopics.EndedTopic && f.Payload != null);
             }
             finally
             {
@@ -523,15 +522,15 @@ namespace Sitrep.Host.IntegrationTests
                 await using var other = await Open(engine, "vessel:" + OtherCraft);
                 await other.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = itsOwn }));
                 Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Fly);
-                Assert.NotNull(Newest(await Drain(other), Following)?.Payload);
+                Assert.NotNull(Newest(await Drain(engine, other), Following)?.Payload);
 
                 Ticks(engine, seat, LostAt, LostAt + Delay - 2.0, Lost);
-                var before = await Drain(other);
+                var before = await Drain(engine, other);
                 NothingEarly(before, "other craft's seat");
                 Assert.DoesNotContain(before, f => CraftTopics.Contains(f.Topic) && f.Payload == null);
 
                 Ticks(engine, seat, LostAt + Delay - 1.0, LostAt + Delay + 5.0, Lost);
-                var end = await Drain(other);
+                var end = await Drain(engine, other);
                 Assert.All(CraftTopics, topic => Assert.Null(Newest(end, topic)!.Payload));
                 Assert.DoesNotContain(before.Concat(end), f => f.Topic == itsOwn && f.Payload == null);
                 Assert.Equal(LostAt + Delay + 5.0, Newest(end, itsOwn)!.Meta.ValidAt, 3);
@@ -565,7 +564,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 foreach (var (name, client, delay) in new[] { ("pilot", pilot, 0.0), ("chosen seat", chosenSeat, 0.0), ("far centre", far, Delay) })
                 {
-                    var frames = await Drain(client);
+                    var frames = await Drain(engine, client);
                     foreach (var topic in new[] { Following, Plain })
                     {
                         var last = Newest(frames, topic);
@@ -617,19 +616,19 @@ namespace Sitrep.Host.IntegrationTests
                 await using var chosen = await Open(engine, "vessel:" + Craft);
                 await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
                 Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Flying);
-                await Drain(chosen);
-                await Drain(follower);
+                await Drain(engine, chosen);
+                await Drain(engine, follower);
 
                 KspSnapshot NoCraft(double ut) => Gone(ut, After.FlightWithNoPath);
                 Ticks(engine, seat, LostAt, LostAt + 2.0, NoCraft);
                 // The follower is re-pointed in the tick of the loss, so readings made before it are sent beside the word of it.
-                await Drain(follower);
+                await Drain(engine, follower);
 
                 if (then == Then.ItWasRecovered)
                 {
                     up.Ended!.Publish(new FlightEnded { FlightId = "f1", VesselId = Craft, VesselName = "Probe", Reason = FlightEndReason.Recovered, Ut = LostAt + 2.0 }, LostAt + 2.0);
                     Ticks(engine, seat, LostAt + 3.0, LostAt + 8.0, NoCraft);
-                    Assert.Equal(1, (await DrainWithRefusals(chosen)).Refusals);
+                    Assert.Equal(1, (await DrainWithRefusals(engine, chosen)).Refusals);
                     return;
                 }
                 if (then == Then.TheFlightIsReverted)
@@ -638,13 +637,13 @@ namespace Sitrep.Host.IntegrationTests
                     Ticks(engine, seat, Start, Start, NoCraft);
                     engine.SetGameState(GamePhase.Ready, "EDITOR");
                     Ticks(engine, seat, Start + 1.0, Start + 8.0, NoCraft);
-                    Assert.Equal(1, (await DrainWithRefusals(chosen)).Refusals);
+                    Assert.Equal(1, (await DrainWithRefusals(engine, chosen)).Refusals);
                     return;
                 }
 
                 KspSnapshot Later(double ut) => then == Then.AnotherCraftIsFlown && ut >= LostAt + 5.0 ? Flying(ut, OtherCraft) : NoCraft(ut);
                 Ticks(engine, seat, LostAt + 3.0, LostAt + Delay - 2.0, Later);
-                var before = await DrainWithRefusals(chosen);
+                var before = await DrainWithRefusals(engine, chosen);
                 Assert.Equal(0, before.Refusals);
                 foreach (var topic in CraftTopics)
                 {
@@ -653,7 +652,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
 
                 Ticks(engine, seat, LostAt + Delay - 1.0, LostAt + Delay + 10.0, Later);
-                var after = await DrainWithRefusals(chosen);
+                var after = await DrainWithRefusals(engine, chosen);
                 Assert.Equal(1, after.Refusals);
                 Assert.DoesNotContain(after.Frames, f => CraftTopics.Contains(f.Topic) && f.Payload != null && f.Meta.ValidAt < LostAt);
                 if (then == Then.AnotherCraftIsFlown)
@@ -665,7 +664,7 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.All(CraftTopics, topic => Assert.Null(Newest(after.Frames, topic)!.Payload));
                 Assert.All(CraftTopics, topic => Assert.Equal(Far, Newest(after.Frames, topic)!.Meta.Vantage));
                 // A screen that follows the active craft is told at once as well, and is never shown it again either.
-                Assert.DoesNotContain((await DrainWithRefusals(follower)).Frames, f => CraftTopics.Contains(f.Topic) && f.Payload != null);
+                Assert.DoesNotContain((await DrainWithRefusals(engine, follower)).Frames, f => CraftTopics.Contains(f.Topic) && f.Payload != null);
             }
             finally
             {
@@ -720,8 +719,8 @@ namespace Sitrep.Host.IntegrationTests
                 await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
                 await using var home = await Open(engine);
                 Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Fly);
-                Assert.Equal(LostAt - 1.0, Convert.ToDouble(Newest(await Drain(follower), Plain)!.Payload), 3);
-                await Drain(home);
+                Assert.Equal(LostAt - 1.0, Convert.ToDouble(Newest(await Drain(engine, follower), Plain)!.Payload), 3);
+                await Drain(engine, home);
 
                 var after = how == Next.AfterTheSpaceCenter ? After.SpaceCenter : After.FlightWithNoPath;
                 var goneAt = LostAt;
@@ -730,34 +729,34 @@ namespace Sitrep.Host.IntegrationTests
                     engine.SetGameState(GamePhase.Loading, "SPACECENTER");
                     Ticks(engine, seat, LostAt, LostAt + 2.0, ut => Gone(ut, after));
                     // Until the scene has loaded the engine cannot say the craft is gone, and home's older view of it is not shown either.
-                    Assert.DoesNotContain(await Drain(follower), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
+                    Assert.DoesNotContain(await Drain(engine, follower), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
                     engine.SetGameState(GamePhase.Ready, "SPACECENTER");
                     goneAt = LostAt + 3.0;
                 }
                 var flownAt = goneAt + (how == Next.LongAfterALoss || !homeHears ? Delay + 20.0 : 5.0);
                 Ticks(engine, seat, goneAt, goneAt, ut => Gone(ut, after));
-                var told = await Drain(follower);
+                var told = await Drain(engine, follower);
                 Assert.All(CraftTopics, topic => Assert.Contains(told, f => f.Topic == topic && f.Payload == null));
                 Ticks(engine, seat, goneAt + 1.0, flownAt - 1.0, ut => Gone(ut, after));
-                Assert.DoesNotContain(told.Concat(await Drain(follower)), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
+                Assert.DoesNotContain(told.Concat(await Drain(engine, follower)), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
 
                 seat.HomeInReach = true;
                 Ticks(engine, seat, flownAt, flownAt + 3.0, ut => Flying(ut, OtherCraft));
-                var seen = await Drain(follower);
+                var seen = await Drain(engine, follower);
                 Assert.DoesNotContain(seen, f => CraftTopics.Contains(f.Topic) && f.Payload != null && f.Meta.ValidAt < flownAt);
                 foreach (var topic in new[] { Plain, Following })
                 {
                     Assert.Equal(flownAt + 3.0, Convert.ToDouble(Newest(seen, topic)!.Payload), 3);
                 }
 
-                var atHome = await Drain(home);
+                var atHome = await Drain(engine, home);
                 NothingEarly(atHome.Where(f => f.Payload != null), "home");
                 if (flownAt < LostAt + Delay)
                 {
                     Assert.Equal(flownAt + 3.0 - Delay, Convert.ToDouble(Newest(atHome, Plain)!.Payload), 3);
                 }
                 Ticks(engine, seat, flownAt + 4.0, flownAt + Delay + 5.0, ut => Flying(ut, OtherCraft));
-                atHome = await Drain(home);
+                atHome = await Drain(engine, home);
                 NothingEarly(atHome.Where(f => f.Payload != null), "home");
                 Assert.Equal(flownAt + 5.0, Convert.ToDouble(Newest(atHome, Plain)!.Payload), 3);
             }
@@ -795,23 +794,23 @@ namespace Sitrep.Host.IntegrationTests
                         await screen.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
                     }
                 }
-                await Drain(follower);
+                await Drain(engine, follower);
                 Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Flying);
-                var aboard = await Drain(follower);
+                var aboard = await Drain(engine, follower);
                 Assert.All(LinkReports.Topics, topic => Assert.Equal(LostAt - 1.0, Convert.ToDouble(Newest(aboard, topic)!.Payload), 3));
-                await Drain(home);
+                await Drain(engine, home);
 
                 Ticks(engine, seat, LostAt, LostAt + Delay - 5.0, ut => Gone(ut, After.FlightWithNoPath));
-                var told = await Drain(follower);
+                var told = await Drain(engine, follower);
                 Assert.All(CraftTopics, topic => Assert.Null(Newest(told, topic)!.Payload));
                 Assert.DoesNotContain(told, f => LinkReports.Topics.Contains(f.Topic) && f.Payload != null);
-                var atHome = await Drain(home);
+                var atHome = await Drain(engine, home);
                 Assert.All(LinkReports.Topics, topic => Assert.Equal(LostAt - 5.0, Convert.ToDouble(Newest(atHome, topic)!.Payload), 3));
 
                 Ticks(engine, seat, LostAt + Delay - 4.0, LostAt + Delay + 5.0, ut => Gone(ut, After.FlightWithNoPath));
-                Assert.DoesNotContain(await Drain(follower), f => (LinkReports.Topics.Contains(f.Topic) || CraftTopics.Contains(f.Topic)) && f.Payload != null);
+                Assert.DoesNotContain(await Drain(engine, follower), f => (LinkReports.Topics.Contains(f.Topic) || CraftTopics.Contains(f.Topic)) && f.Payload != null);
                 Ticks(engine, seat, LostAt + Delay + 6.0, LostAt + Delay + 8.0, ut => Flying(ut, OtherCraft));
-                var next = await Drain(follower);
+                var next = await Drain(engine, follower);
                 Assert.All(LinkReports.Topics, topic => Assert.Equal(LostAt + Delay + 8.0, Convert.ToDouble(Newest(next, topic)!.Payload), 3));
             }
             finally
@@ -848,15 +847,15 @@ namespace Sitrep.Host.IntegrationTests
                 Ticks(engine, seat, Start, Start, Fly);
                 await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
                 Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Fly);
-                await Drain(follower);
+                await Drain(engine, follower);
 
                 Ticks(engine, seat, LostAt, LostAt + 4.0, ut => Gone(ut, After.FlightWithNoPath));
                 ground.Fails = true;
                 Ticks(engine, seat, LostAt + 5.0, LostAt + 7.0, ut => Flying(ut, OtherCraft));
-                Assert.DoesNotContain(await Drain(follower), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
+                Assert.DoesNotContain(await Drain(engine, follower), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
                 ground.Fails = false;
                 Ticks(engine, seat, LostAt + 8.0, LostAt + 10.0, ut => Flying(ut, OtherCraft));
-                var seen = await Drain(follower);
+                var seen = await Drain(engine, follower);
                 Assert.DoesNotContain(seen, f => CraftTopics.Contains(f.Topic) && f.Payload != null && f.Meta.ValidAt < LostAt);
                 Assert.Equal(LostAt + 10.0, Convert.ToDouble(Newest(seen, Plain)!.Payload), 3);
             }
@@ -889,18 +888,18 @@ namespace Sitrep.Host.IntegrationTests
                 await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
                 await follower.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = FlightTopics.EndedTopic }));
                 Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Flying);
-                await Drain(follower);
+                await Drain(engine, follower);
 
                 Ticks(engine, seat, LostAt, LostAt, ut => Gone(ut, After.FlightWithNoPath));
                 Ended("f1", Craft, LostAt);
                 Ended("f2", Craft, LostAt);
                 Ticks(engine, seat, LostAt + 1.0, LostAt + 4.0, ut => Gone(ut, After.FlightWithNoPath));
-                Assert.Equal(new object?[] { "f1", "f2" }, Flights(await Drain(follower)));
+                Assert.Equal(new object?[] { "f1", "f2" }, Flights(await Drain(engine, follower)));
 
                 Ticks(engine, seat, LostAt + 5.0, LostAt + 6.0, ut => Flying(ut, OtherCraft));
                 Ended("f3", OtherCraft, LostAt + 6.0);
                 Ticks(engine, seat, LostAt + 7.0, LostAt + 8.0, ut => Flying(ut, OtherCraft));
-                Assert.Contains("f3", Flights(await Drain(follower)));
+                Assert.Contains("f3", Flights(await Drain(engine, follower)));
             }
             finally
             {
@@ -934,13 +933,13 @@ namespace Sitrep.Host.IntegrationTests
                 Ticks(engine, seat, Start, Start, Fly);
                 await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
                 await follower.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = byId }));
-                await Drain(follower);
+                await Drain(engine, follower);
                 Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Fly);
-                Assert.Equal(LostAt - 1.0, Newest(await Drain(follower), byId)!.Meta.ValidAt, 3);
+                Assert.Equal(LostAt - 1.0, Newest(await Drain(engine, follower), byId)!.Meta.ValidAt, 3);
 
                 seat.InOrbit = new[] { fliesOn ? Craft : OtherCraft };
                 Ticks(engine, seat, LostAt, LostAt + Delay + 10.0, Left);
-                var seen = (await Drain(follower)).Where(f => f.Topic == byId && f.Payload != null).ToList();
+                var seen = (await Drain(engine, follower)).Where(f => f.Topic == byId && f.Payload != null).ToList();
                 Assert.DoesNotContain(seen, f => f.Meta.ValidAt < LostAt - 1.0);
                 Assert.DoesNotContain(seen, f => f.Meta.DeliveredAt - f.Meta.ValidAt < Delay - 0.01);
                 if (fliesOn)
@@ -954,21 +953,12 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<(int Refusals, List<StreamData<object?>> Frames)> DrainWithRefusals(TestClient client)
+        private static async Task<(int Refusals, List<StreamData<object?>> Frames)> DrainWithRefusals(ChannelEngine engine, TestClient client)
         {
             var refusals = 0;
             var frames = new List<StreamData<object?>>();
-            while (true)
+            foreach (var raw in await ReceiveAllSentAsync(engine, client))
             {
-                string raw;
-                try
-                {
-                    raw = await client.ReceiveAsync(Quiet);
-                }
-                catch (OperationCanceledException)
-                {
-                    return (refusals, frames);
-                }
                 switch (EnvelopeCodec.ParseServerMessage(raw))
                 {
                     case ErrorMsg error when error.Code == FaultCode.UnknownVantage:
@@ -979,6 +969,7 @@ namespace Sitrep.Host.IntegrationTests
                         break;
                 }
             }
+            return (refusals, frames);
         }
 
         /// <summary>A recovery is made on the ground, so it is known at once, whether it is announced before the craft is gone, with it or after.</summary>
@@ -996,13 +987,13 @@ namespace Sitrep.Host.IntegrationTests
             {
                 await using var open = await Open(engine);
                 Ticks(engine, Start, LostAt - 1.0, Flying);
-                await Drain(open);
+                await Drain(engine, open);
                 KspSnapshot After(double ut) => Gone(ut, DelayedCraftLostTests.After.SpaceCenter);
                 var announcedUt = LostAt + announcedAfter;
                 Ticks(engine, LostAt, announcedUt, After);
                 up.Ended!.Publish(new FlightEnded { FlightId = "f1", VesselId = Craft, VesselName = "Probe", Reason = FlightEndReason.Recovered, Ut = announcedUt }, announcedUt);
                 Ticks(engine, Math.Max(LostAt, Math.Floor(announcedUt) + 1.0), LostAt + 5.0, After);
-                var seen = await Drain(open);
+                var seen = await Drain(engine, open);
                 Assert.All(CraftTopics, topic => Assert.Contains(seen, f => f.Topic == topic && f.Payload == null));
             }
             finally
@@ -1026,9 +1017,9 @@ namespace Sitrep.Host.IntegrationTests
             {
                 await using var open = await Open(engine);
                 Ticks(engine, Start, LostAt - 1.0, Flying);
-                await Drain(open);
+                await Drain(engine, open);
                 Ticks(engine, LostAt, LostAt + Delay + 5.0, ut => Flying(ut, OtherCraft));
-                var seen = await Drain(open);
+                var seen = await Drain(engine, open);
                 NothingEarly(seen.Where(f => f.Payload != null), "open screen");
                 Assert.Equal(LostAt + 5.0, Convert.ToDouble(Newest(seen, Following)!.Payload), 3);
             }
@@ -1051,7 +1042,7 @@ namespace Sitrep.Host.IntegrationTests
                 Ticks(engine, Start, LostAt - 1.0, Flying);
                 Ticks(engine, LostAt, LostAt + 4.0, ut => Gone(ut, After.SpaceCenter));
                 Ticks(engine, LostAt + 5.0, LostAt + 45.0, ut => Flying(ut, OtherCraft));
-                var seen = await Drain(open);
+                var seen = await Drain(engine, open);
                 NothingEarly(seen.Where(f => f.Payload != null), "open screen");
                 Assert.All(CraftTopics, topic => Assert.NotNull(Newest(seen, topic)!.Payload));
                 Assert.Equal(LostAt + 45.0 - Delay, Convert.ToDouble(Newest(seen, Plain)!.Payload), 3);

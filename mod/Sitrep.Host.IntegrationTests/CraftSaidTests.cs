@@ -29,7 +29,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
         }
 
         [Fact]

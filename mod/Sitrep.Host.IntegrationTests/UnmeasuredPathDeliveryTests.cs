@@ -269,7 +269,7 @@ namespace Sitrep.Host.IntegrationTests
 
             /// <summary>Each reading heard since the last call, with the instant it was taken and the instant it arrived.</summary>
             public async Task<List<(double TakenAt, double ArrivedAt)>> HeardAsync() =>
-                (await DrainAllStreamDataAsync(_client!, TestBudgets.Quiet))
+                (await DrainAllStreamDataAsync(_engine, _client!))
                     .Where(f => f.Topic == Topic && f.Payload != null)
                     .Select(f => (Convert.ToDouble(f.Payload), f.Meta.DeliveredAt))
                     .ToList();

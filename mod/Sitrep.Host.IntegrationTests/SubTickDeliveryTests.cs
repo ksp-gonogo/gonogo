@@ -17,7 +17,6 @@ namespace Sitrep.Host.IntegrationTests
     public class SubTickDeliveryTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const double SmallDelay = 0.001;
 
@@ -31,8 +30,8 @@ namespace Sitrep.Host.IntegrationTests
             engine.TickAndWait(ut, snapshot, Timeout);
         }
 
-        private static async Task<List<StreamData<object?>>> Delivered(TestClient client) =>
-            (await DrainAllStreamDataAsync(client, Quiet)).Where(f => f.Topic == HomeLedgerTestUplink.CraftTopic).ToList();
+        private static async Task<List<StreamData<object?>>> Delivered(ChannelEngine engine, TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client)).Where(f => f.Topic == HomeLedgerTestUplink.CraftTopic).ToList();
 
         [Fact]
         public async Task AZeroDelaySampleIsDeliveredInItsOwnTick()
@@ -48,7 +47,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 100.0, craft: 1.0, delay: 0.0);
                 Tick(engine, 101.0, craft: 2.0, delay: 0.0);
 
-                var frames = await Delivered(client);
+                var frames = await Delivered(engine, client);
                 Assert.NotEmpty(frames);
                 Assert.Equal(2.0, Convert.ToDouble(frames[^1].Payload));
             }
@@ -70,13 +69,13 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(client, HomeLedgerTestUplink.CraftTopic, Timeout);
 
                 Tick(engine, 100.0, craft: 1.0, delay: SmallDelay);
-                Assert.Empty(await Delivered(client));
+                Assert.Empty(await Delivered(engine, client));
 
                 engine.AdvanceDue(100.0 + SmallDelay / 2);
-                Assert.Empty(await Delivered(client));
+                Assert.Empty(await Delivered(engine, client));
 
                 engine.AdvanceDue(100.0 + SmallDelay * 2);
-                var frames = await Delivered(client);
+                var frames = await Delivered(engine, client);
                 Assert.Single(frames);
                 Assert.Equal(1.0, Convert.ToDouble(frames[0].Payload));
             }
@@ -99,11 +98,11 @@ namespace Sitrep.Host.IntegrationTests
 
                 Tick(engine, 100.0, craft: 1.0, delay: SmallDelay);
                 engine.AdvanceDue(100.5);
-                Assert.Single(await Delivered(client));
+                Assert.Single(await Delivered(engine, client));
 
                 Tick(engine, 101.0, craft: 2.0, delay: SmallDelay);
                 engine.AdvanceDue(101.5);
-                var frames = await Delivered(client);
+                var frames = await Delivered(engine, client);
                 Assert.Single(frames);
                 Assert.Equal(2.0, Convert.ToDouble(frames[0].Payload));
             }
@@ -131,7 +130,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 Tick(engine, 2184.80, craft: 1.0, delay: SmallDelay);
                 engine.AdvanceDue(2184.80 + step + 0.04);
-                Assert.Single(await Delivered(client));
+                Assert.Single(await Delivered(engine, client));
                 Tick(engine, 2184.80 + step, craft: 2.0, delay: SmallDelay);
                 Assert.Equal(0, resets);
 

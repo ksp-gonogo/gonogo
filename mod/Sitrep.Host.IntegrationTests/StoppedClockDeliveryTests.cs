@@ -41,10 +41,10 @@ namespace Sitrep.Host.IntegrationTests
 
                 var game = new PhysicsLoop(engine);
                 game.Run(1.0, realSec => SpaceCenterUt + realSec, "SpaceCenter");
-                await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 game.Run(3.0, _ => EditorUt, "Editor");
-                var frames = await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
 
                 foreach (var topic in StoppedClockTestUplink.Topics)
                 {
@@ -77,10 +77,10 @@ namespace Sitrep.Host.IntegrationTests
 
                 var game = new PhysicsLoop(engine);
                 game.Run(1.0, realSec => SpaceCenterUt + realSec, "SpaceCenter");
-                await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 game.Run(4.0, _ => EditorUt, "Editor");
-                var frames = await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
 
                 foreach (var topic in StoppedClockTestUplink.Topics)
                 {
@@ -167,10 +167,10 @@ namespace Sitrep.Host.IntegrationTests
 
                 var game = new PhysicsLoop(engine);
                 game.Run(1.0, realSec => SpaceCenterUt + realSec, "Flight");
-                await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 game.RunPausedFrames(3.0, EditorUt, "Paused");
-                var frames = await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
 
                 foreach (var topic in StoppedClockTestUplink.Topics)
                 {
@@ -214,7 +214,7 @@ namespace Sitrep.Host.IntegrationTests
                     await SubscribeAsync(second, topic, Timeout);
                 }
                 game.RunPausedFrames(0.2, pausedUt, "Paused");
-                var frames = await DrainAllStreamDataAsync(second, TestBudgets.Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, second);
 
                 foreach (var topic in StoppedClockTestUplink.Topics)
                 {
@@ -251,7 +251,7 @@ namespace Sitrep.Host.IntegrationTests
                     await client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
                 }
                 game.RunPausedFrames(0.2, pausedUt, "Paused");
-                var frames = await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
 
                 var held = frames.Where(f => f.Topic == StoppedClockTestUplink.HeldAtHomeTopic).LastOrDefault();
                 Assert.NotNull(held);

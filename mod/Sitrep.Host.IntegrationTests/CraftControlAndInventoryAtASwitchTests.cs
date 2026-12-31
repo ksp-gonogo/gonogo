@@ -114,15 +114,15 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     Active(engine, ut, Craft(ut, VesselA, gear: false, kits: 9, active: true));
                 }
-                await Frames(client, topic);
+                await Frames(engine, client, topic);
 
                 Active(engine, 1101.0, Craft(1101.0, VesselB, gear: false, kits: 2, active: true));
-                var atSwitch = await Frames(client, topic);
+                var atSwitch = await Frames(engine, client, topic);
                 for (var ut = 1102.0; ut <= 1230.0; ut += 1.0)
                 {
                     Active(engine, ut, Craft(ut, VesselB, gear: false, kits: 2, active: true));
                 }
-                return (atSwitch, await Frames(client, topic));
+                return (atSwitch, await Frames(engine, client, topic));
             }
             finally
             {
@@ -133,8 +133,8 @@ namespace Sitrep.Host.IntegrationTests
         private static void Active(ChannelEngine engine, double ut, KspSnapshot snapshot) =>
             TickAndWaitForOutboxes(engine, ut, snapshot, Timeout);
 
-        private static async Task<List<Frame>> Frames(TestClient client, string topic) =>
-            (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+        private static async Task<List<Frame>> Frames(ChannelEngine engine, TestClient client, string topic) =>
+            (await DrainAllStreamDataAsync(engine, client))
             .Where(frame => frame.Topic == topic && frame.Payload != null)
             .Select(frame => new Frame(JsonDocument.Parse(JsonSerializer.Serialize(frame.Payload)).RootElement.Clone(), frame.Meta.ValidAt, frame.Meta.DeliveredAt))
             .ToList();

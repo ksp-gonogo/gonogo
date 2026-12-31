@@ -154,7 +154,7 @@ namespace Sitrep.Host.IntegrationTests
                 //      "drain to latest" idiom the M5a BackPressure test uses
                 //      for exactly this lossy-latest-coalescing shape. ----
                 DriveOneStep(host, server, lifecycleEvents);
-                var deliveredC = await DrainToLatestStreamDataAsync(client, TestBudgets.Quiet);
+                var deliveredC = await DrainToLatestStreamDataAsync(server, client);
                 Assert.NotNull(deliveredC);
                 AssertCleanSystemBodiesShape(deliveredC!, expectedPlanetSma: 99_000_000, expectedStarName: "Kerbol", expectedPlanetName: "Kerbin");
                 Assert.Equal(3.0, deliveredC!.Meta.ValidAt);
@@ -344,7 +344,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 // The warm sample may be delivered on subscribe, before or after
                 // the ack, so the newest frame is the one the tick produced.
-                var delivered = await DrainToLatestStreamDataAsync(client, TestBudgets.Quiet);
+                var delivered = await DrainToLatestStreamDataAsync(server, client);
                 Assert.NotNull(delivered);
                 AssertSma(delivered!, 4);
             }

@@ -310,12 +310,12 @@ namespace Sitrep.Host.IntegrationTests
                 uplink.PublishFromItsOwnThread(SimUplink.Answer, 1);
                 uplink.PublishFromItsOwnThread(SimUplink.Answer, 2);
 
-                var early = await DrainAllStreamDataAsync(client, Quiet);
+                var early = await DrainAllStreamDataAsync(engine, client);
                 Assert.Equal(new[] { 1, 2 }, early.Where(f => f.Topic == SimUplink.Answer).Select(IdOf));
                 Assert.DoesNotContain(early, f => f.Topic == SimUplink.Other);
 
                 engine.AdvanceDue(1.0);
-                var late = await DrainAllStreamDataAsync(client, Quiet);
+                var late = await DrainAllStreamDataAsync(engine, client);
                 Assert.Equal(new[] { 100 }, late.Where(f => f.Topic == SimUplink.Other).Select(IdOf));
                 Assert.DoesNotContain(late, f => f.Topic == SimUplink.Answer);
             }
@@ -359,7 +359,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 /* The craft's sample of UT 1 is four seconds from arriving. */
                 uplink.PublishFromItsOwnThread(SimUplink.Answer, 1);
-                var early = await DrainAllStreamDataAsync(client, Quiet);
+                var early = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(early, f => f.Topic == SimUplink.Answer);
                 Assert.DoesNotContain(early, f => f.Topic == ProdShapeCommsRevealUplink.DelayedTopic);
 
@@ -368,12 +368,12 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, ProdShapeCommsRevealUplink.Snapshot(ut, delay: 4.0, delayed: 10.0), Timeout);
                     uplink.PublishFromItsOwnThread(SimUplink.Answer, (int)ut);
                 }
-                var before = await DrainAllStreamDataAsync(client, Quiet);
+                var before = await DrainAllStreamDataAsync(engine, client);
                 Assert.Equal(new[] { 2, 3, 4 }, before.Where(f => f.Topic == SimUplink.Answer).Select(IdOf));
                 Assert.DoesNotContain(before, f => f.Topic == ProdShapeCommsRevealUplink.DelayedTopic);
 
                 engine.TickAndWait(5.0, ProdShapeCommsRevealUplink.Snapshot(5.0, delay: 4.0, delayed: 10.0), Timeout);
-                var arrived = await DrainAllStreamDataAsync(client, Quiet);
+                var arrived = await DrainAllStreamDataAsync(engine, client);
                 var craft = arrived.Last(f => f.Topic == ProdShapeCommsRevealUplink.DelayedTopic);
                 Assert.Equal(1.0, craft.Meta.ValidAt);
             }

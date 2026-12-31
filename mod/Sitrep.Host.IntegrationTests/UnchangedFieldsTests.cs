@@ -41,7 +41,7 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     TickAndWaitForOutboxes(engine, tick, GridProbeUplink.Snapshot(), Timeout);
                 }
-                var frames = await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
 
                 Assert.NotEmpty(frames);
                 object? held = null;

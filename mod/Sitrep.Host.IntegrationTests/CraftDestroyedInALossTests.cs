@@ -66,7 +66,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             var before = (
                 Delay: view.Latest(ContactPlanSource.DelayTopic),
@@ -79,7 +79,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 world.Tick(ut);
             }
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.Equal(Seconds(before.Delay!), Seconds(view.Latest(ContactPlanSource.DelayTopic)!), 0);
             Assert.Equal(before.Hops, Hops(view));
@@ -105,13 +105,13 @@ namespace Sitrep.Host.IntegrationTests
             Fly(world, 1.0, 400.0);
             LoseTheLink(world);
             Fly(world, 401.0, 520.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             var before = Readings(view);
             Assert.DoesNotContain("null", before);
 
             world.Game.ActiveDestroyed = true;
             Fly(world, 521.0, 521.0 + 3 * Delay);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.Equal(before, Readings(view));
         }
@@ -129,7 +129,7 @@ namespace Sitrep.Host.IntegrationTests
             var (client, view) = await world.SitDownAtAsync(Home, CraftTopics);
             await using var seated = client;
             Fly(world, 1251.0, 1260.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.Equal(new[] { "\"lander\"", "\"flying\"", "\"aboard\"" }, Readings(view));
         }
@@ -144,12 +144,12 @@ namespace Sitrep.Host.IntegrationTests
             Fly(world, 1.0, 400.0);
             LoseTheLink(world);
             Fly(world, 401.0, 520.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             var before = Readings(view);
 
             world.Game.ActiveDestroyed = true;
             Fly(world, 521.0, 521.0 + 3 * Delay);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.Equal(before, Readings(view));
         }
@@ -163,11 +163,11 @@ namespace Sitrep.Host.IntegrationTests
             Fly(world, 1.0, 400.0);
             world.Game.ActiveDestroyed = true;
             Fly(world, 401.0, 401.0 + Delay - 20.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.DoesNotContain("null", Readings(view));
 
             Fly(world, 401.0 + Delay - 19.0, 401.0 + Delay + 20.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.Equal(new[] { "null", "null", "null" }, Readings(view));
         }
@@ -186,7 +186,7 @@ namespace Sitrep.Host.IntegrationTests
 
             world.Game.LeftFlight = true;
             Fly(world, 1008.0, 1008.0 + Delay + 20.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.Equal(new[] { "null", "null", "null" }, Readings(view));
         }

@@ -93,7 +93,7 @@ namespace Sitrep.Host.IntegrationTests
                     {
                         Tick(ut);
                     }
-                    await DrainAllStreamDataAsync(home, TestBudgets.Quiet);
+                    await DrainAllStreamDataAsync(engine, home);
                     ran.Compared = count[0];
 
                     const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;

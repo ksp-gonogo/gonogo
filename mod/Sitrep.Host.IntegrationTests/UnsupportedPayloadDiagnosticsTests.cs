@@ -33,7 +33,6 @@ namespace Sitrep.Host.IntegrationTests
     public class UnsupportedPayloadDiagnosticsTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         /// <summary>
         /// The report's headline case, fixed: a subscriber whose channel
@@ -64,7 +63,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 // Still no telemetry frame: the payload genuinely cannot be
                 // written, so the fix is the announcement, not a delivery.
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Empty(frames);
             }
             finally

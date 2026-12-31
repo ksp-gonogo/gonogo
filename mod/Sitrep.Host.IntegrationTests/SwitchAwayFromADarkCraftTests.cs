@@ -147,17 +147,8 @@ namespace Sitrep.Host.IntegrationTests
             private async Task DrainAsync()
             {
                 await World.SettleAsync();
-                while (true)
+                foreach (var raw in await ReceiveAllSentAsync(World.Engine, Screen))
                 {
-                    string raw;
-                    try
-                    {
-                        raw = await Screen.ReceiveAsync(TestBudgets.Quiet);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        return;
-                    }
                     using var doc = JsonDocument.Parse(raw);
                     var frame = doc.RootElement;
                     if (frame.GetProperty("type").GetString() != "stream-data"

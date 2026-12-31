@@ -20,7 +20,6 @@ namespace Sitrep.Host.IntegrationTests
     public class SubjectDelayUnknownTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const string Commander = "ground:KSC";
         private const string Remote = "ground:Woomerang";
@@ -165,7 +164,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, ut);
                 }
-                var unplaced = await DrainAllStreamDataAsync(client, Quiet);
+                var unplaced = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(unplaced, f => f.Topic == LensUplink.MovableTopic);
 
                 /*
@@ -181,7 +180,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 3.0);
                 Tick(engine, 4.0);
 
-                var placed = await DrainAllStreamDataAsync(after, Quiet);
+                var placed = await DrainAllStreamDataAsync(engine, after);
                 Assert.Contains(placed, f => f.Topic == LensUplink.MovableTopic && f.Meta.ValidAt <= 2.0);
             }
             finally
@@ -206,14 +205,14 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, ut);
                 }
-                Assert.DoesNotContain(await DrainAllStreamDataAsync(client, Quiet), f => f.Topic == LensUplink.MovableTopic);
+                Assert.DoesNotContain(await DrainAllStreamDataAsync(engine, client), f => f.Topic == LensUplink.MovableTopic);
 
                 engine.SetVesselDelay(Craft, 0.0);
                 uplink.MovableSite = "vessel:" + Craft;
                 Tick(engine, 3.0);
                 Tick(engine, 4.0);
 
-                var placed = await DrainAllStreamDataAsync(client, Quiet);
+                var placed = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(placed, f => f.Topic == LensUplink.MovableTopic && f.Meta.ValidAt <= 2.0);
             }
             finally
@@ -242,7 +241,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, ut);
                 }
-                Assert.Contains(await DrainAllStreamDataAsync(client, Quiet), f => f.Topic == LensUplink.MovableTopic && f.Meta.ValidAt >= 4.0);
+                Assert.Contains(await DrainAllStreamDataAsync(engine, client), f => f.Topic == LensUplink.MovableTopic && f.Meta.ValidAt >= 4.0);
 
                 uplink.MovableSite = "vessel:" + Far;
                 for (var ut = 6.0; ut <= 10.0; ut += 1.0)
@@ -250,14 +249,14 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, ut);
                 }
 
-                var after = await DrainAllStreamDataAsync(client, Quiet);
+                var after = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(after, f => f.Topic == LensUplink.MovableTopic && f.Meta.ValidAt >= 6.0);
 
                 for (var ut = 11.0; ut <= 112.0; ut += 1.0)
                 {
                     Tick(engine, ut);
                 }
-                var released = await DrainAllStreamDataAsync(client, Quiet);
+                var released = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(released, f => f.Topic == LensUplink.MovableTopic && f.Meta.ValidAt >= 6.0);
                 Assert.All(released.Where(f => f.Topic == LensUplink.MovableTopic), f => Assert.True(f.Meta.ValidAt <= 112.0 - FarSeconds));
             }
@@ -283,12 +282,12 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, Station(ut, oneWay: null), Timeout);
                 }
-                var unmeasured = await DrainAllStreamDataAsync(client, Quiet);
+                var unmeasured = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(unmeasured, f => f.Topic == topic);
 
                 engine.TickAndWait(3.0, Station(3.0, oneWay: 0.0), Timeout);
                 engine.TickAndWait(4.0, Station(4.0, oneWay: 0.0), Timeout);
-                var measured = await DrainAllStreamDataAsync(client, Quiet);
+                var measured = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(measured, f => f.Topic == topic && f.Meta.ValidAt <= 2.0);
             }
             finally

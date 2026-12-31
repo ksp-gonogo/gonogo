@@ -27,7 +27,6 @@ namespace Sitrep.Host.IntegrationTests
     public class ChannelEmissionCountersTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         /// <summary>
         /// Both silence cases, side by side, with a subscriber on each so the
@@ -65,7 +64,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, CounterProbeUplink.Snapshot(), Timeout);
                 }
 
-                var rows = await RosterAsync(client);
+                var rows = await RosterAsync(engine, client);
 
                 var steady = rows[CounterProbeUplink.SteadyTopic];
                 var silent = rows[CounterProbeUplink.SilentTopic];
@@ -137,7 +136,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, CounterProbeUplink.Snapshot(), Timeout);
                 }
 
-                var steady = (await RosterAsync(client))[CounterProbeUplink.SteadyTopic];
+                var steady = (await RosterAsync(engine, client))[CounterProbeUplink.SteadyTopic];
 
                 Assert.False(Flag(steady, "available"));
                 Assert.True(Flag(steady, "born"));
@@ -171,7 +170,7 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(client, ChannelEngine.ChannelsTopic, Timeout);
                 engine.TickAndWait(0.0, CounterProbeUplink.Snapshot(), Timeout);
 
-                var rows = await RosterAsync(client);
+                var rows = await RosterAsync(engine, client);
 
                 Assert.Contains(CounterProbeUplink.SteadyTopic, rows.Keys);
                 Assert.Contains(CounterProbeUplink.SilentTopic, rows.Keys);
@@ -214,7 +213,7 @@ namespace Sitrep.Host.IntegrationTests
                     engine.TickAndWait(ut, CounterProbeUplink.Snapshot(), Timeout);
                 }
 
-                var self = (await RosterAsync(client))[ChannelEngine.ChannelsTopic];
+                var self = (await RosterAsync(engine, client))[ChannelEngine.ChannelsTopic];
 
                 Assert.Equal(1L, Count(self, "subscribers"));
                 Assert.True(Flag(self, "tickMapped"));
@@ -239,13 +238,13 @@ namespace Sitrep.Host.IntegrationTests
         /// empty capture. Bounded by <see cref="Timeout"/> so a genuinely
         /// missing frame still fails rather than hanging.
         /// </summary>
-        private static async Task<Dictionary<string, IDictionary<string, object?>>> RosterAsync(TestClient client)
+        private static async Task<Dictionary<string, IDictionary<string, object?>>> RosterAsync(ChannelEngine engine, TestClient client)
         {
             var frames = new List<StreamData<object?>>();
             var deadline = DateTime.UtcNow + Timeout;
             while (DateTime.UtcNow < deadline)
             {
-                frames.AddRange(await DrainAllStreamDataAsync(client, Quiet));
+                frames.AddRange(await DrainAllStreamDataAsync(engine, client));
                 if (frames.Any(f => f.Topic == ChannelEngine.ChannelsTopic))
                 {
                     return RowsFrom(frames);

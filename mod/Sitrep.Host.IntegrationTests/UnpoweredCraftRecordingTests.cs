@@ -21,7 +21,6 @@ namespace Sitrep.Host.IntegrationTests
     public class UnpoweredCraftRecordingTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string Craft = "lander";
 
         [Fact]
@@ -72,7 +71,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, Snap(ut, connected: true, onboard: ut, delay: 5.0));
                 }
 
-                var frames = (await DrainAllStreamDataAsync(client, Quiet))
+                var frames = (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic && f.Payload != null)
                     .ToList();
                 // What the craft sent before its battery ran flat was already on its way and lands.
@@ -125,7 +124,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 engine.HoldLatestFrames(false);
 
-                var resumed = (await DrainAllStreamDataAsync(client, Quiet))
+                var resumed = (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic && f.Payload != null && Value(f) >= 21.0)
                     .ToList();
                 Assert.Contains(resumed, f => f.Meta.GapSinceUt == 10.0);
@@ -162,7 +161,7 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, Snap(5.0, connected: true, onboard: 5.0));
                 Tick(engine, Snap(6.0, connected: true, onboard: 5.0));
 
-                return (await DrainAllStreamDataAsync(client, Quiet))
+                return (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic && f.Payload != null)
                     .ToList();
             }

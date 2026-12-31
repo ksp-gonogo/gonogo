@@ -78,8 +78,8 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<List<(double Value, double ValidAt, double DeliveredAt)>> Frames(TestClient client) =>
-            (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+        private static async Task<List<(double Value, double ValidAt, double DeliveredAt)>> Frames(ChannelEngine engine, TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client))
                 .Where(f => f.Topic == Topic && f.Payload != null)
                 .Select(f => (Convert.ToDouble(f.Payload), f.Meta.ValidAt, f.Meta.DeliveredAt))
                 .ToList();
@@ -117,14 +117,14 @@ namespace Sitrep.Host.IntegrationTests
                 await using var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeAsync(client, Topic, Timeout);
                 Fly(engine, VesselA, VesselB, 1000.0, 1300.0);
-                await Frames(client);
+                await Frames(engine, client);
 
                 ChangeScene(engine, 1300.0, ranOn, "FLIGHT", ut => Of(VesselA, ut, flown: true));
                 Fly(engine, VesselB, VesselA, 1301.0, 1303.0);
-                ShownAtOnce(await Frames(client), 1303.0);
+                ShownAtOnce(await Frames(engine, client), 1303.0);
 
                 Fly(engine, VesselB, VesselA, 1304.0, 1450.0);
-                Unbroken(await Frames(client), 1450.0);
+                Unbroken(await Frames(engine, client), 1450.0);
             }
             finally
             {
@@ -152,7 +152,7 @@ namespace Sitrep.Host.IntegrationTests
                     OnRails(engine, ut, VesselA, VesselB);
                     TickAndWaitForOutboxes(engine, ut, NoCraft(ut, "TRACKSTATION"), Timeout);
                 }
-                var whileNoneFlown = await Frames(client);
+                var whileNoneFlown = await Frames(engine, client);
                 NoneEarly(whileNoneFlown);
                 Assert.All(whileNoneFlown, f => Assert.True(
                     f.Value <= 1300.0 + ranOn,
@@ -160,10 +160,10 @@ namespace Sitrep.Host.IntegrationTests
 
                 ChangeScene(engine, 1800.0, ranOn, "FLIGHT", ut => NoCraft(ut, "TRACKSTATION"));
                 Fly(engine, VesselB, VesselA, 1801.0, 1803.0);
-                ShownAtOnce(await Frames(client), 1803.0);
+                ShownAtOnce(await Frames(engine, client), 1803.0);
 
                 Fly(engine, VesselB, VesselA, 1804.0, 1950.0);
-                Unbroken(await Frames(client), 1950.0);
+                Unbroken(await Frames(engine, client), 1950.0);
             }
             finally
             {
@@ -183,7 +183,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeAsync(client, Topic, Timeout);
                 Fly(engine, VesselA, VesselB, 1000.0, 1300.0);
-                await Frames(client);
+                await Frames(engine, client);
 
                 engine.SetGameState(GamePhase.Loading, "FLIGHT");
                 engine.NoteLoadStarted();
@@ -192,7 +192,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
                 Fly(engine, VesselB, VesselA, 1301.0, 1380.0);
 
-                Assert.Empty(await Frames(client));
+                Assert.Empty(await Frames(engine, client));
             }
             finally
             {

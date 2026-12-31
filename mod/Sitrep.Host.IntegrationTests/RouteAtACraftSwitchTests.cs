@@ -53,8 +53,8 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<List<(string Topic, double Ut, string Payload)>> SentSinceAsync(TestClient client, double ut) =>
-            (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+        private static async Task<List<(string Topic, double Ut, string Payload)>> SentSinceAsync(ChannelEngine engine, TestClient client, double ut) =>
+            (await DrainAllStreamDataAsync(engine, client))
             .Where(frame => frame.Payload != null && frame.Meta.ValidAt >= ut && RouteTopics.Contains(frame.Topic))
             .Select(frame => (frame.Topic, frame.Meta.ValidAt, JsonSerializer.Serialize(frame.Payload)))
             .ToList();
@@ -80,7 +80,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.ActiveNow = Taken;
             Fly(world, SwitchUt, SwitchUt + 3.0);
 
-            AssertKnownFrom(await SentSinceAsync(client, SwitchUt), Taken, SwitchUt);
+            AssertKnownFrom(await SentSinceAsync(world.Engine, client, SwitchUt), Taken, SwitchUt);
         }
 
         [Fact]
@@ -96,7 +96,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.ActiveNow = Left;
             Fly(world, SwitchUt + 10.0, SwitchUt + 13.0);
 
-            AssertKnownFrom(await SentSinceAsync(client, SwitchUt + 10.0), Left, SwitchUt + 10.0);
+            AssertKnownFrom(await SentSinceAsync(world.Engine, client, SwitchUt + 10.0), Left, SwitchUt + 10.0);
         }
 
         /// <summary>A switch to a craft out of physics range loads the scene again, and the game's links take a few looks to come up after it.</summary>
@@ -122,7 +122,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.LinksSettling = false;
             Fly(world, SwitchUt + 3.0, SwitchUt + Delay + 10.0);
 
-            var sent = await SentSinceAsync(client, SwitchUt);
+            var sent = await SentSinceAsync(world.Engine, client, SwitchUt);
             AssertKnownFrom(sent, Taken, SwitchUt);
             Assert.DoesNotContain(sent, frame => frame.Topic == ContactPlanSource.PathTopic && frame.Payload.Contains("\"hops\":[]"));
             Assert.DoesNotContain(sent, frame => frame.Topic == ContactPlanSource.DelayTopic && frame.Payload.Contains("\"oneWaySeconds\":null"));
@@ -145,12 +145,12 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.CraftSeconds[Left] = From(Delay / 2.0);
             Fly(world, saveUt + 1.0, SwitchUt);
             world.Game.CraftSeconds[Left] = From(Delay);
-            await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+            await DrainAllStreamDataAsync(world.Engine, client);
 
             load();
             Fly(world, saveUt + 1.0, saveUt + Delay + 10.0);
 
-            var sent = await SentSinceAsync(client, 0.0);
+            var sent = await SentSinceAsync(world.Engine, client, 0.0);
             AssertKnownFrom(sent, Left, saveUt + 1.0);
             AssertEveryDelayIs(Delay, sent);
         }
@@ -168,12 +168,12 @@ namespace Sitrep.Host.IntegrationTests
             Fly(world, saveUt + 1.0, SwitchUt);
             load();
             Fly(world, saveUt + 1.0, saveUt + 5.0);
-            await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+            await DrainAllStreamDataAsync(world.Engine, client);
 
             world.Game.ActiveNow = Taken;
             Fly(world, saveUt + 6.0, saveUt + 9.0);
 
-            AssertKnownFrom(await SentSinceAsync(client, saveUt + 6.0), Taken, saveUt + 6.0);
+            AssertKnownFrom(await SentSinceAsync(world.Engine, client, saveUt + 6.0), Taken, saveUt + 6.0);
         }
 
         /// <summary>
@@ -190,13 +190,13 @@ namespace Sitrep.Host.IntegrationTests
             var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
             await using var screen = client;
             Fly(world, 700.0, SwitchUt);
-            await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+            await DrainAllStreamDataAsync(world.Engine, client);
 
             LoadAnotherSave(world, saveUt);
             world.Game.CraftSeconds[Left] = From(Delay * 1.5);
             Fly(world, saveUt + 1.0, saveUt + (Delay * 1.5) + 10.0);
 
-            var sent = await SentSinceAsync(client, 0.0);
+            var sent = await SentSinceAsync(world.Engine, client, 0.0);
             AssertKnownFrom(sent, Left, saveUt + 1.0);
             AssertEveryDelayIs(Delay * 1.5, sent);
         }
@@ -219,13 +219,13 @@ namespace Sitrep.Host.IntegrationTests
             Fly(world, SwitchUt + 1.0, SwitchUt + 5.0);
             loadEarlier();
             Fly(world, SwitchUt - 49.0, SwitchUt - 40.0);
-            await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+            await DrainAllStreamDataAsync(world.Engine, client);
 
             loadLater();
             world.Game.CraftSeconds[Left] = From(Delay * 1.5);
             Fly(world, SwitchUt + 1.0, SwitchUt + 20.0);
 
-            var sent = await SentSinceAsync(client, 0.0);
+            var sent = await SentSinceAsync(world.Engine, client, 0.0);
             AssertKnownFrom(sent, Left, SwitchUt + 1.0);
             AssertEveryDelayIs(Delay * 1.5, sent);
         }
@@ -244,7 +244,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 Fly(world, 700.0, SwitchUt);
             }
-            await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+            await DrainAllStreamDataAsync(world.Engine, client);
 
             LoadAnotherSave(world, saveUt);
             for (var ut = saveUt + 1.0; ut <= saveUt + Delay + 10.0; ut++)
@@ -253,7 +253,7 @@ namespace Sitrep.Host.IntegrationTests
                 world.Tick(ut);
             }
 
-            var readings = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+            var readings = (await DrainAllStreamDataAsync(world.Engine, client))
                 .Where(frame => frame.Payload != null && frame.Topic is ScriptedContactUplink.ActiveTelemetryTopic or ChannelEngine.ConnectivityMetaTopic)
                 .ToList();
             Assert.Contains(readings, frame => frame.Topic == ScriptedContactUplink.ActiveTelemetryTopic);
@@ -273,7 +273,7 @@ namespace Sitrep.Host.IntegrationTests
             LoadAnotherSave(world, saveUt);
             Fly(world, saveUt + 1.0, saveUt + 5.0);
 
-            var sent = await SentSinceAsync(client, saveUt);
+            var sent = await SentSinceAsync(world.Engine, client, saveUt);
             AssertKnownFrom(sent, Left, saveUt + 1.0);
             AssertEveryDelayIs(Delay, sent);
         }
@@ -297,7 +297,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.LinksSettling = false;
             Fly(world, saveUt + 5.0, saveUt + 9.0);
 
-            var sent = await SentSinceAsync(client, saveUt);
+            var sent = await SentSinceAsync(world.Engine, client, saveUt);
             var first = sent.First(frame => frame.Topic == ContactPlanSource.DelayTopic && !frame.Payload.Contains("\"oneWaySeconds\":null"));
             Assert.Equal(saveUt + 4.0, first.Ut);
         }
@@ -318,7 +318,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.CraftSeconds[Left] = From(Delay);
             Fly(world, saveUt + 21.0, saveUt + 21.0 + Delay + 5.0);
 
-            var known = (await SentSinceAsync(client, saveUt))
+            var known = (await SentSinceAsync(world.Engine, client, saveUt))
                 .First(frame => frame.Topic == ContactPlanSource.PathTopic && frame.Payload.Contains("distanceMeters"));
             Assert.Equal(saveUt + 21.0 + Delay, known.Ut);
         }
@@ -368,7 +368,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.ListNotStanding = false;
             Fly(world, SwitchUt + 3.0, SwitchUt + 5.0);
 
-            var sent = await SentSinceAsync(client, SwitchUt);
+            var sent = await SentSinceAsync(world.Engine, client, SwitchUt);
             AssertKnownFrom(sent, Taken, SwitchUt);
             Assert.DoesNotContain(sent, frame => frame.Topic == ContactPlanSource.PathTopic && frame.Payload.Contains("\"hops\":[]"));
         }
@@ -392,7 +392,7 @@ namespace Sitrep.Host.IntegrationTests
             game.ActiveNow = relay;
             Fly(world, SwitchUt, SwitchUt + 2.0);
 
-            var signals = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+            var signals = (await DrainAllStreamDataAsync(world.Engine, client))
                 .Where(frame => frame.Topic == ContactPlanSource.SignalTopic && frame.Meta.ValidAt >= SwitchUt)
                 .Select(frame => (frame.Meta.ValidAt, Payload: JsonSerializer.Serialize(frame.Payload)))
                 .ToList();
@@ -415,7 +415,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.ActiveNow = "craft-just-launched";
             Fly(world, SwitchUt, SwitchUt + 2.0);
 
-            Assert.Empty(await SentSinceAsync(client, SwitchUt));
+            Assert.Empty(await SentSinceAsync(world.Engine, client, SwitchUt));
         }
 
         /// <summary>The strength of a craft's link is worked out for its route where the centre has heard no report of its radio, and so is there with the route.</summary>
@@ -434,7 +434,7 @@ namespace Sitrep.Host.IntegrationTests
             game.ActiveNow = relay;
             Fly(world, SwitchUt, SwitchUt + 3.0);
 
-            var signals = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+            var signals = (await DrainAllStreamDataAsync(world.Engine, client))
                 .Where(frame => frame.Topic == ContactPlanSource.SignalTopic && frame.Meta.ValidAt >= SwitchUt)
                 .Select(frame => (frame.Meta.ValidAt, Payload: JsonSerializer.Serialize(frame.Payload)))
                 .ToList();
@@ -463,7 +463,7 @@ namespace Sitrep.Host.IntegrationTests
                 Fly(world, at, at + 9.0);
             }
 
-            var sentAt = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+            var sentAt = (await DrainAllStreamDataAsync(world.Engine, client))
                 .Where(frame => frame.Topic == ContactPlanSource.SignalTopic)
                 .Select(frame => frame.Meta.ValidAt)
                 .ToList();
@@ -485,7 +485,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Game.ActiveNow = Taken;
             Fly(world, SwitchUt, SwitchUt + 100.0);
 
-            var delays = (await SentSinceAsync(client, SwitchUt))
+            var delays = (await SentSinceAsync(world.Engine, client, SwitchUt))
                 .Where(frame => frame.Topic == ContactPlanSource.DelayTopic)
                 .Select(frame => (frame.Ut, Seconds: JsonDocument.Parse(frame.Payload).RootElement.GetProperty("oneWaySeconds").GetDouble()))
                 .ToList();
@@ -508,7 +508,7 @@ namespace Sitrep.Host.IntegrationTests
             Fly(world, SwitchUt, SwitchUt + 3.0);
 
             Assert.DoesNotContain(
-                await SentSinceAsync(client, SwitchUt),
+                await SentSinceAsync(world.Engine, client, SwitchUt),
                 frame => frame.Topic == ContactPlanSource.PathTopic && frame.Payload.Contains("distanceMeters"));
         }
     }

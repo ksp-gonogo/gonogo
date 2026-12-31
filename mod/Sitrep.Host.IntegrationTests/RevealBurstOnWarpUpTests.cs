@@ -25,7 +25,6 @@ namespace Sitrep.Host.IntegrationTests
     public class RevealBurstOnWarpUpTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private readonly ITestOutputHelper _output;
 
@@ -64,14 +63,14 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, BurstProbeUplink.Snapshot(ut), Timeout);
                 }
-                await DrainAllStreamDataAsync(first, Quiet);
-                await DrainAllStreamDataAsync(second, Quiet);
+                await DrainAllStreamDataAsync(engine, first);
+                await DrainAllStreamDataAsync(engine, second);
 
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 ut += SampleCadence.IntervalUtAt(100_000);
                 engine.TickAndWait(ut, BurstProbeUplink.Snapshot(ut), Timeout);
                 var burstMs = clock.ElapsedMilliseconds;
-                var frames = await DrainAllStreamDataAsync(first, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, first);
                 _output.WriteLine($"warp-up tick: {burstMs} ms, {frames.Count} frames reached one client");
 
                 // The time bound first, so a slow drain reads as one. Then the
@@ -114,7 +113,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, BurstProbeUplink.Snapshot(ut), Timeout);
                 }
-                var delivered = (await DrainAllStreamDataAsync(client, Quiet))
+                var delivered = (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BurstProbeUplink.OrderedTopic)
                     .Select(f => f.Meta.ValidAt)
                     .ToList();
@@ -126,7 +125,7 @@ namespace Sitrep.Host.IntegrationTests
                     ut += step;
                     engine.TickAndWait(ut, BurstProbeUplink.Snapshot(ut), Timeout);
                 }
-                delivered.AddRange((await DrainAllStreamDataAsync(client, Quiet))
+                delivered.AddRange((await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BurstProbeUplink.OrderedTopic)
                     .Select(f => f.Meta.ValidAt));
                 _output.WriteLine($"{sweeps} ticks of {step} UT at 100x: {delivered.Count} ordered frames in all");

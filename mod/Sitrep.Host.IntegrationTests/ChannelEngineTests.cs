@@ -23,7 +23,6 @@ namespace Sitrep.Host.IntegrationTests
     public class ChannelEngineTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         /// <summary>
         /// Reproduces, generically at the engine level (no
@@ -82,7 +81,7 @@ namespace Sitrep.Host.IntegrationTests
                 // and it is correct/inherent for a channel's first-ever
                 // sample. There is no prior history to be sticky about.
                 engine.TickAndWait(2.0, TerminalLikeTestUplink.Snapshot(2.0, delay: 4.0), Timeout);
-                var beforeHorizon = await DrainAllStreamDataAsync(first, Quiet);
+                var beforeHorizon = await DrainAllStreamDataAsync(engine, first);
                 Assert.DoesNotContain(beforeHorizon, f => f.Topic == TerminalLikeTestUplink.Topic);
 
                 // Advance to and past the horizon: the reseed matures, `first`
@@ -97,7 +96,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, TerminalLikeTestUplink.Snapshot(ut, delay: 4.0), Timeout);
                 }
-                var whileWatching = await DrainAllStreamDataAsync(first, Quiet);
+                var whileWatching = await DrainAllStreamDataAsync(engine, first);
                 Assert.Contains(whileWatching, f => f.Topic == TerminalLikeTestUplink.Topic);
 
                 // (2) THE FIX: a second viewer (a station watching the SAME
@@ -108,7 +107,7 @@ namespace Sitrep.Host.IntegrationTests
                 // ("BOOT> RUN PROG.KS" applied with no baseline).
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = TerminalLikeTestUplink.Topic }));
-                var catchUp = await DrainAllStreamDataAsync(late, Quiet);
+                var catchUp = await DrainAllStreamDataAsync(engine, late);
                 var keyframe = catchUp.LastOrDefault(f => f.Topic == TerminalLikeTestUplink.Topic);
                 Assert.NotNull(keyframe);
                 var frame = Assert.IsType<Dictionary<string, object?>>(keyframe!.Payload);
@@ -130,7 +129,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, TerminalLikeTestUplink.Snapshot(ut, delay: 4.0), Timeout);
                 }
-                var chained = await DrainAllStreamDataAsync(late, Quiet);
+                var chained = await DrainAllStreamDataAsync(engine, late);
                 var liveDiff = chained.LastOrDefault(f => f.Topic == TerminalLikeTestUplink.Topic);
                 Assert.NotNull(liveDiff);
                 var liveFrame = Assert.IsType<Dictionary<string, object?>>(liveDiff!.Payload);
@@ -231,7 +230,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(3.0, new KspSnapshot { Ut = 3.0 }, Timeout);
 
                 Assert.True(uplink.CaptureCount >= 1, $"capture should have run once subscribed (was {uplink.CaptureCount})");
-                var delivered = await DrainToLatestStreamDataAsync(client, TestBudgets.Quiet);
+                var delivered = await DrainToLatestStreamDataAsync(engine, client);
                 Assert.NotNull(delivered);
                 Assert.Equal(SampledGateTestUplink.Topic, delivered!.Topic);
             }
@@ -278,7 +277,7 @@ namespace Sitrep.Host.IntegrationTests
                     uplink.CaptureCount >= 1,
                     $"capture should have run once subscribed to a dotted dynamic sub-topic (was {uplink.CaptureCount})");
 
-                var delivered = await DrainToLatestStreamDataAsync(client, TestBudgets.Quiet);
+                var delivered = await DrainToLatestStreamDataAsync(engine, client);
                 Assert.NotNull(delivered);
                 Assert.Equal(dottedTopic, delivered!.Topic);
             }
@@ -323,7 +322,7 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.True(
                     uplink.CaptureCount >= 1,
                     $"source must recover once capture stops throwing (was {uplink.CaptureCount})");
-                var delivered = await DrainToLatestStreamDataAsync(client, TestBudgets.Quiet);
+                var delivered = await DrainToLatestStreamDataAsync(engine, client);
                 Assert.NotNull(delivered);
                 Assert.Equal(RecoveringSampledSourceTestUplink.Topic, delivered!.Topic);
             }
@@ -502,7 +501,7 @@ namespace Sitrep.Host.IntegrationTests
                 // separate drain call would find the channel already
                 // exhausted by the first (see DrainAllStreamDataAsync's doc
                 // comment).
-                var allFrames = await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                var allFrames = await DrainAllStreamDataAsync(engine, client);
                 var reliableFrames = allFrames.FindAll(f => f.Topic == DeliveryClassTestUplink.ReliableTopic);
                 var lossyFrames = allFrames.FindAll(f => f.Topic == DeliveryClassTestUplink.LossyTopic);
 

@@ -22,7 +22,6 @@ namespace Sitrep.Host.IntegrationTests
     public class CommsLinkOwnSeatTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string Craft = "seat1";
         private const string Seat = "vessel:" + Craft;
 
@@ -80,7 +79,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 Tick(engine);
 
-                var connected = Connected(await DrainAllStreamDataAsync(client, Quiet));
+                var connected = Connected(await DrainAllStreamDataAsync(engine, client));
                 Assert.NotEmpty(connected);
                 Assert.Equal(true, connected.Last());
             }
@@ -101,7 +100,7 @@ namespace Sitrep.Host.IntegrationTests
 
                 Tick(engine);
 
-                var connected = Connected(await DrainAllStreamDataAsync(client, Quiet));
+                var connected = Connected(await DrainAllStreamDataAsync(engine, client));
                 Assert.NotEmpty(connected);
                 Assert.DoesNotContain(true, connected);
             }

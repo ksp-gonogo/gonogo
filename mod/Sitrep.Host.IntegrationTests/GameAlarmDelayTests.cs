@@ -16,7 +16,6 @@ namespace Sitrep.Host.IntegrationTests
     public class GameAlarmDelayTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const string Craft = "probe";
         private const double LightTime = 5.0;
@@ -110,7 +109,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, new KspSnapshot { Ut = ut }, Timeout);
                 }
-                var beforeLightTime = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeLightTime = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(beforeLightTime, f => f.Topic == GameAlarmBoard.ListTopic);
                 Assert.DoesNotContain(beforeLightTime, f => f.Topic == craftTopic);
 
@@ -118,7 +117,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, new KspSnapshot { Ut = ut }, Timeout);
                 }
-                var afterLightTime = await DrainAllStreamDataAsync(client, Quiet);
+                var afterLightTime = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(afterLightTime, f => f.Topic == craftTopic);
             }
             finally

@@ -18,7 +18,6 @@ namespace Sitrep.Host.IntegrationTests
     public class ActiveVesselSwitchKeptAtHomeTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string Craft = "aaaaaaaa-0000-0000-0000-000000000000";
         private const string Kerbal = "bbbbbbbb-0000-0000-0000-000000000000";
         private const string Prefix = "kepttest.coverage.";
@@ -74,14 +73,14 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, Snap(ut, Craft), Timeout);
                 }
-                Assert.Contains(await DrainAllStreamDataAsync(client, Quiet), f => f.Topic == Topic && f.Payload != null);
+                Assert.Contains(await DrainAllStreamDataAsync(engine, client), f => f.Topic == Topic && f.Payload != null);
 
                 foreach (var (ut, vessel) in new[] { (3.0, Kerbal), (4.0, Kerbal), (5.0, Craft), (6.0, Craft) })
                 {
                     engine.TickAndWait(ut, Snap(ut, vessel), Timeout);
                 }
 
-                var after = (await DrainAllStreamDataAsync(client, Quiet)).Where(f => f.Topic == Topic).ToList();
+                var after = (await DrainAllStreamDataAsync(engine, client)).Where(f => f.Topic == Topic).ToList();
                 Assert.DoesNotContain(after, f => f.Payload == null);
             }
             finally

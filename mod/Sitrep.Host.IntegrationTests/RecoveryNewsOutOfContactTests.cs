@@ -149,7 +149,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(3.0, Tick(3.0, connected: false, vessel: null), Timeout);
 
                 StreamData<object?> withdrawn;
-                withdrawn = (await DrainToLatestStreamDataAsync(client, TestBudgets.Quiet))!;
+                withdrawn = (await DrainToLatestStreamDataAsync(engine, client))!;
                 Assert.Equal("vessel.identity", withdrawn.Topic);
                 Assert.Null(withdrawn.Payload);
                 lock (log)

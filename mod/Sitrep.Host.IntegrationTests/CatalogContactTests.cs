@@ -30,7 +30,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     World.Tick(ut);
                 }
-                await ReckonedVantageWorld.SettleAsync(Client, View);
+                await World.SettleAsync(Client, View);
             }
 
             public async ValueTask DisposeAsync()

@@ -18,7 +18,6 @@ namespace Sitrep.Host.IntegrationTests
     public class ActiveVesselSwitchWindowTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string VesselA = "aaaaaaaa-0000-0000-0000-000000000000";
         private const string VesselB = "bbbbbbbb-0000-0000-0000-000000000000";
         internal const string Topic = "switch-window.onboard";
@@ -45,8 +44,8 @@ namespace Sitrep.Host.IntegrationTests
         private static void Tick(ChannelEngine engine, KspSnapshot snapshot) =>
             engine.TickAndWait(snapshot.Ut, snapshot, Timeout);
 
-        private static async Task<List<object?>> Payloads(TestClient client) =>
-            (await DrainAllStreamDataAsync(client, Quiet)).Where(f => f.Topic == Topic).Select(f => f.Payload).ToList();
+        private static async Task<List<object?>> Payloads(ChannelEngine engine, TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client)).Where(f => f.Topic == Topic).Select(f => f.Payload).ToList();
 
         [Fact]
         public async Task ACraftSwitchedToWithNoMeasuredPathIsNotHeardAtNoDelayWhileItsLinkReadsUp()
@@ -63,11 +62,11 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, Snap(ut, VesselA, 45.0, connected: true, onboard: 7.0));
                 }
-                await Payloads(client);
+                await Payloads(engine, client);
 
                 Tick(engine, Snap(4.0, VesselB, null, connected: true, onboard: 50.0));
 
-                var heard = await Payloads(client);
+                var heard = await Payloads(engine, client);
                 Assert.DoesNotContain(heard, p => p != null && Convert.ToDouble(p) == 50.0);
             }
             finally
@@ -91,7 +90,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, Snap(ut, VesselA, 45.0, connected: true, onboard: 7.0));
                 }
-                await Payloads(client);
+                await Payloads(engine, client);
 
                 Tick(engine, Snap(4.0, VesselB, null, connected: false, onboard: 50.0));
                 foreach (var ut in new[] { 60.0, 61.0 })
@@ -99,7 +98,7 @@ namespace Sitrep.Host.IntegrationTests
                     Tick(engine, Snap(ut, VesselB, null, connected: false, onboard: 50.0));
                 }
 
-                var heard = await Payloads(client);
+                var heard = await Payloads(engine, client);
                 Assert.DoesNotContain(heard, p => p != null && Convert.ToDouble(p) == 50.0);
             }
             finally
@@ -146,13 +145,13 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, Snap(ut, VesselA, 45.0, connected: true, onboard: 7.0));
                 }
-                await Payloads(client);
+                await Payloads(engine, client);
 
                 Tick(engine, Snap(4.0, VesselB, null, connected: true, onboard: 50.0));
                 Tick(engine, Snap(5.0, VesselB, 0.0, connected: true, onboard: 50.0));
                 Tick(engine, Snap(6.0, VesselB, 0.0, connected: true, onboard: 51.0));
 
-                var heard = await Payloads(client);
+                var heard = await Payloads(engine, client);
                 Assert.Contains(heard, p => p != null && Convert.ToDouble(p) == 51.0);
             }
             finally
@@ -176,13 +175,13 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Tick(engine, Snap(ut, VesselA, 45.0, connected: true, onboard: 7.0));
                 }
-                await Payloads(client);
+                await Payloads(engine, client);
 
                 Tick(engine, Snap(4.0, VesselB, null, connected: true, onboard: 7.0));
                 Tick(engine, Snap(5.0, VesselB, 0.0, connected: true, onboard: 7.0));
                 Tick(engine, Snap(6.0, VesselB, 0.0, connected: true, onboard: 7.0));
 
-                var heard = await Payloads(client);
+                var heard = await Payloads(engine, client);
                 Assert.NotEmpty(heard);
                 Assert.Equal(7.0, Convert.ToDouble(heard.Last()));
             }

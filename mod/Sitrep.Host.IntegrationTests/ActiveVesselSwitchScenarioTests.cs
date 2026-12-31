@@ -53,7 +53,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
 
                 // Each frame carries the instant it was delivered at, which is the tick it crossed on.
-                var arrivals = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+                var arrivals = (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic)
                     .Select(f => (Tick: f.Meta.DeliveredAt, ValidAt: f.Meta.ValidAt, Payload: f.Payload == null ? (double?)null : Convert.ToDouble(f.Payload)))
                     .ToList();
@@ -101,7 +101,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Snap(ut, VesselA, ut), TestBudgets.Op);
                 }
-                await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 // The switch to a craft with no link and nothing to send: the withdrawal is the only frame the new craft adds,
                 // and the first craft's reading made 30 minutes ago is delivered in the same tick, to a socket that is busy.
@@ -114,7 +114,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(3600.0, unlinked, TestBudgets.Op);
                 engine.HoldLatestFrames(false);
 
-                var frames = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+                var frames = (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic)
                     .ToList();
                 Assert.Contains(frames, f => f.Payload == null);
@@ -155,7 +155,7 @@ namespace Sitrep.Host.IntegrationTests
                     TickAndWaitForOutboxes(engine, ut, snapshot, TestBudgets.Op);
                 }
 
-                var readings = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+                var readings = (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic && f.Payload != null)
                     .Select(f => Convert.ToDouble(f.Payload))
                     .ToList();
@@ -200,7 +200,7 @@ namespace Sitrep.Host.IntegrationTests
                     TickAndWaitForOutboxes(engine, ut, snapshot, TestBudgets.Op);
                 }
 
-                var readings = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+                var readings = (await DrainAllStreamDataAsync(engine, client))
                     .Where(f => f.Topic == BlackoutRecorderTestUplink.OnboardTopic && f.Payload != null)
                     .Select(f => Convert.ToDouble(f.Payload))
                     .ToList();

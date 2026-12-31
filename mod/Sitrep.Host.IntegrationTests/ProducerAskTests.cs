@@ -33,14 +33,14 @@ namespace Sitrep.Host.IntegrationTests
             var (client, view) = await world.SitDownAtAsync(Home, SystemViewProvider.CatalogTopic);
             await using var seated = client;
             world.Tick(1.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.Null(view.Vessels);
 
             world.Game.ListNotStanding = false;
             world.Game.OutOfFlight = false;
             world.Tick(1.0);
             world.Tick(1.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.NotNull(view.Vessels);
         }
@@ -53,7 +53,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var firstSeated = first;
             world.Tick(1.0);
             world.Tick(2.0);
-            await ReckonedVantageWorld.SettleAsync(first, firstView);
+            await world.SettleAsync(first, firstView);
             var known = Entries(firstView.Vessels);
             Assert.True(known > 0);
 
@@ -66,7 +66,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var lateSeated = late;
             world.Tick(4.0);
             world.Tick(5.0);
-            await ReckonedVantageWorld.SettleAsync(late, lateView);
+            await world.SettleAsync(late, lateView);
 
             Assert.Equal(known, Entries(lateView.Vessels));
         }
@@ -79,7 +79,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var firstSeated = first;
             world.Tick(1.0);
             world.Tick(2.0);
-            await ReckonedVantageWorld.SettleAsync(first, firstView);
+            await world.SettleAsync(first, firstView);
             Assert.NotNull(firstView.Latest(ContactPlanSource.RosterTopic));
 
             world.Game.ListNotStanding = true;
@@ -90,7 +90,7 @@ namespace Sitrep.Host.IntegrationTests
             await using var lateSeated = late;
             world.Tick(4.0);
             world.Tick(5.0);
-            await ReckonedVantageWorld.SettleAsync(late, lateView);
+            await world.SettleAsync(late, lateView);
 
             Assert.Contains(Home, lateView.Latest(ContactPlanSource.RosterTopic) ?? "");
         }
@@ -110,20 +110,20 @@ namespace Sitrep.Host.IntegrationTests
             await using var firstSeated = first;
             world.Tick(1.0);
             world.Tick(2.0);
-            await ReckonedVantageWorld.SettleAsync(first, firstView);
+            await world.SettleAsync(first, firstView);
             Assert.NotNull(firstView.Latest(ContactPlanSource.RosterTopic));
 
             world.Game.NoGame = true;
             var (late, lateView) = await world.SitDownAtAsync(Home, ContactPlanSource.RosterTopic);
             await using var lateSeated = late;
             world.Tick(3.0);
-            await ReckonedVantageWorld.SettleAsync(late, lateView);
+            await world.SettleAsync(late, lateView);
             Assert.Null(lateView.Latest(ContactPlanSource.RosterTopic));
 
             world.Game.NoGame = false;
             world.Tick(4.0);
             world.Tick(5.0);
-            await ReckonedVantageWorld.SettleAsync(late, lateView);
+            await world.SettleAsync(late, lateView);
 
             Assert.NotNull(lateView.Latest(ContactPlanSource.RosterTopic));
         }
@@ -138,7 +138,7 @@ namespace Sitrep.Host.IntegrationTests
             world.Tick(2.0);
             world.Tick(700.0);
             world.Tick(702.0);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
 
             Assert.NotNull(view.Network);
             Assert.NotNull(view.CommandCentre);
@@ -163,15 +163,15 @@ namespace Sitrep.Host.IntegrationTests
                 Tick(engine, 1.0);
                 Tick(engine, 2.0);
                 Tick(engine, 3.0);
-                Assert.NotEmpty(await DrainAllStreamDataAsync(one, TestBudgets.Quiet));
-                Assert.NotEmpty(await DrainAllStreamDataAsync(two, TestBudgets.Quiet));
+                Assert.NotEmpty(await DrainAllStreamDataAsync(engine, one));
+                Assert.NotEmpty(await DrainAllStreamDataAsync(engine, two));
 
                 uplink.Site = "vessel:bbb";
                 Tick(engine, 4.0);
                 Tick(engine, 5.0);
                 Tick(engine, 6.0);
-                var heardByOne = await DrainAllStreamDataAsync(one, TestBudgets.Quiet);
-                var heardByTwo = await DrainAllStreamDataAsync(two, TestBudgets.Quiet);
+                var heardByOne = await DrainAllStreamDataAsync(engine, one);
+                var heardByTwo = await DrainAllStreamDataAsync(engine, two);
 
                 Assert.NotEmpty(heardByOne);
                 Assert.NotEmpty(heardByTwo);

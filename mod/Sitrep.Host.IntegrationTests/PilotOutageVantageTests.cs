@@ -38,7 +38,7 @@ namespace Sitrep.Host.IntegrationTests
             game.ActiveConnected = false;
             world.Tick(3);
             world.Tick(4);
-            await ReckonedVantageWorld.SettleAsync(client, view);
+            await world.SettleAsync(client, view);
             Assert.True(Connected(view));
             Assert.Equal(JsonValueKind.False, RouteHome(view)!.Value.ValueKind);
         }

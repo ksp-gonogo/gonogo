@@ -152,7 +152,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(now, FreezeGateTestUplink.Snapshot(now, connected: true, delay: 0.0), Timeout);
                 Assert.Equal(new[] { "first", "second", "third" }, uplink.RanInOrder);
 
-                var (_, ids) = await DrainResetsAndPendingAsync(client);
+                var (_, ids) = await DrainResetsAndPendingAsync(engine, client);
                 Assert.Empty(ids);
             }
             finally
@@ -844,8 +844,8 @@ namespace Sitrep.Host.IntegrationTests
                 await ReceiveTypedAsync<CommandAccepted>(atGs2, Timeout);
                 engine.TickAndWait(1.0, FreezeGateTestUplink.Snapshot(1.0, connected: true, delay: signalDelay), Timeout);
 
-                Assert.Equal(new[] { "gs1-as-gs2", "gs1-own" }, await LatestPendingRequestIdsAsync(atGs1));
-                Assert.Equal(new[] { "gs1-as-gs2", "gs2-own" }, await LatestPendingRequestIdsAsync(atGs2));
+                Assert.Equal(new[] { "gs1-as-gs2", "gs1-own" }, await LatestPendingRequestIdsAsync(engine, atGs1));
+                Assert.Equal(new[] { "gs1-as-gs2", "gs2-own" }, await LatestPendingRequestIdsAsync(engine, atGs2));
             }
             finally
             {
@@ -892,11 +892,11 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(1.0, FreezeGateTestUplink.Snapshot(1.0, connected: true, delay: signalDelay), Timeout);
                 // At the craft and refused there, but the reply is still on its way home: nobody at the centre can know yet.
                 engine.TickAndWait(9.5, FreezeGateTestUplink.Snapshot(9.5, connected: true, delay: signalDelay), Timeout);
-                Assert.Empty(await LatestSettledAsync(watcher));
+                Assert.Empty(await LatestSettledAsync(engine, watcher));
                 engine.TickAndWait(11.0, FreezeGateTestUplink.Snapshot(11.0, connected: true, delay: signalDelay), Timeout);
                 engine.TickAndWait(12.0, FreezeGateTestUplink.Snapshot(12.0, connected: true, delay: signalDelay), Timeout);
 
-                var settled = Assert.Single(await LatestSettledAsync(watcher));
+                var settled = Assert.Single(await LatestSettledAsync(engine, watcher));
                 Assert.Equal("rcs-1", settled.GetProperty("clientRequestId").GetString());
                 Assert.Equal(PendingQueueTestUplink.RefusedCommand, settled.GetProperty("command").GetString());
                 Assert.Equal("Toggle RCS", settled.GetProperty("label").GetString());
@@ -906,7 +906,7 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.Equal("No RCS thrusters aboard", settled.GetProperty("detail").GetString());
                 Assert.Equal(System.Text.Json.JsonValueKind.Null, settled.GetProperty("message").ValueKind);
 
-                Assert.Empty(await LatestSettledAsync(elsewhere));
+                Assert.Empty(await LatestSettledAsync(engine, elsewhere));
             }
             finally
             {
@@ -944,14 +944,14 @@ namespace Sitrep.Host.IntegrationTests
 
                 // Predicted home at 10 s; the centre is at 20 s before the reply has been carried in.
                 engine.TickAndWait(20.0, FreezeGateTestUplink.Snapshot(20.0, connected: true, delay: signalDelay), Timeout);
-                var (pending, settled) = await LatestQueueAsync(watcher);
+                var (pending, settled) = await LatestQueueAsync(engine, watcher);
                 var entry = Assert.Single(pending);
                 Assert.Equal("late-1", entry.GetProperty("clientRequestId").GetString());
                 Assert.Equal(20.0, entry.GetProperty("replyOverdueUt").GetDouble());
                 Assert.Empty(settled);
 
                 engine.TickAndWait(21.0, FreezeGateTestUplink.Snapshot(21.0, connected: true, delay: signalDelay), Timeout);
-                (pending, settled) = await LatestQueueAsync(watcher);
+                (pending, settled) = await LatestQueueAsync(engine, watcher);
                 Assert.Empty(pending);
                 var answered = Assert.Single(settled);
                 Assert.Equal("late-1", answered.GetProperty("clientRequestId").GetString());
@@ -1030,21 +1030,12 @@ namespace Sitrep.Host.IntegrationTests
             Assert.IsType<PendingUplinkQueue>(engine.PayloadOf(ChannelEngine.UplinkPendingTopic));
 
         /// <summary>The <c>pending</c> and <c>settled</c> entries on the last pending frame to arrive.</summary>
-        private static async Task<(List<System.Text.Json.JsonElement> Pending, List<System.Text.Json.JsonElement> Settled)> LatestQueueAsync(TestClient client)
+        private static async Task<(List<System.Text.Json.JsonElement> Pending, List<System.Text.Json.JsonElement> Settled)> LatestQueueAsync(ChannelEngine engine, TestClient client)
         {
             var pending = new List<System.Text.Json.JsonElement>();
             var settled = new List<System.Text.Json.JsonElement>();
-            while (true)
+            foreach (var raw in await ReceiveAllSentAsync(engine, client))
             {
-                string raw;
-                try
-                {
-                    raw = await client.ReceiveAsync(TestBudgets.Quiet);
-                }
-                catch (OperationCanceledException)
-                {
-                    return (pending, settled);
-                }
                 if (EnvelopeCodec.ParseServerMessage(raw) is StreamData data && data.Topic == ChannelEngine.UplinkPendingTopic)
                 {
                     using var doc = System.Text.Json.JsonDocument.Parse(raw);
@@ -1053,23 +1044,15 @@ namespace Sitrep.Host.IntegrationTests
                     settled = payload.GetProperty("settled").EnumerateArray().Select(e => e.Clone()).ToList();
                 }
             }
+            return (pending, settled);
         }
 
         /// <summary>The <c>settled</c> entries on the last pending frame to arrive.</summary>
-        private static async Task<List<System.Text.Json.JsonElement>> LatestSettledAsync(TestClient client)
+        private static async Task<List<System.Text.Json.JsonElement>> LatestSettledAsync(ChannelEngine engine, TestClient client)
         {
             var settled = new List<System.Text.Json.JsonElement>();
-            while (true)
+            foreach (var raw in await ReceiveAllSentAsync(engine, client))
             {
-                string raw;
-                try
-                {
-                    raw = await client.ReceiveAsync(TestBudgets.Quiet);
-                }
-                catch (OperationCanceledException)
-                {
-                    return settled;
-                }
                 if (EnvelopeCodec.ParseServerMessage(raw) is StreamData data && data.Topic == ChannelEngine.UplinkPendingTopic)
                 {
                     using var doc = System.Text.Json.JsonDocument.Parse(raw);
@@ -1080,6 +1063,7 @@ namespace Sitrep.Host.IntegrationTests
                     }
                 }
             }
+            return settled;
         }
 
         /// <summary>
@@ -1103,14 +1087,14 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(0.0, FreezeGateTestUplink.Snapshot(0.0, connected: true, delay: signalDelay), Timeout);
                 engine.DispatchCommandAndWait(PendingQueueTestUplink.Command, "x", "KSC", _ => { }, Timeout);
                 engine.TickAndWait(1.0, FreezeGateTestUplink.Snapshot(1.0, connected: true, delay: signalDelay), Timeout);
-                var (sameSaveResets, beforeIds) = await DrainResetsAndPendingAsync(client);
+                var (sameSaveResets, beforeIds) = await DrainResetsAndPendingAsync(engine, client);
                 Assert.Equal(0, sameSaveResets);
                 Assert.Single(beforeIds);
 
                 engine.NoteSave("career-b");
                 engine.TickAndWait(2.0, FreezeGateTestUplink.Snapshot(2.0, connected: true, delay: signalDelay), Timeout);
                 engine.TickAndWait(3.0, FreezeGateTestUplink.Snapshot(3.0, connected: true, delay: signalDelay), Timeout);
-                var (resets, afterIds) = await DrainResetsAndPendingAsync(client);
+                var (resets, afterIds) = await DrainResetsAndPendingAsync(engine, client);
                 Assert.Equal(1, resets);
                 Assert.Empty(afterIds);
             }
@@ -1130,28 +1114,19 @@ namespace Sitrep.Host.IntegrationTests
             }));
 
         /// <summary>The client request ids on the last pending frame to arrive, sorted.</summary>
-        private static async Task<string[]> LatestPendingRequestIdsAsync(TestClient client)
+        private static async Task<string[]> LatestPendingRequestIdsAsync(ChannelEngine engine, TestClient client)
         {
-            var (_, ids) = await DrainResetsAndPendingAsync(client);
+            var (_, ids) = await DrainResetsAndPendingAsync(engine, client);
             return ids;
         }
 
         /// <summary>How many timeline resets arrived, and the sorted client request ids on the last pending frame.</summary>
-        private static async Task<(int Resets, string[] Ids)> DrainResetsAndPendingAsync(TestClient client)
+        private static async Task<(int Resets, string[] Ids)> DrainResetsAndPendingAsync(ChannelEngine engine, TestClient client)
         {
             var resets = 0;
             var ids = Array.Empty<string>();
-            while (true)
+            foreach (var raw in await ReceiveAllSentAsync(engine, client))
             {
-                string raw;
-                try
-                {
-                    raw = await client.ReceiveAsync(TestBudgets.Quiet);
-                }
-                catch (OperationCanceledException)
-                {
-                    return (resets, ids);
-                }
                 switch (EnvelopeCodec.ParseServerMessage(raw))
                 {
                     case EventMsg ev when ev.Name == "timeline-reset" && ev.Topic == ChannelEngine.UplinkPendingTopic:
@@ -1171,6 +1146,7 @@ namespace Sitrep.Host.IntegrationTests
                         break;
                 }
             }
+            return (resets, ids);
         }
 
         private sealed class StaticSource : ICommandCentreSource

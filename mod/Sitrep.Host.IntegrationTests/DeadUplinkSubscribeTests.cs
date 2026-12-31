@@ -112,7 +112,7 @@ namespace Sitrep.Host.IntegrationTests
                         Timeout);
                 }
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == FreezeGateTestUplink.TrueNowTopic && f.Payload != null);
                 Assert.Contains(frames, f => f.Topic == FreezeGateTestUplink.DelayedTopic && f.Payload != null);
             }

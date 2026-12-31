@@ -77,8 +77,8 @@ namespace Sitrep.Host.IntegrationTests
             return client;
         }
 
-        private static async Task<List<StreamData<object?>>> Frames(TestClient client) =>
-            (await DrainAllStreamDataAsync(client, TestBudgets.Quiet)).Where(frame => frame.Topic == Lane).ToList();
+        private static async Task<List<StreamData<object?>>> Frames(ChannelEngine engine, TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client)).Where(frame => frame.Topic == Lane).ToList();
 
         private static ChannelEngine Started()
         {
@@ -99,7 +99,7 @@ namespace Sitrep.Host.IntegrationTests
                 Ticks(engine, Start + 51.0, EndedAt - 1.0, Game.Flying);
                 Ticks(engine, EndedAt, EndedAt + Delay - 2.0, Game.Destroyed);
 
-                var early = await Frames(before);
+                var early = await Frames(engine, before);
                 Assert.NotEmpty(early);
                 Assert.DoesNotContain(early, frame => frame.Payload == null);
 
@@ -109,11 +109,11 @@ namespace Sitrep.Host.IntegrationTests
                 await using var after = await ReadTheLane(engine);
                 Ticks(engine, EndedAt + Delay + 21.0, EndedAt + (3 * Delay), Game.Destroyed);
 
-                var heard = (await Frames(before)).First(frame => frame.Payload == null);
+                var heard = (await Frames(engine, before)).First(frame => frame.Payload == null);
                 Assert.Equal(EndedAt + Delay, heard.Meta.DeliveredAt, 0);
                 foreach (var screen in new[] { atTheEnd, after })
                 {
-                    var frames = await Frames(screen);
+                    var frames = await Frames(engine, screen);
                     Assert.NotEmpty(frames);
                     Assert.Null(frames[^1].Payload);
                 }
@@ -148,8 +148,8 @@ namespace Sitrep.Host.IntegrationTests
                 Ticks(engine, EndedAt + 1.0, EndedAt + 4.0, Game.Destroyed);
                 Ticks(engine, EndedAt + 5.0, EndedAt + (3 * Delay), Game.NoCraftInFlight);
 
-                var onTheLane = await Frames(lane);
-                var onTheTopic = (await DrainAllStreamDataAsync(topic, TestBudgets.Quiet)).Where(frame => frame.Topic == Flight).ToList();
+                var onTheLane = await Frames(engine, lane);
+                var onTheTopic = (await DrainAllStreamDataAsync(engine, topic)).Where(frame => frame.Topic == Flight).ToList();
                 foreach (var frames in new[] { onTheLane, onTheTopic })
                 {
                     var heard = frames.First(frame => frame.Payload == null);
@@ -175,7 +175,7 @@ namespace Sitrep.Host.IntegrationTests
                 Ticks(engine, EndedAt, EndedAt, Game.NoCraftInFlight);
                 Ticks(engine, EndedAt + 1.0, EndedAt + (3 * Delay), Game.Flying);
 
-                var frames = await Frames(lane);
+                var frames = await Frames(engine, lane);
                 Assert.NotEmpty(frames);
                 Assert.DoesNotContain(frames, frame => frame.Payload == null);
             }
@@ -198,7 +198,7 @@ namespace Sitrep.Host.IntegrationTests
                 Ticks(engine, EndedAt, EndedAt + 4.0, Game.DestroyedWithAShorterRoute);
                 Ticks(engine, EndedAt + 5.0, EndedAt + (3 * Delay), Game.NoCraftInFlight);
 
-                var frames = (await DrainAllStreamDataAsync(topic, TestBudgets.Quiet)).Where(frame => frame.Topic == Flight).ToList();
+                var frames = (await DrainAllStreamDataAsync(engine, topic)).Where(frame => frame.Topic == Flight).ToList();
                 var heard = frames.First(frame => frame.Payload == null);
                 Assert.Equal(EndedAt + Delay, heard.Meta.DeliveredAt, 0);
             }
@@ -222,8 +222,8 @@ namespace Sitrep.Host.IntegrationTests
                 await using var after = await ReadTheLane(engine);
                 Ticks(engine, EndedAt + (3 * Delay) + 1.0, EndedAt + (4 * Delay), Game.Destroyed);
 
-                Assert.DoesNotContain(await Frames(before), frame => frame.Payload == null);
-                var late = await Frames(after);
+                Assert.DoesNotContain(await Frames(engine, before), frame => frame.Payload == null);
+                var late = await Frames(engine, after);
                 Assert.NotEmpty(late);
                 Assert.DoesNotContain(late, frame => frame.Payload == null);
             }
@@ -247,7 +247,7 @@ namespace Sitrep.Host.IntegrationTests
                 await using var after = await ReadTheLane(engine);
                 Ticks(engine, EndedAt + (3 * Delay) + 1.0, EndedAt + (3 * Delay) + 5.0, Game.AtTheSpaceCenter);
 
-                var frames = await Frames(after);
+                var frames = await Frames(engine, after);
                 Assert.NotEmpty(frames);
                 Assert.DoesNotContain(frames, frame => frame.Payload == null);
             }
@@ -267,7 +267,7 @@ namespace Sitrep.Host.IntegrationTests
                 Ticks(engine, EndedAt, EndedAt + Delay + 10.0, Game.Destroyed);
                 await using var screen = await ReadTheLane(engine);
                 Ticks(engine, EndedAt + Delay + 11.0, EndedAt + Delay + 12.0, Game.Destroyed);
-                Assert.Null((await Frames(screen))[^1].Payload);
+                Assert.Null((await Frames(engine, screen))[^1].Payload);
 
                 const double loadedAt = Start + 40.0;
                 engine.SetGameState(GamePhase.Loading, "FLIGHT");
@@ -275,7 +275,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
                 Ticks(engine, loadedAt + 3.0, loadedAt + (2 * Delay), Game.Flying);
 
-                var frames = await Frames(screen);
+                var frames = await Frames(engine, screen);
                 Assert.NotEmpty(frames);
                 Assert.NotNull(frames[^1].Payload);
             }

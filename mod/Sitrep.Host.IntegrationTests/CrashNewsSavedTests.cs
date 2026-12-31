@@ -41,7 +41,7 @@ namespace Sitrep.Host.IntegrationTests
             engine.NoteGameLoaded(saved, savedUt: 1020.0, token: Token);
             Run(engine, 1020.0, 1250.0);
 
-            await ArrivedOnceAsync(client);
+            await ArrivedOnceAsync(engine, client);
         }
 
         [Fact]
@@ -56,7 +56,7 @@ namespace Sitrep.Host.IntegrationTests
             engine.NoteGameLoaded(saved, savedUt: 1020.0, token: Token);
             Run(engine, 1020.0, 1250.0);
 
-            await ArrivedOnceAsync(client);
+            await ArrivedOnceAsync(engine, client);
         }
 
         [Fact]
@@ -71,7 +71,7 @@ namespace Sitrep.Host.IntegrationTests
             engine.NoteGameLoaded(saved, savedUt: 1005.0, token: Token);
             Run(engine, 1005.0, 1250.0);
 
-            Assert.Empty(await NewsAsync(client));
+            Assert.Empty(await NewsAsync(engine, client));
         }
 
         [Fact]
@@ -84,7 +84,7 @@ namespace Sitrep.Host.IntegrationTests
             engine.NoteGameLoaded(saved, savedUt: 1130.0, token: Token);
             Run(engine, 1130.0, 1350.0);
 
-            Assert.Empty(await NewsAsync(client));
+            Assert.Empty(await NewsAsync(engine, client));
         }
 
         [Fact]
@@ -202,7 +202,7 @@ namespace Sitrep.Host.IntegrationTests
             var heard = new Dictionary<string, double>();
             foreach (var (centre, client) in new[] { (ScriptedContactGame.Home, home), (ScriptedContactGame.Far, far) })
             {
-                var crashes = (await NewsAsync(client)).Where(f => f.Topic == CrashTopics.LastCrashTopic).ToList();
+                var crashes = (await NewsAsync(world.Engine, client)).Where(f => f.Topic == CrashTopics.LastCrashTopic).ToList();
                 if (crashes.Count > 0)
                 {
                     heard[centre] = Assert.Single(crashes).Meta.DeliveredAt;
@@ -505,7 +505,7 @@ namespace Sitrep.Host.IntegrationTests
                     ut = flight.LoadUt.Value - 1.0;
                 }
             }
-            return await NewsAsync(client);
+            return await NewsAsync(world.Engine, client);
         }
 
         [Fact]
@@ -525,7 +525,7 @@ namespace Sitrep.Host.IntegrationTests
 
             Assert.Equal(
                 new[] { CrashTopics.HasRecentTopic, FlightTopics.EndedTopic },
-                (await NewsAsync(client)).Select(f => f.Topic).OrderBy(t => t));
+                (await NewsAsync(engine, client)).Select(f => f.Topic).OrderBy(t => t));
         }
 
         /// <summary>
@@ -586,7 +586,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 Step(loaded.World, ut);
             }
-            return await NewsAsync(loaded.Home);
+            return await NewsAsync(loaded.World.Engine, loaded.Home);
         }
 
         private static PairPlan Contact(string a, string b, double open, double? close, double light) =>
@@ -625,9 +625,9 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task ArrivedOnceAsync(TestClient client)
+        private static async Task ArrivedOnceAsync(ChannelEngine engine, TestClient client)
         {
-            var news = await NewsAsync(client);
+            var news = await NewsAsync(engine, client);
             Assert.Equal(
                 Topics.OrderBy(t => t).Select(t => (t, CrashUt, CrashUt + Delay)),
                 news.OrderBy(f => f.Topic).Select(f => (f.Topic, f.Meta.ValidAt, f.Meta.DeliveredAt)));
@@ -635,8 +635,8 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal("Lost Probe", crash["vesselName"]);
         }
 
-        private static async Task<List<StreamData>> NewsAsync(TestClient client) =>
-            (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+        private static async Task<List<StreamData>> NewsAsync(ChannelEngine engine, TestClient client) =>
+            (await DrainAllStreamDataAsync(engine, client))
             .Where(f => Topics.Contains(f.Topic) && f.Payload != null)
             .ToList();
 

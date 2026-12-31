@@ -48,10 +48,10 @@ namespace Sitrep.Host.IntegrationTests
             },
         };
 
-        private static async Task<List<Tree>> Trees(TestClient client)
+        private static async Task<List<Tree>> Trees(ChannelEngine engine, TestClient client)
         {
             var trees = new List<Tree>();
-            foreach (var frame in await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+            foreach (var frame in await DrainAllStreamDataAsync(engine, client))
             {
                 if (frame.Topic != Topic || frame.Payload == null)
                 {
@@ -99,10 +99,10 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     Active(engine, ut, VesselA, 5, 290 + 2 * (ut - 1000));
                 }
-                Assert.All(await Trees(client), t => Assert.Equal(VesselA, t.Craft));
+                Assert.All(await Trees(engine, client), t => Assert.Equal(VesselA, t.Craft));
 
                 Active(engine, 1101.0, VesselB, 2, 300);
-                var atSwitch = (await Trees(client)).Where(t => t.Craft == VesselB).ToList();
+                var atSwitch = (await Trees(engine, client)).Where(t => t.Craft == VesselB).ToList();
                 Assert.True(atSwitch.Count > 0, "the switch showed no parts of the new craft, though its lane held a tree its light had brought");
                 Assert.All(atSwitch, t => Assert.Equal(3, t.Parts));
                 Assert.All(atSwitch, t => Assert.Null(t.Temp));
@@ -111,7 +111,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Active(engine, ut, VesselB, 2, 300);
                 }
-                var after = await Trees(client);
+                var after = await Trees(engine, client);
                 Assert.All(atSwitch.Concat(after), t => Assert.True(
                     t.DeliveredAt - t.ValidAt >= Delay - 0.01,
                     "the parts at " + t.ValidAt + " reached the screen at " + t.DeliveredAt));
@@ -150,10 +150,10 @@ namespace Sitrep.Host.IntegrationTests
                     Other(engine, ut, VesselA, 5, 2 * ut);
                     Active(engine, ut, VesselB, 2, 300);
                 }
-                await Trees(client);
+                await Trees(engine, client);
 
                 Active(engine, 2401.0, VesselA, 5, 2 * 2401.0);
-                var back = (await Trees(client)).Where(t => t.Craft == VesselA).Select(t => t.ValidAt).Distinct().OrderBy(ut => ut).ToList();
+                var back = (await Trees(engine, client)).Where(t => t.Craft == VesselA).Select(t => t.ValidAt).Distinct().OrderBy(ut => ut).ToList();
 
                 Assert.True(back.Count > 0, "the switch back showed no parts");
                 Assert.True(back[^1] >= 2400.0 - Delay, "the parts shown are of " + back[^1]);

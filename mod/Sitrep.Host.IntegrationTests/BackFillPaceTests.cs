@@ -71,7 +71,7 @@ namespace Sitrep.Host.IntegrationTests
 
             foreach (var client in new[] { home.Client, far.Client })
             {
-                var arrived = await ArrivalsAsync(client);
+                var arrived = await ArrivalsAsync(world.Engine, client);
                 foreach (var topic in watched)
                 {
                     var dark = arrived[topic].Where(a => a.ValidAt >= LostAt && a.ValidAt < BackAt).ToList();
@@ -81,20 +81,11 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<Dictionary<string, List<(double ValidAt, double DeliveredAt)>>> ArrivalsAsync(TestClient client)
+        private static async Task<Dictionary<string, List<(double ValidAt, double DeliveredAt)>>> ArrivalsAsync(ChannelEngine engine, TestClient client)
         {
             var arrived = new Dictionary<string, List<(double, double)>>();
-            while (true)
+            foreach (var raw in await ReceiveAllSentAsync(engine, client))
             {
-                string raw;
-                try
-                {
-                    raw = await client.ReceiveAsync(TestBudgets.Quiet);
-                }
-                catch (OperationCanceledException)
-                {
-                    return arrived;
-                }
                 using var doc = JsonDocument.Parse(raw);
                 if (doc.RootElement.GetProperty("type").GetString() != "stream-data")
                 {
@@ -108,6 +99,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 list.Add((meta.GetProperty("validAt").GetDouble(), meta.GetProperty("deliveredAt").GetDouble()));
             }
+            return arrived;
         }
 
         /// <summary>Command centres nobody has a screen at.</summary>

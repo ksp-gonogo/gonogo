@@ -92,7 +92,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     TickAndWaitForOutboxes(engine, ut, Snapshot(ut, noLongerNamedAt), TestBudgets.Op);
                 }
-                return await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+                return await DrainAllStreamDataAsync(engine, client);
             }
             finally
             {

@@ -23,7 +23,6 @@ namespace Sitrep.Host.IntegrationTests
     public class SameTickNoticeTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private readonly ITestOutputHelper _output;
 
@@ -48,7 +47,7 @@ namespace Sitrep.Host.IntegrationTests
                 for (var tick = 1; tick <= 7; tick++)
                 {
                     engine.TickAndWait(tick, new KspSnapshot { Ut = tick }, Timeout);
-                    foreach (var (topic, ut) in await DrainAsync(client))
+                    foreach (var (topic, ut) in await DrainAsync(engine, client))
                     {
                         _output.WriteLine($"tick {tick}: {topic} ut={ut}");
                         if (ut != fireAt)
@@ -76,20 +75,11 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<List<(string Topic, double Ut)>> DrainAsync(TestClient client)
+        private static async Task<List<(string Topic, double Ut)>> DrainAsync(ChannelEngine engine, TestClient client)
         {
             var seen = new List<(string, double)>();
-            while (true)
+            foreach (var raw in await ReceiveAllSentAsync(engine, client))
             {
-                string raw;
-                try
-                {
-                    raw = await client.ReceiveAsync(Quiet);
-                }
-                catch (OperationCanceledException)
-                {
-                    return seen;
-                }
                 if (EnvelopeCodec.ParseServerMessage(raw) is StreamData data)
                 {
                     using var doc = JsonDocument.Parse(raw);
@@ -100,6 +90,7 @@ namespace Sitrep.Host.IntegrationTests
                     seen.Add((data.Topic, ut));
                 }
             }
+            return seen;
         }
     }
 

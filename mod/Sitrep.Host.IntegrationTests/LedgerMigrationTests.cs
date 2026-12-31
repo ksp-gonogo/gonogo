@@ -21,7 +21,6 @@ namespace Sitrep.Host.IntegrationTests
     public class LedgerMigrationTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         [Fact]
         public async Task InstantTopicsDeliverImmediatelyRegardlessOfSignalDelay()
@@ -42,7 +41,7 @@ namespace Sitrep.Host.IntegrationTests
                 // which is what puts it in that class rather than its name.
                 engine.TickAndWait(0.0, FreezeGateTestUplink.Snapshot(0.0, connected: true, delay: 240.0, trueNow: 42.0), Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 Assert.Contains(frames, f => f.Topic == ChannelEngine.CommsDelayTopic);
                 Assert.Contains(frames, f => f.Topic == FreezeGateTestUplink.TrueNowTopic);
             }
@@ -68,12 +67,12 @@ namespace Sitrep.Host.IntegrationTests
 
                 // Before the horizon: withheld.
                 engine.TickAndWait(3.0, FreezeGateTestUplink.Snapshot(3.0, connected: true, delay: 4.0), Timeout);
-                var beforeHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var beforeHorizon = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(beforeHorizon, f => f.Topic == FreezeGateTestUplink.DelayedTopic);
 
                 // At the horizon (UT 4 = validAt 0 + delay 4, NOT 8): revealed once, ValidAt 0.
                 engine.TickAndWait(4.0, FreezeGateTestUplink.Snapshot(4.0, connected: true, delay: 4.0), Timeout);
-                var atHorizon = await DrainAllStreamDataAsync(client, Quiet);
+                var atHorizon = await DrainAllStreamDataAsync(engine, client);
                 var delayed = atHorizon.Where(f => f.Topic == FreezeGateTestUplink.DelayedTopic).ToList();
                 Assert.Single(delayed);
                 Assert.Equal(0.0, delayed[0].Meta.ValidAt);
@@ -110,13 +109,13 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, FreezeGateTestUplink.Snapshot(ut, connected: false, delay: 0.0, delayed: 10.0), Timeout);
                 }
-                var duringOutage = await DrainAllStreamDataAsync(client, Quiet);
+                var duringOutage = await DrainAllStreamDataAsync(engine, client);
                 Assert.DoesNotContain(duringOutage, f => f.Topic == FreezeGateTestUplink.DelayedTopic);
 
                 // Reacquisition at UT 4: the held recording is dumped (delay 0,
                 // so it lands on this same tick) and live delivery resumes.
                 engine.TickAndWait(4.0, FreezeGateTestUplink.Snapshot(4.0, connected: true, delay: 0.0, delayed: 99.0), Timeout);
-                var afterReconnect = await DrainAllStreamDataAsync(client, Quiet);
+                var afterReconnect = await DrainAllStreamDataAsync(engine, client);
                 var delivered = afterReconnect.Where(f => f.Topic == FreezeGateTestUplink.DelayedTopic).ToList();
                 // The recording arrives, labelled as a recording.
                 Assert.Contains(
@@ -153,7 +152,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.TickAndWait(1.0, FreezeGateTestUplink.Snapshot(1.0, connected: false, delay: 0.0), Timeout);
                 engine.TickAndWait(10.0, FreezeGateTestUplink.Snapshot(10.0, connected: false, delay: 0.0), Timeout);
 
-                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                var frames = await DrainAllStreamDataAsync(engine, client);
                 // The TrueNow-declared comms.delay is delivered: never frozen,
                 // never ledger-delayed.
                 Assert.Contains(frames, f => f.Topic == ChannelEngine.CommsDelayTopic);

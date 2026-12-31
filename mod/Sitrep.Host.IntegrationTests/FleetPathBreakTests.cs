@@ -25,7 +25,6 @@ namespace Sitrep.Host.IntegrationTests
     public class FleetPathBreakTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         private const string Vessel = "far";
         private const string ActiveTopic = ConnectivityHorizonTestUplink.DelayedTopic;
@@ -96,7 +95,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, Tick(ut, sending: true), Timeout);
                 }
-                await DrainAllStreamDataAsync(client, Quiet);
+                await DrainAllStreamDataAsync(engine, client);
 
                 var active = new List<double>();
                 var fleet = new List<double>();
@@ -106,7 +105,7 @@ namespace Sitrep.Host.IntegrationTests
                         ? Tick(ut, sending: false, breakOut: 2.0, breakNode: brokenNode)
                         : Tick(ut, sending: false);
                     engine.TickAndWait(ut, snapshot, Timeout);
-                    var frames = await DrainAllStreamDataAsync(client, Quiet);
+                    var frames = await DrainAllStreamDataAsync(engine, client);
                     active.AddRange(frames.Where(f => f.Topic == ActiveTopic).Select(f => f.Meta.ValidAt));
                     fleet.AddRange(frames.Where(f => f.Topic == FleetTopic).Select(f => f.Meta.ValidAt));
                 }

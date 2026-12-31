@@ -30,7 +30,6 @@ namespace Sitrep.Host.IntegrationTests
     public class SharedVantageCatchUpTests
     {
         private static readonly TimeSpan Timeout = TestBudgets.Op;
-        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
 
         [Fact]
         public async Task LossyLatestState_SecondClientOnASharedVantage_CatchesUpToLatest()
@@ -52,7 +51,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     engine.TickAndWait(ut, SharedVantageTestUplink.Snapshot(ut, delay: 4.0, state: "S2"), Timeout);
                 }
-                var firstFrames = await DrainAllStreamDataAsync(first, Quiet);
+                var firstFrames = await DrainAllStreamDataAsync(engine, first);
                 Assert.Contains(firstFrames, f => f.Topic == SharedVantageTestUplink.StateTopic);
 
                 // Second client subscribes long after the shared cursor advanced;
@@ -62,7 +61,7 @@ namespace Sitrep.Host.IntegrationTests
                 // catch-up frame arrives as StreamData, which the ack-waiting
                 // SubscribeAsync would discard. Drain everything the subscribe delivers.
                 await second.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = SharedVantageTestUplink.StateTopic }));
-                var catchUp = await DrainAllStreamDataAsync(second, Quiet);
+                var catchUp = await DrainAllStreamDataAsync(engine, second);
 
                 var latest = catchUp.LastOrDefault(f => f.Topic == SharedVantageTestUplink.StateTopic);
                 Assert.NotNull(latest);
@@ -97,7 +96,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 // First client drains everything, advancing the shared cursor
                 // PAST the keyframe scene, onto the trailing diffs.
-                var firstFrames = await DrainAllStreamDataAsync(first, Quiet);
+                var firstFrames = await DrainAllStreamDataAsync(engine, first);
                 Assert.Contains(firstFrames, f => f.Topic == SharedVantageTestUplink.TermTopic);
 
                 // Second client subscribes at UT 10, long after the shared cursor
@@ -108,7 +107,7 @@ namespace Sitrep.Host.IntegrationTests
                 // arrives as StreamData right after subscribe, which the ack-waiting
                 // SubscribeAsync would discard. Drain everything the subscribe delivers.
                 await second.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = SharedVantageTestUplink.TermTopic }));
-                var catchUp = await DrainAllStreamDataAsync(second, Quiet);
+                var catchUp = await DrainAllStreamDataAsync(engine, second);
 
                 var keyframe = catchUp.LastOrDefault(f => f.Topic == SharedVantageTestUplink.TermTopic);
                 Assert.NotNull(keyframe);

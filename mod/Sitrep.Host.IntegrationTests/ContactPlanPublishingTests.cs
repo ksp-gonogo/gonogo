@@ -62,7 +62,7 @@ namespace Sitrep.Host.IntegrationTests
             var (late, view) = await world.SitDownAtAsync(Home);
             await using var _ = late;
             Ticks(world, 703, 704);
-            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(late, view));
+            await Task.WhenAll(world.SettleAsync(), world.SettleAsync(late, view));
 
             Assert.Equal(world.Home.Contacts, view.Contacts);
             Assert.Equal(world.Home.Routes, view.Routes);
