@@ -70,7 +70,13 @@ function bridgeError(
   logger.error(msg, e, Object.keys(ctx).length > 0 ? ctx : undefined);
 }
 
-await registerAppOrigins(fastify, new Set(config.appOrigins));
+/*
+ * Written to this relay's own output only: the message names an address, which
+ * may be the player's own, and `logger` ships its lines off this computer.
+ */
+await registerAppOrigins(fastify, new Set(config.appOrigins), (message) =>
+  fastify.log.warn(message),
+);
 
 // Bridge Fastify's per-request log line through @ksp-gonogo/logger so it
 // reaches Axiom alongside the explicit `bridgeInfo` operational events.

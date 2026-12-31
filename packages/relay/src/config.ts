@@ -11,7 +11,9 @@ export interface RelayConfig {
   /**
    * Origins, beyond the public build and this machine's loopback addresses,
    * whose pages may use the relay: a main screen opened at the machine's LAN
-   * address, or a fork's own site. From `RELAY_APP_ORIGINS`, comma-separated.
+   * address, or a fork's own site. The relay also answers requests sent to
+   * these hosts, so a reverse proxy's own name goes here too. From
+   * `RELAY_APP_ORIGINS`, comma-separated.
    */
   appOrigins: string[];
   /**

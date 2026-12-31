@@ -16,10 +16,16 @@ function refuse(socket: Duplex, status: string): void {
   );
 }
 
-/** The request line and headers exactly as the browser sent them. */
-function rawHead(req: IncomingMessage): string {
-  let head = `${req.method} ${req.url} HTTP/1.1\r\n`;
+/**
+ * The request line and headers as the browser sent them, but addressed to the
+ * endpoint and without the page's `Origin`: the endpoint answers this computer
+ * only, and the page was checked here.
+ */
+function rawHead(req: IncomingMessage, target: string): string {
+  let head = `${req.method} ${req.url} HTTP/1.1\r\nHost: ${target}\r\n`;
   for (let i = 0; i < req.rawHeaders.length; i += 2) {
+    const name = req.rawHeaders[i]?.toLowerCase();
+    if (name === "host" || name === "origin") continue;
     head += `${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}\r\n`;
   }
   return `${head}\r\n`;
@@ -54,7 +60,7 @@ export function registerStationsProxy(
         return;
       }
       const upstream = connect(opts.target.port, opts.target.host, () => {
-        upstream.write(rawHead(req));
+        upstream.write(rawHead(req, `${opts.target.host}:${opts.target.port}`));
         if (head.length > 0) upstream.write(head);
         socket.pipe(upstream).pipe(socket);
       });

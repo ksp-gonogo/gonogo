@@ -196,7 +196,7 @@ func New(cfg Config, udp net.PacketConn, tcp net.Listener) (*Endpoint, error) {
 		tcp:      tcp,
 		sessions: map[uint32]*session{},
 		bridges:  map[uint32]*bridge{},
-		// The socket is reached only through the relay's own proxy, which checks the page's origin.
+		// fromThisComputer has already checked the page's origin.
 		upgrader: websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }},
 	}, nil
 }
@@ -205,6 +205,10 @@ func New(cfg Config, udp net.PacketConn, tcp net.Listener) (*Endpoint, error) {
 func (e *Endpoint) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/stations", func(w http.ResponseWriter, r *http.Request) {
+		if !fromThisComputer(r) {
+			refuseControl(w)
+			return
+		}
 		conn, err := e.upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return

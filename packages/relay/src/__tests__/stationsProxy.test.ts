@@ -51,6 +51,7 @@ function upgrade(
   origin: string | null,
   path = "/stations",
   extra = "",
+  host = `127.0.0.1:${port}`,
 ): Promise<string> {
   return new Promise((resolve) => {
     const sock = connect(port, "127.0.0.1");
@@ -61,14 +62,14 @@ function upgrade(
     });
     sock.on("close", () => resolve(got));
     sock.write(
-      `GET ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n${origin ? `Origin: ${origin}\r\n` : ""}\r\n${extra}`,
+      `GET ${path} HTTP/1.1\r\nHost: ${host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n${origin ? `Origin: ${origin}\r\n` : ""}\r\n${extra}`,
     );
     setTimeout(() => sock.destroy(), 2000).unref();
   });
 }
 
 describe("the /stations proxy", () => {
-  it("carries a main screen's socket through to the endpoint, headers and all", async () => {
+  it("carries a main screen's socket through to the endpoint", async () => {
     const endpoint = await fakeEndpoint();
     const port = await relay(endpoint.port);
     const got = await upgrade(
@@ -81,7 +82,23 @@ describe("the /stations proxy", () => {
     expect(got).toContain("echo-me");
     expect(endpoint.heads).toHaveLength(1);
     expect(endpoint.heads[0]).toMatch(/^GET \/stations HTTP\/1.1/);
-    expect(endpoint.heads[0]).toContain("Origin: https://ksp-gonogo.github.io");
+    expect(endpoint.heads[0]).toContain("Upgrade: websocket");
+  });
+
+  it("speaks to the endpoint as this computer, whatever address the page used", async () => {
+    const endpoint = await fakeEndpoint();
+    const port = await relay(endpoint.port);
+    const got = await upgrade(
+      port,
+      "http://198.51.100.20:8080",
+      "/stations",
+      "echo-me",
+      "198.51.100.20:3002",
+    );
+    expect(got).toMatch(/^HTTP\/1.1 101/);
+    expect(endpoint.heads[0]).toContain(`Host: 127.0.0.1:${endpoint.port}`);
+    expect(endpoint.heads[0]).not.toContain("198.51.100.20");
+    expect(endpoint.heads[0]).not.toMatch(/^origin:/im);
   });
 
   it("refuses a page that is not the app, without reaching the endpoint", async () => {

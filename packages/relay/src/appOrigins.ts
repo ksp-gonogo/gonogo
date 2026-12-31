@@ -1,5 +1,6 @@
 import cors from "@fastify/cors";
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { createHostRefusalNotice, isRelayHost } from "./requestHost.js";
 
 /** Where the released and release-candidate apps are served from. */
 export const PUBLIC_APP_ORIGIN = "https://ksp-gonogo.github.io";
@@ -61,11 +62,17 @@ function hostnameOf(host: string | undefined): string | undefined {
  *
  * A request with no `Origin` (curl on this machine) is served: the relay's
  * HTTP port is published on loopback only, so that caller is already local.
+ * It has to be addressed to the relay by one of its own names, though, because
+ * a page on a re-pointed domain sends no `Origin` with a `GET` either. A request
+ * with an app origin is not asked: such a page cannot carry one, and a relay
+ * behind a reverse proxy may have a name the app's page does not share.
  */
 export async function registerAppOrigins(
   fastify: FastifyInstance,
   extraOrigins: ReadonlySet<string>,
+  onHostRefused: (message: string) => void = () => {},
 ): Promise<void> {
+  const noteRefusedHost = createHostRefusalNotice(onHostRefused);
   const allowed = (req: FastifyRequest) => {
     const origin = req.headers.origin;
     return (
@@ -74,8 +81,13 @@ export async function registerAppOrigins(
     );
   };
   fastify.addHook("onRequest", async (req, reply) => {
-    if (req.headers.origin === undefined || allowed(req)) return;
-    return reply.status(403).send({ error: "origin not allowed" });
+    if (allowed(req)) return;
+    if (req.headers.origin !== undefined) {
+      return reply.status(403).send({ error: "origin not allowed" });
+    }
+    if (isRelayHost(req.headers.host, extraOrigins)) return;
+    noteRefusedHost(req.headers.host);
+    return reply.status(403).send({ error: "host not allowed" });
   });
   await fastify.register(cors, {
     delegator: (req, cb) => cb(null, { origin: allowed(req) }),
