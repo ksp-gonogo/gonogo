@@ -12,5 +12,5 @@
   "contractMinor": 30,
   "bundleUrl": "makingHistory/makingHistory.client.js",
   "integrity": "",
-  "sdkVersion": "1.2.0"
+  "sdkVersion": "1.2.1"
 }

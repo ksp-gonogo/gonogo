@@ -2,7 +2,7 @@
   "name": "@ksp-gonogo/sitrep-sdk",
   "description": "Author-facing SDK for Gonogo (Sitrep) KSP Uplinks: the generated wire contract plus the curated framework/data/hook surface",
   "license": "MIT",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "main": "src/index.ts",
   "exports": {
