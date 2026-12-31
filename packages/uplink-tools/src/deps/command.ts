@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { findUplinkDir } from "../cli/bake";
 import { parseFlags } from "../cli/flags";
 import {
@@ -103,8 +104,31 @@ uplink-tools deps verify-ckan [options]
 
 Reads GITHUB_TOKEN when it is set and goes unauthenticated otherwise.`;
 
-/** The network, through the platform's fetch and the GitHub token when one is set. */
-export function fetchHttp(env: NodeJS.ProcessEnv = process.env): Http {
+/** The waits before the second, third and fourth read of a source that is briefly down. */
+const RETRY_WAITS_MS = [1_000, 3_000, 9_000];
+const RETRY_AFTER_LIMIT_MS = 60_000;
+
+/** How long a `Retry-After` header asks for, in milliseconds, or 0 when it says nothing readable. */
+function retryAfterMs(header: string | null): number {
+  if (!header) return 0;
+  const ms = /^\d+$/.test(header)
+    ? Number(header) * 1_000
+    : Date.parse(header) - Date.now();
+  return Number.isFinite(ms) ? Math.min(ms, RETRY_AFTER_LIMIT_MS) : 0;
+}
+
+/**
+ * The network, through the platform's fetch and the GitHub token when one is set.
+ * A 429, a 5xx or a network failure is read again a few times before it is an
+ * error. Any other refusal is an error at once.
+ */
+export function fetchHttp(
+  env: NodeJS.ProcessEnv = process.env,
+  net: {
+    fetch: (url: string, init: RequestInit) => Promise<Response>;
+    sleep: (ms: number) => Promise<unknown>;
+  } = { fetch, sleep: (ms) => setTimeout(ms) },
+): Http {
   const headers = (url: string): Record<string, string> => {
     const base: Record<string, string> = { "User-Agent": "uplink-tools-deps" };
     if (env.GITHUB_TOKEN && url.startsWith("https://api.github.com/")) {
@@ -112,17 +136,31 @@ export function fetchHttp(env: NodeJS.ProcessEnv = process.env): Http {
     }
     return base;
   };
-  const get = async (url: string): Promise<Response> => {
-    const response = await fetch(url, {
-      headers: headers(url),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-    return response;
+  const get = async (url: string): Promise<ArrayBuffer> => {
+    for (let attempt = 0; ; attempt++) {
+      const wait = RETRY_WAITS_MS[attempt];
+      let asked = 0;
+      let failure: unknown;
+      try {
+        const response = await net.fetch(url, {
+          headers: headers(url),
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (response.ok) return await response.arrayBuffer();
+        failure = new Error(`${url} answered ${response.status}`);
+        if (response.status !== 429 && response.status < 500) throw failure;
+        asked = retryAfterMs(response.headers.get("retry-after"));
+      } catch (err) {
+        if (err === failure) throw err;
+        failure = err;
+      }
+      if (wait === undefined) throw failure;
+      await net.sleep(Math.max(wait, asked));
+    }
   };
   return {
-    json: async (url) => (await get(url)).json(),
-    bytes: async (url) => new Uint8Array(await (await get(url)).arrayBuffer()),
+    json: async (url) => JSON.parse(new TextDecoder().decode(await get(url))),
+    bytes: async (url) => new Uint8Array(await get(url)),
   };
 }
 
