@@ -124,6 +124,8 @@ describe("the signal delay step", () => {
       value: "False",
     });
     await expectNoA11yViolations(view.container);
+    // The switch shows its press as sent for a fixed time and then redraws, which is waited for here.
+    await waitFor(() => expect(screen.queryByText("SENT")).toBeNull());
   });
 
   it("leaves a comms setting tagged for the recommended settings step to that step", async () => {
