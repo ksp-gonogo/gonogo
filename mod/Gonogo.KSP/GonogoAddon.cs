@@ -45,11 +45,11 @@ namespace Gonogo.KSP
         //
         // This socket is NOT read-only. The
         // stream that carries telemetry also accepts every declared command,
-        // and there is no TLS, no authentication and no origin check, here or
-        // in the Fleck listener. Anything that can reach this port can fly the
-        // player's ship, so it belongs on a network the player trusts or
-        // behind a tunnel they control, and must never be forwarded to the
-        // internet. docs/KSP-SETUP.md says the same to players; a remote pilot
+        // and there is no TLS and no authentication. A web page from outside the
+        // player's network is refused (see HandshakeRules), but any program that
+        // can reach this port can fly the player's ship, so it belongs on a
+        // network the player trusts or behind a tunnel they control, and must
+        // never be forwarded to the internet. docs/KSP-SETUP.md says the same to players; a remote pilot
         // joins through the host's share code instead of this port.
         private const string BindUri = "ws://0.0.0.0:8090";
 

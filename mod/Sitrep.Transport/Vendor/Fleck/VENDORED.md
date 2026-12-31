@@ -34,6 +34,11 @@ Vendored files: `src/Fleck/**/*.cs` from the upstream repo, unmodified except fo
    more bytes now, which tells a write held up by the peer from one this process
    has not got round to. Re-apply this on an update.
 
+7. `WebSocketServer.cs` and `WebSocketConnection.cs`: `Admit` is asked about each
+   parsed request before a handler is chosen, and a refused one is answered 403
+   and closed without `OnOpen`. Upstream accepts every `Origin` and `Host`.
+   Re-apply this on an update.
+
 No other lines were touched, logic, formatting, and behavior are untouched.
 
 ## Why source, not a NuGet/DLL reference

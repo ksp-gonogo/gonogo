@@ -71,6 +71,9 @@ namespace Sitrep.Vendor.Fleck
         public SslProtocols EnabledSslProtocols { get; set; }
         public IEnumerable<string> SupportedSubProtocols { get; set; }
 
+        /// <summary>Asked about each request before it is answered; false refuses it. Null admits every request.</summary>
+        public Func<WebSocketHttpRequest, bool> Admit { get; set; }
+
         public bool IsSecure
         {
             get { return _scheme == "wss" && Certificate != null; }
@@ -282,7 +285,10 @@ namespace Sitrep.Vendor.Fleck
                                                  b => { connection.NoteFrameReceived(); connection.OnBinary(b); },
                                                  b => { connection.NoteFrameReceived(); connection.OnPing(b); },
                                                  b => { connection.NoteFrameReceived(); connection.OnPong(b); }),
-                s => SubProtocolNegotiator.Negotiate(SupportedSubProtocols, s));
+                s => SubProtocolNegotiator.Negotiate(SupportedSubProtocols, s))
+            {
+                Admit = Admit
+            };
 
             if (IsSecure)
             {

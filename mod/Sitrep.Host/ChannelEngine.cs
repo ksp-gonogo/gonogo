@@ -298,6 +298,7 @@ namespace Sitrep.Host
         private readonly StubNetwork _ledger;
         private readonly Courier _courier;
         private readonly FleckTransportListener _listener;
+        private readonly HandshakeRefusalLog _refusalLog = new HandshakeRefusalLog();
         private readonly Kernel _kernel = new Kernel();
 
         /// <summary>
@@ -2108,6 +2109,13 @@ namespace Sitrep.Host
                 requestId => _courierJobs.Remove(requestId));
             _listener = new FleckTransportListener(bindUri);
             _listener.ClientConnected += OnClientConnected;
+            _listener.ConnectionRefused += refusal =>
+            {
+                if (_refusalLog.LineFor(refusal) is string line)
+                {
+                    LogHost(line);
+                }
+            };
             _courierThread = new Thread(CourierLoop) { IsBackground = true, Name = "Sitrep-ChannelEngine-Courier" };
             /*
              * The change-gate compares a structured payload by value, so an
@@ -3558,7 +3566,24 @@ namespace Sitrep.Host
                 _settingsPublisher = value == null
                     ? null
                     : new SettingsPublisher(value, () => _settingsFailures, () => _clock.Now());
+                _listener.Rules = AddressRulesFrom(value);
             }
+        }
+
+        /*
+         * The row is read without being declared. A declared row can be written by
+         * settings.save, which would let anything already on the socket widen who
+         * may join it, and is drawn on the Settings screen.
+         */
+        private HandshakeRules AddressRulesFrom(SettingsStore? settings)
+        {
+            var rules = new HandshakeRules(settings?.Text(HandshakeRefusalLog.AllowedAddressesRow));
+            foreach (var entry in rules.Unusable)
+            {
+                LogHost("allowedAddresses in the settings file holds \"" + entry + "\", which allows nothing: give a name or an IP address, with a port if you like and without http:// or https://");
+            }
+
+            return rules;
         }
 
         private SettingsStore? _settings;

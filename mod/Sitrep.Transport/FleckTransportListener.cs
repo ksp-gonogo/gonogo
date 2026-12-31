@@ -11,6 +11,7 @@ namespace Sitrep.Transport
     {
         private readonly string _location;
         private WebSocketServer? _server;
+        private volatile HandshakeRules _rules = new HandshakeRules();
 
         /// <param name="location">
         /// A <c>ws://host:port</c> URI Fleck's <see cref="WebSocketServer"/> binds
@@ -39,6 +40,19 @@ namespace Sitrep.Transport
         /// <summary>Raised with the new <see cref="IsListening"/> value whenever it changes, on whatever thread noticed.</summary>
         public event Action<bool>? ListeningChanged;
 
+        /// <summary>Which pages may connect. Takes effect from the next connection; one already open stays open.</summary>
+        public HandshakeRules Rules
+        {
+            get => _rules;
+            set => _rules = value ?? throw new ArgumentNullException(nameof(value));
+        }
+
+        /// <summary>
+        /// Raised when <see cref="Rules"/> turn a connection away, on a socket thread and once
+        /// for every attempt. <see cref="ClientConnected"/> is not raised for it.
+        /// </summary>
+        public event Action<HandshakeRefusal>? ConnectionRefused;
+
         public void Start()
         {
             if (_server is not null)
@@ -47,6 +61,7 @@ namespace Sitrep.Transport
             }
 
             var server = new WebSocketServer(_location);
+            server.Admit = Admits;
             server.ListeningChanged += listening => ListeningChanged?.Invoke(listening);
             server.Start(socket =>
             {
@@ -54,6 +69,18 @@ namespace Sitrep.Transport
                 socket.OnOpen = () => ClientConnected?.Invoke(connection);
             });
             _server = server;
+        }
+
+        private bool Admits(WebSocketHttpRequest request)
+        {
+            var refusal = _rules.RefusalOf(request["Origin"] ?? request["Sec-WebSocket-Origin"], request["Host"]);
+            if (refusal == null)
+            {
+                return true;
+            }
+
+            ConnectionRefused?.Invoke(refusal);
+            return false;
         }
 
         public void Stop()

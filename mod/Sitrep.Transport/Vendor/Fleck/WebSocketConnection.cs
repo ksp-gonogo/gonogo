@@ -34,6 +34,11 @@ namespace Sitrep.Vendor.Fleck
 
     public IHandler Handler { get; set; }
 
+    /// <summary>Asked about the request before any handler sees it; false answers 403 and closes. Null admits every request.</summary>
+    public Func<WebSocketHttpRequest, bool> Admit { get; set; }
+
+    private const string RefusedResponse = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
     private bool _closing;
     private bool _closed;
     private long _bytesReceived;
@@ -174,6 +179,11 @@ namespace Sitrep.Vendor.Fleck
       var request = _parseRequest(data.ToArray());
       if (request == null)
         return;
+      if (Admit != null && !Admit(request)) {
+        _closing = true;
+        SendBytes(System.Text.Encoding.ASCII.GetBytes(RefusedResponse), CloseSocket);
+        return;
+      }
       Handler = _handlerFactory(request);
       if (Handler == null)
         return;
