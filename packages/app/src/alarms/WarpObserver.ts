@@ -34,7 +34,7 @@ export class WarpObserver {
   };
   private unscheduledWarp: AlarmSnapshot["unscheduledWarp"] = null;
   private lastIntentAt: number | null = null;
-  /** The rung an announced warp was first seen on, so it stays explained for as long as that rung holds. */
+  /** The rung of a warp that was announced or acknowledged, which stays explained for as long as that rung holds. */
   private announcedIndex: number | null = null;
   private maxIndex: number | null = null;
   private readonly rateTable = new WarpRateTable();
@@ -107,6 +107,7 @@ export class WarpObserver {
 
   acknowledgeUnscheduled(): boolean {
     if (!this.unscheduledWarp) return false;
+    this.announcedIndex = this.unscheduledWarp.index;
     this.unscheduledWarp = null;
     return true;
   }

@@ -650,6 +650,51 @@ describe("AlarmHostService", () => {
     expect(svc.snapshot().unscheduledWarp).toBeNull();
   });
 
+  describe("an acknowledged unscheduled warp", () => {
+    async function read(telemetry: FakeTelemetry, index: number, rate: number) {
+      telemetry.set("t.currentRateIndex", index);
+      telemetry.set("t.currentRate", rate);
+      await ticks();
+    }
+
+    async function ticks() {
+      for (let i = 0; i < 4; i++) {
+        nowMs += 1000;
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+    }
+
+    async function warping() {
+      const made = makeService();
+      made.telemetry.set("t.universalTime", 1200);
+      await read(made.telemetry, 3, 10);
+      expect(made.svc.snapshot().unscheduledWarp).not.toBeNull();
+      return made;
+    }
+
+    it("stays quiet while that rate holds", async () => {
+      const { svc } = await warping();
+      svc.acknowledgeUnscheduledWarp();
+      await ticks();
+      expect(svc.snapshot().unscheduledWarp).toBeNull();
+    });
+
+    it("is raised again when the warp goes to another rate", async () => {
+      const { svc, telemetry } = await warping();
+      svc.acknowledgeUnscheduledWarp();
+      await read(telemetry, 4, 50);
+      expect(svc.snapshot().unscheduledWarp).toMatchObject({ index: 4 });
+    });
+
+    it("is forgotten once the rate is back at 1x", async () => {
+      const { svc, telemetry } = await warping();
+      svc.acknowledgeUnscheduledWarp();
+      await read(telemetry, 0, 1);
+      await read(telemetry, 3, 10);
+      expect(svc.snapshot().unscheduledWarp).not.toBeNull();
+    });
+  });
+
   describe("a pilot who joined, watching its own warp", () => {
     function joinedPilot() {
       let fromHost: (snap: AlarmSnapshot) => void = () => {};
@@ -714,6 +759,18 @@ describe("AlarmHostService", () => {
       pilot.acknowledgeUnscheduledWarp();
       expect(pilot.snapshot().unscheduledWarp).toBeNull();
       expect(link.sendAlarmAckUnscheduledWarp).not.toHaveBeenCalled();
+      stop();
+    });
+    it("keeps its acknowledged warning away for as long as that rate holds", async () => {
+      const { pilot, telemetry, host, stop } = joinedPilot();
+      await warpTo(telemetry, 3);
+      pilot.acknowledgeUnscheduledWarp();
+      host();
+      for (let i = 0; i < 4; i++) {
+        nowMs += 1000;
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+      expect(pilot.snapshot().unscheduledWarp).toBeNull();
       stop();
     });
   });
@@ -1350,6 +1407,29 @@ describe("AlarmHostService", () => {
       expect(svc.snapshot().warpTo).toBeNull();
       expect(
         telemetry.calls.filter((c) => c.startsWith("time.setWarpIndex")),
+      ).toEqual([]);
+    });
+
+    it("keeps a warp warning a station acknowledged away while the rate holds", async () => {
+      const { svc, telemetry, captured } = makeServiceWithHost();
+      telemetry.set("t.currentRateIndex", 3);
+      telemetry.set("t.currentRate", 10);
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(svc.snapshot().unscheduledWarp).not.toBeNull();
+
+      captured.ackUnscheduledCb?.("peer-1");
+      captured.broadcasts.length = 0;
+      for (let i = 0; i < 4; i++) {
+        nowMs += 1000;
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+
+      expect(svc.snapshot().unscheduledWarp).toBeNull();
+      expect(
+        captured.broadcasts.filter(
+          (m) =>
+            m.type === "alarm-snapshot" && m.snapshot.unscheduledWarp !== null,
+        ),
       ).toEqual([]);
     });
 
