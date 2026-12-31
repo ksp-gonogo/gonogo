@@ -1,6 +1,7 @@
 import { BIOME_TOPIC_PREFIX, PerfBudget } from "@ksp-gonogo/core";
 import { BODY_TEXTURE_TOPIC_PREFIX } from "@ksp-gonogo/data";
 import {
+  keyframeAck,
   readOneWaySeconds,
   type TelemetryClient,
   useTelemetryClientOptional,
@@ -84,6 +85,8 @@ const SITREP_PEER_HISTORY_BUDGET = new PerfBudget({
   unit: "frames",
 });
 
+type BinaryFrame = Extract<ServerMessage, { type: "stream-binary" }>;
+
 /** The most frames one history request is answered with, the newest of the range, so a reply stays a size the link carries. */
 const HISTORY_FRAMES_PER_REQUEST = 6000;
 
@@ -125,6 +128,27 @@ function keptFrame(
     if (meta === undefined) return;
     if (meta.vantage !== centre && meta.vantage !== NO_CENTRE_VANTAGE) return;
     kept = { type: "stream-data", topic, payload, meta };
+  });
+  release();
+  return kept && !isTransmission(kept) ? kept : undefined;
+}
+
+/**
+ * The body map the client keeps for `topic`, as the frame that carried it, for
+ * one that arrived before the relay was listening. It describes the body, so it
+ * is handed on whichever command centre the screen reads from.
+ */
+function keptBodyMap(
+  client: TelemetryClient,
+  topic: string,
+): BinaryFrame | undefined {
+  if (!isBodyMap(topic) || client.getValue(topic) === undefined) {
+    return undefined;
+  }
+  let kept: BinaryFrame | undefined;
+  const release = client.subscribeFrames(topic, (payload, meta) => {
+    if (meta === undefined || !Array.isArray(payload)) return;
+    kept = { type: "stream-binary", topic, segments: payload, meta };
   });
   release();
   return kept && !isTransmission(kept) ? kept : undefined;
@@ -423,7 +447,7 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
       },
       cachedFrames: (topic) => {
         startFromClient(topic);
-        const ack = acksRef.current.get(topic);
+        const ack = acksRef.current.get(topic) ?? keyframeAck(client, topic);
         /*
          * A topic with nothing new since a quickload still holds the run from
          * the timeline before it, and a station's store refuses an epoch older
@@ -439,7 +463,8 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
           topic === "comms.delay" && !reportsOneWayDelay(run[run.length - 1])
             ? [...run].reverse().find(reportsOneWayDelay)
             : undefined;
-        const binary = binaryRef.current.get(topic);
+        const binary =
+          binaryRef.current.get(topic) ?? keptBodyMap(client, topic);
         const frames: ServerMessage[] = [
           ...(figure ? [figure] : []),
           ...(ack ? [ack] : []),

@@ -68022,6 +68022,10 @@
       {
         "key": "sitrep-sdk . unpackRun",
         "note": "New: reads a packed run back as records of values in their units"
+      },
+      {
+        "key": "sitrep-sdk ./spine keyframeAck",
+        "note": "New: reads the subscribed answer a client holds for a Topic that declared how often it is restated, so it can be passed on to a later reader"
       }
     ],
     "recorded": [

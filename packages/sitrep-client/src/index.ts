@@ -73,6 +73,7 @@ export {
   getPathSource,
   impactPathAsk,
   impactPointOnPath,
+  keyframeAck,
   type OrbitSolveAnswer,
   type PathSource,
   phaseAngleBetween,

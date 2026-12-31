@@ -1,4 +1,5 @@
 import {
+  type EventMsg,
   type LimitBreach,
   type Meta,
   Staleness,
@@ -674,8 +675,8 @@ export class TelemetryClient {
   /** The mod's run this client last heard from, empty until it has. */
   private wireBootId = "";
   private readonly timelineListeners = new Set<() => void>();
-  /** The keyframe interval each topic's `subscribed` ack declared, kept so a store attached later is told too. */
-  private readonly declaredKeyframeIntervals = new Map<string, number>();
+  /** The `subscribed` ack of each topic that declared a keyframe interval, kept so a store attached later is told too. */
+  private readonly keyframeAcks = new Map<string, EventMsg>();
 
   /**
    * What the mod last said the game is doing, replayed to a store attached
@@ -1369,8 +1370,8 @@ export class TelemetryClient {
   attachStore(store: TimelineStore): () => void {
     this.stores.add(store);
     store.setTransportConnected(this.transport.status === "connected");
-    for (const [topic, interval] of this.declaredKeyframeIntervals) {
-      store.declareKeyframeInterval(topic, interval);
+    for (const [topic, { keyframeIntervalUt }] of this.keyframeAcks) {
+      store.declareKeyframeInterval(topic, keyframeIntervalUt as number);
     }
     // Only each topic's newest point is replayed, never the history behind it.
     for (const [topic, point] of this.lastPoints) store.ingest(topic, point);
@@ -2128,7 +2129,7 @@ export class TelemetryClient {
         for (const store of this.stores) store.markTopicOwned(message.topic);
         const interval: unknown = message.keyframeIntervalUt;
         if (typeof interval === "number") {
-          this.declaredKeyframeIntervals.set(message.topic, interval);
+          this.keyframeAcks.set(message.topic, message);
           for (const store of this.stores) {
             store.declareKeyframeInterval(message.topic, interval);
           }
@@ -3197,4 +3198,19 @@ export function heldFrames(client: TelemetryClient): StreamData<unknown>[] {
       payload: point.payload,
       meta: point.meta,
     }));
+}
+
+/**
+ * The `subscribed` answer `client` was given for `topic`, where it declared how
+ * often the Topic is restated, and `undefined` otherwise. Useful for passing
+ * that interval on to a reader that attached after the answer arrived. Used by
+ * the main screen when it relays a Topic to a station.
+ */
+export function keyframeAck(
+  client: TelemetryClient,
+  topic: string,
+): EventMsg | undefined {
+  /* A function beside the class, as `heldFrames` is. */
+  // biome-ignore lint/complexity/useLiteralKeys: reads the class's own private state from its own module
+  return client["keyframeAcks"].get(topic);
 }

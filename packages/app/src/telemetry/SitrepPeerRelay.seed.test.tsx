@@ -48,6 +48,13 @@ function mainScreen() {
     connect: () => {
       for (const cb of connectListeners) cb("station-a");
     },
+    /** Everything a station's subscribe is answered with, whatever kind of message. */
+    stationIsSent: (topic: string) => {
+      sink?.subscribe(topic);
+      return (sink?.cachedFrames(topic) ?? []).flatMap((m) =>
+        m.type === "sitrep-frame" ? [m.message] : [],
+      );
+    },
     /** What the host does for a station's subscribe: hold the Topic, then hand over what is kept. */
     stationReads: (topic: string) => {
       sink?.subscribe(topic);
@@ -118,5 +125,51 @@ describe("a Topic that arrived before the relay was listening", () => {
     main.mountRelay();
 
     expect(main.stationReads("thirdparty.once")).toEqual([]);
+  });
+
+  it("tells a station how often the Topic is restated, as it told the main screen", () => {
+    const main = mainScreen();
+    main.client.subscribe("thirdparty.quiet", () => {});
+    act(() =>
+      main.transport.emitRaw({
+        type: "event",
+        topic: "thirdparty.quiet",
+        name: "subscribed",
+        keyframeIntervalUt: 600,
+        meta: { ...meta, seq: 1, active: true },
+      }),
+    );
+    main.mountRelay();
+
+    expect(main.stationIsSent("thirdparty.quiet")).toContainEqual(
+      expect.objectContaining({
+        type: "event",
+        name: "subscribed",
+        keyframeIntervalUt: 600,
+      }),
+    );
+  });
+
+  it("hands a station a body's map the main screen already holds", () => {
+    const main = mainScreen();
+    const topic = "bodies.texture.Kerbin";
+    main.client.subscribe(topic, () => {});
+    act(() =>
+      main.transport.emitRaw({
+        type: "stream-binary",
+        topic,
+        segments: [new Uint8Array([137, 80, 78, 71])],
+        meta: { ...meta, seq: 1, active: true },
+      }),
+    );
+    main.mountRelay();
+
+    expect(main.stationIsSent(topic)).toContainEqual(
+      expect.objectContaining({
+        type: "stream-binary",
+        topic,
+        segments: [new Uint8Array([137, 80, 78, 71])],
+      }),
+    );
   });
 });
