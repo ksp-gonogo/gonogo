@@ -10,7 +10,10 @@ import {
   isDeterministicValue,
   isExactValue,
   isValue,
+  packRun,
+  runUnits,
   type UnknownUnit,
+  unpackRun,
   type Value,
   value,
   vectorMagnitude,
@@ -578,5 +581,76 @@ describe("the deterministic stamp", () => {
     const back = hydrate(JSON.parse(JSON.stringify(sma)));
     expect(isDeterministicValue(back)).toBe(true);
     expect(typeof back.plus).toBe("function");
+  });
+});
+
+describe("a run of records packed as bytes", () => {
+  const fields = ["ut", "x", "n"] as const;
+  const run = [
+    { ut: value("ut", 1e7), x: value("m", 1.5), n: 3 },
+    { ut: value("ut", 1e7 + 1), x: value("m", Number.NaN), n: -4 },
+  ];
+  const packed = (records: readonly unknown[]) => {
+    const view = new DataView(new ArrayBuffer(8 + records.length * 24));
+    expect(packRun(records, fields, view, 8)).toBe(view.byteLength);
+    return view;
+  };
+
+  it("comes back as live values in their units, and plain numbers where there were none", () => {
+    const units = runUnits(run, fields);
+    expect(units).toEqual(["ut", "m", null]);
+    const back = unpackRun(packed(run), 8, 2, fields, units ?? []);
+    expect(back).toStrictEqual(run);
+    expect(back[0].x.valueOf()).toBe(1.5);
+    expect(isValue(back[0].x) && back[0].x.plus(value("m", 1)).magnitude).toBe(
+      2.5,
+    );
+  });
+
+  it("packs a value that lost its methods crossing a link", () => {
+    const plain = structuredClone(
+      run.map((r) => ({
+        ut: { magnitude: r.ut.magnitude, unit: "ut" },
+        x: { magnitude: r.x.magnitude, unit: "m" },
+        n: r.n,
+      })),
+    );
+    expect(runUnits(plain, fields)).toEqual(["ut", "m", null]);
+    expect(new Uint8Array(packed(plain).buffer)).toEqual(
+      new Uint8Array(packed(run).buffer),
+    );
+  });
+
+  it("writes little-endian doubles, and a negative zero as zero", () => {
+    const view = packed([{ ut: value("ut", -0), x: value("m", 2), n: -0 }]);
+    expect(Object.is(view.getFloat64(8, true), 0)).toBe(true);
+    expect(view.getFloat64(16, true)).toBe(2);
+    expect(Object.is(view.getFloat64(24, true), 0)).toBe(true);
+  });
+
+  it("has no units for a run that would not come back whole", () => {
+    const [first] = run;
+    const refused: Record<string, readonly unknown[]> = {
+      "no records": [],
+      "a record that is not one": [first, null],
+      "a field missing": [{ ut: first.ut, x: first.x }],
+      "a field too many": [{ ...first, extra: 1 }],
+      "a unit that changes along it": [first, { ...first, x: value("km", 1) }],
+      "a value among plain numbers": [first, { ...first, n: value("m", 1) }],
+      "a static value": [{ ...first, x: asStatic(first.x) }],
+      "a deterministic value": [{ ...first, x: asDeterministic(first.x) }],
+      "a plain static value": [
+        { ...first, x: { magnitude: 1, unit: "m", static: true } },
+      ],
+      "a figure that is no quantity": [{ ...first, n: "3" }],
+    };
+    for (const [why, records] of Object.entries(refused)) {
+      expect(runUnits(records, fields), why).toBeUndefined();
+    }
+  });
+
+  it("throws on a figure that is no quantity, and on bytes that end early", () => {
+    expect(() => packed([{ ...run[0], n: "3" }])).toThrow(TypeError);
+    expect(() => unpackRun(packed(run), 8, 3, fields, [])).toThrow(RangeError);
   });
 });

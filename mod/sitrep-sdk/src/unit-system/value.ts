@@ -608,7 +608,7 @@ function symbolForDimension(dimension: Dim.Dimension): string {
   return declaredUnitFor(Dim.key(dimension)) ?? Dim.formatDimension(dimension);
 }
 
-const prototype = {
+const methods = {
   valueOf(this: Value): number {
     return this.magnitude;
   },
@@ -767,6 +767,21 @@ const prototype = {
   },
 };
 
+/* What `dynamicValue` makes: one object with room for its two fields and no more. Assigning onto an `Object.create` makes a second object for each value and leaves unused room in the first, which a path of a hundred thousand points pays seven times a point. */
+class Minted {
+  readonly magnitude: number;
+  readonly unit: string;
+
+  constructor(magnitude: number, unit: string) {
+    this.magnitude = magnitude;
+    this.unit = unit;
+  }
+}
+
+/* A value reads as a plain object, so its prototype names no constructor of its own. */
+Reflect.deleteProperty(Minted.prototype, "constructor");
+const prototype: object = Object.assign(Minted.prototype, methods);
+
 /**
  * The unit symbol when it names a declared unit, and `never` otherwise. Useful
  * for refusing a mistyped or invented unit at compile time. Taken by
@@ -810,11 +825,7 @@ export function dynamicValue<Unit extends string>(
   unit: Unit,
   magnitude: number,
 ): Value<Unit> {
-  const instance: { magnitude: number; unit: Unit } = Object.assign(
-    Object.create(prototype),
-    { magnitude, unit },
-  );
-  return instance as Value<Unit>;
+  return new Minted(magnitude, unit) as Value<Unit>;
 }
 
 /**
@@ -984,6 +995,140 @@ export function hydrate<Candidate>(candidate: Candidate): Candidate {
     ) as Candidate;
   }
   return dynamicValue(candidate.unit, candidate.magnitude) as Candidate;
+}
+
+/**
+ * The unit of each field of a run of records, in the order of the fields:
+ * `null` for a field that holds plain numbers. Useful for sending the units of
+ * a long run to the operator's other screens once, beside its bytes. Returned by
+ * {@link runUnits} and read by {@link unpackRun}.
+ *
+ * @category Units and values
+ */
+export type RunUnits = readonly (string | null)[];
+
+const FIGURE_BYTES = Float64Array.BYTES_PER_ELEMENT;
+
+/* `undefined` for a figure that a number and a unit do not fully describe, such as one marked static. A live value is asked for its marks, since listing its keys makes an array for every figure of the run; a plain one may hold anything beside the two. */
+function runUnitOf(figure: unknown): string | null | undefined {
+  if (typeof figure === "number") return null;
+  if (!isValue(figure)) return undefined;
+  const bare =
+    Object.getPrototypeOf(figure) === prototype
+      ? figure.static === undefined && figure.deterministic === undefined
+      : Object.keys(figure).length === 2;
+  return bare ? figure.unit : undefined;
+}
+
+/**
+ * The unit each of `fields` is in along a run of records, such as the points of
+ * a predicted path, or `undefined` when the run cannot be packed. Useful for
+ * sending the operator's other screens a long run with each unit written once.
+ * Used with {@link packRun} by the host when it sends a path to a station.
+ *
+ * A run can be packed when it has a record, every record has exactly `fields`,
+ * and each field is a plain number all along the run or a {@link Value} in one
+ * unit all along it. A value marked static or deterministic cannot be packed,
+ * since the mark would be lost.
+ *
+ * @category Units and values
+ */
+export function runUnits(
+  records: readonly unknown[],
+  fields: readonly string[],
+): RunUnits | undefined {
+  let units: (string | null)[] | undefined;
+  for (const record of records) {
+    if (typeof record !== "object" || record === null) return undefined;
+    if (Object.keys(record).length !== fields.length) return undefined;
+    const held = record as Record<string, unknown>;
+    const first = units === undefined;
+    units ??= [];
+    for (let f = 0; f < fields.length; f++) {
+      const unit = runUnitOf(held[fields[f]]);
+      if (unit === undefined) return undefined;
+      if (first) units.push(unit);
+      if (unit !== units[f]) return undefined;
+    }
+  }
+  return units;
+}
+
+function plainFigure(figure: unknown, field: string): number {
+  if (typeof figure === "number") return figure;
+  throw new TypeError(`Cannot pack ${field}: it is not a quantity.`);
+}
+
+/**
+ * Writes the numbers of a run of records into `target` from byte `at`, record by
+ * record in the order of `fields`, each as a little-endian double, and returns
+ * the byte after the last. Useful for sending the operator's other screens a
+ * hundred thousand points without an object for each figure. Used by the host
+ * when it sends a path to a station.
+ *
+ * Call {@link runUnits} first: it says whether the run can be packed and gives
+ * the units to send beside the bytes, which hold none. A negative zero is
+ * written as zero. Throws on a record that is not an object, or a field that is
+ * neither a number nor a {@link Value}.
+ *
+ * @category Units and values
+ */
+export function packRun(
+  records: readonly unknown[],
+  fields: readonly string[],
+  target: DataView,
+  at: number,
+): number {
+  let next = at;
+  for (const record of records) {
+    if (typeof record !== "object" || record === null) {
+      throw new TypeError("Cannot pack a run holding something not a record.");
+    }
+    const held = record as Record<string, unknown>;
+    for (let f = 0; f < fields.length; f++) {
+      const figure = held[fields[f]];
+      /* Each kind writes its own number: one variable for both would box every figure. Adding zero turns a negative zero into zero. */
+      if (isValue(figure)) {
+        target.setFloat64(next, figure.magnitude + 0, true);
+      } else {
+        target.setFloat64(next, plainFigure(figure, fields[f]) + 0, true);
+      }
+      next += FIGURE_BYTES;
+    }
+  }
+  return next;
+}
+
+/**
+ * The `count` records {@link packRun} wrote into `source` from byte `at`, each
+ * field a {@link Value} in its unit, or a plain number where `units` has `null`
+ * or nothing for it. Useful for showing the operator at a station a path with
+ * its units. Used by a station when a packed path arrives. Throws when `source`
+ * ends before the last record.
+ *
+ * @category Units and values
+ */
+export function unpackRun<Field extends string>(
+  source: DataView,
+  at: number,
+  count: number,
+  fields: readonly Field[],
+  units: RunUnits,
+): Record<Field, Value | number>[] {
+  const records = new Array<Record<Field, Value | number>>(count);
+  let next = at;
+  for (let n = 0; n < count; n++) {
+    const record = {} as Record<Field, Value | number>;
+    for (let f = 0; f < fields.length; f++) {
+      const number = source.getFloat64(next, true);
+      const unit = units[f];
+      record[fields[f]] =
+        typeof unit === "string" ? dynamicValue(unit, number) : number;
+      next += FIGURE_BYTES;
+    }
+    records[n] = record;
+  }
+  return records;
 }
 
 /**

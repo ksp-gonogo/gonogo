@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -10,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { magnitudeReadsIn } from "./magnitude-reads.scan";
 
 /**
  * `.magnitude` is an escape hatch, and this is what makes reaching for it cost
@@ -61,7 +63,8 @@ import { describe, expect, it } from "vitest";
  */
 
 /**
- * Per-file `.magnitude` budget. Each entry equals what its file uses: a file
+ * Per-file `.magnitude` budget, a read by destructuring or by
+ * `["magnitude"]` counting as one. Each entry equals what its file uses: a file
  * absent from this map may not use any, a file over its number fails, and so
  * does a file under it, because an entry above the live count is permission for
  * that many new unwraps rather than a record of anything. See "has no entry
@@ -497,7 +500,7 @@ const WIRE_BUDGET: Record<string, number> = {
  * read, and the shrink arm still makes every fall permanent.
  */
 const FUNNEL_BUDGET: Record<string, number> = {
-  "mod/GonogoBreakingGroundUplink": 2,
+  "mod/GonogoBreakingGroundUplink": 1,
   // One of these is `gapModel` comparing a bare `validAt` span against the wire's `time.warp.sampleIntervalUt`.
   // One more is `rateOf` in data-rate.ts reading a `system.dataRates` sample rate into the plain number that sizes how many samples a timeline keeps.
   "mod/sitrep-sdk": 28,
@@ -724,6 +727,42 @@ function countsByFile(
   return counts;
 }
 
+/**
+ * The one file that may read a magnitude through `Reflect.get`, once:
+ * `asQuantityish` is what recognises a quantity in data of unknown type, so it
+ * has no typed value to read the property off. Everything else asks it.
+ */
+const REFLECTED_READ = "mod/sitrep-sdk/src/magnitude.ts";
+
+/**
+ * The reads with no `.magnitude` in them, as {@link magnitudeReadsIn} finds
+ * them: the named ones as a count per file, which the budget adds to its own,
+ * and the reflected ones as `file:line`.
+ */
+function unspelledReads(root: string): {
+  named: Map<string, number>;
+  reflected: string[];
+} {
+  const files = execFileSync(
+    "git",
+    ["grep", "--untracked", "-l", "magnitude", "--", ...SEARCH_GLOBS],
+    { cwd: root, encoding: "utf8", maxBuffer: 1024 * 1024 * 16 },
+  )
+    .split("\n")
+    .filter((file) => file && !EXCLUDED.test(file));
+  const named = new Map<string, number>();
+  const reflected: string[] = [];
+  for (const file of files) {
+    const reads = magnitudeReadsIn(
+      readFileSync(join(root, file), "utf8"),
+      file,
+    );
+    if (reads.named.length > 0) named.set(file, reads.named.length);
+    reflected.push(...reads.reflected.map((line) => `${file}:${line}`));
+  }
+  return { named, reflected };
+}
+
 /** The workspace a file belongs to: `packages/<name>` or `mod/<name>`. */
 function packageOf(file: string): string {
   return file.split("/").slice(0, 2).join("/");
@@ -896,7 +935,8 @@ const root = repoRoot(dirname(fileURLToPath(import.meta.url)));
 function magnitudeOverBudgetMessage(over: readonly string[]): string {
   return (
     "`.magnitude` is an escape hatch and these files reach for it more " +
-    "than the budget allows. If the new use is arithmetic, do it in the " +
+    "than the budget allows. Taking it out by destructuring counts the " +
+    "same. If the new use is arithmetic, do it in the " +
     "algebra (a.minus(b), value(unit, n), .in(unit)) instead.\n\n" +
     "IF THE NEW USE IS FORMATTING, it belongs to `<Unit>`: render " +
     "`<Unit value={x} />` rather than reading `x.magnitude` into a " +
@@ -933,6 +973,10 @@ function magnitudeOverBudgetMessage(over: readonly string[]): string {
 
 describe("the magnitude budget only shrinks", () => {
   const counts = countsByFile(root);
+  const unspelled = unspelledReads(root);
+  for (const [file, used] of unspelled.named) {
+    counts.set(file, (counts.get(file) ?? 0) + used);
+  }
 
   it("is actually looking at the codebase", () => {
     expect(counts.size).toBeGreaterThanOrEqual(MINIMUM_FILES_EXPECTED);
@@ -994,6 +1038,40 @@ describe("the magnitude budget only shrinks", () => {
     } finally {
       rmSync(dirname(planted), { recursive: true, force: true });
     }
+  });
+
+  it("can see a read that never writes `.magnitude` (planted)", () => {
+    const reads = magnitudeReadsIn(
+      [
+        "const { magnitude } = v;",
+        "const { magnitude: metres, unit } = v;",
+        "const {",
+        "  x: { magnitude: nested },",
+        "} = point;",
+        "function f({ magnitude }: Value) {}",
+        "for (const { magnitude } of values) {}",
+        "({ magnitude: held } = v);",
+        '\nconst a = v["magnitude"];',
+        'const b = Reflect.get(v, "magnitude");',
+        // Building one, typing one and asking after one are not reads.
+        'const made = { magnitude: 1, unit: "m" };',
+        "const short = { magnitude, unit };",
+        "type Plain = { magnitude: number };",
+        'const has = "magnitude" in v;',
+        "// const { magnitude } = v;",
+      ].join("\n"),
+    );
+    expect(reads).toEqual({
+      named: [1, 2, 4, 6, 7, 8, 10],
+      reflected: [11],
+    });
+  });
+
+  it("reads a magnitude by reflection in one place only", () => {
+    expect(
+      unspelled.reflected.map((at) => at.slice(0, at.lastIndexOf(":"))),
+      `Pass the data to asQuantityish instead:\n${unspelled.reflected.join("\n")}`,
+    ).toEqual([REFLECTED_READ]);
   });
 
   it("can see a stale entry (planted)", () => {

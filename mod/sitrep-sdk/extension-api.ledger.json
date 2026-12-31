@@ -68004,8 +68004,24 @@
     "breaks": [],
     "additions": [
       {
+        "key": "sitrep-sdk . RunUnits",
+        "note": "New: the unit of each field of a run of records packed as bytes, null for a plain number"
+      },
+      {
         "key": "sitrep-sdk . heldBySilence",
         "note": "New: whether a held reading is held only because its Topic's reports stopped while the game ran on"
+      },
+      {
+        "key": "sitrep-sdk . packRun",
+        "note": "New: writes a long run of records, such as a path's points, as little-endian doubles"
+      },
+      {
+        "key": "sitrep-sdk . runUnits",
+        "note": "New: the unit each field of a run is in, or undefined for a run that cannot be packed"
+      },
+      {
+        "key": "sitrep-sdk . unpackRun",
+        "note": "New: reads a packed run back as records of values in their units"
       }
     ],
     "recorded": []
