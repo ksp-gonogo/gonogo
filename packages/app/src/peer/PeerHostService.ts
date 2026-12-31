@@ -2171,6 +2171,8 @@ export class PeerHostService {
   /* The run every station holds, or is being sent ahead of anything sent after it. */
   private sentRun: RelayedRun | null = null;
   private runDue = false;
+  /* The message of the run being sent. A station joins pieces in the order they land, so one message's pieces all go before the next message's first. */
+  private runMessage: Promise<unknown> = Promise.resolve();
   /* Whether the host has had no run since the last send. A station reads on in the run before while the next arrives, so it is told of this even where a run has followed. */
   private runTakenAway = false;
   private runQueue: Promise<void> = Promise.resolve();
@@ -2261,8 +2263,8 @@ export class PeerHostService {
         const due = started + (spreadMs * (k + 1)) / tails.length;
         while (this.layerNow() < due && (inTurn || this.runStream === run))
           await this.layerPause(PACING_LOOK_MS);
-        if (!inTurn && this.runStream !== run) return;
-        if (!(await this.sendRunMessage(tail, whole, to))) return;
+        const stillHeld = () => inTurn || this.runStream === run;
+        if (!(await this.sendRunMessage(tail, whole, to, stillHeld))) return;
       }
       if (this.runStream === run) this.runStream = null;
     };
@@ -2278,11 +2280,29 @@ export class PeerHostService {
   }
 
   /**
+   * Sends `content` once the message of the run ahead of it has gone whole, and
+   * not at all if `wanted` says by then that a newer run has taken its place.
+   * True when what was sent was `content`.
+   */
+  private sendRunMessage(
+    content: unknown,
+    plain: PeerMessage,
+    to: RunRecipients,
+    wanted: () => boolean = () => true,
+  ): Promise<boolean> {
+    const sent = this.runMessage.then(() =>
+      wanted() ? this.sendRunPieces(content, plain, to) : false,
+    );
+    this.runMessage = sent.catch(() => undefined);
+    return sent;
+  }
+
+  /**
    * Sends `content` packed where this browser can, as `plain` where it cannot,
    * each piece once the run's own budget has room for it. True when what was
    * sent was `content`, false when it was `plain` or there was nobody to send to.
    */
-  private async sendRunMessage(
+  private async sendRunPieces(
     content: unknown,
     plain: PeerMessage,
     { send, recipients, counted }: RunRecipients,

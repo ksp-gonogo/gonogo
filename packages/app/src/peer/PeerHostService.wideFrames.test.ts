@@ -151,7 +151,7 @@ describe("a relayed frame the packer refuses", () => {
       message: frame,
     } as PeerMessage);
 
-    const sent = conn.sent[0];
+    const sent = conn.sent.find((m) => m.type === "sitrep-frame");
     if (sent?.type !== "sitrep-frame") throw new Error("no frame was sent");
     expect(sent.wide).toBe(true);
     expect(decodeWideNumbers(sent.message)).toEqual(bodiesFrame());

@@ -8,8 +8,11 @@ async function through(
   stream: CompressionStream | DecompressionStream,
 ): Promise<Uint8Array> {
   const writer = stream.writable.getWriter();
-  /* Not awaited: the stream takes the bytes as its other end is read, which is what the loop below does. */
-  void writer.write(bytes as BufferSource).then(() => writer.close());
+  /* Not awaited: the stream takes the bytes as its other end is read, which is what the loop below does. Bytes it cannot take fail that read too, which is where the caller hears of it. */
+  void writer
+    .write(bytes as BufferSource)
+    .then(() => writer.close())
+    .catch(() => undefined);
   const reader = stream.readable.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
