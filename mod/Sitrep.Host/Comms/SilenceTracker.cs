@@ -92,8 +92,10 @@ namespace Sitrep.Host.Comms
         /// <summary>
         /// The sweep could only be run as far as the elected propagation
         /// capability vouches for this craft's trajectory, and found no
-        /// emergence inside that. Same treatment as
-        /// <see cref="NoOccultation"/>: orbital-period deadline, no prediction.
+        /// emergence inside that. No prediction. A path blocked for all of the
+        /// span that was swept waits the policy's ceiling, as
+        /// <see cref="NoEmergenceInWindow"/> does; where nothing could be swept
+        /// at all the orbital-period deadline stands.
         ///
         /// <para>Distinct from <see cref="NoEmergenceInWindow"/>, and the
         /// distinction is the whole point. That one says the craft is behind
@@ -649,9 +651,9 @@ namespace Sitrep.Host.Comms
                 // The DEADLINE is not touched here: those bases carry the
                 // fallback duration unchanged, which is the whole point of
                 // no-occultation not shortening anything. A craft found blocked
-                // throughout is the one that carries a longer wait of its own.
+                // for as far as was swept carries a longer wait of its own.
                 s.DeadlineBasis = upgraded.Basis;
-                if (upgraded.Basis == SilenceDeadlineBasis.NoEmergenceInWindow
+                if ((upgraded.Basis == SilenceDeadlineBasis.NoEmergenceInWindow || upgraded.Basis == SilenceDeadlineBasis.HorizonLimited)
                     && s.DeadlineUt is double armed && origin + upgraded.DurationSec > armed)
                 {
                     s.DeadlineUt = origin + upgraded.DurationSec;

@@ -936,6 +936,55 @@ namespace Sitrep.Host.Tests
             Assert.Equal(SilenceDeadlineBasis.HorizonLimited, deadline.Basis);
         }
 
+        /// <summary>Blocked for as far as the provider vouches, so the silence is explained as far as anyone can see and gets the longest wait.</summary>
+        [Fact]
+        public void ACraftBlockedForAllOfTheVouchedForSpanWaitsTheFullCeiling()
+        {
+            var policy = new PredictedReacquisitionSilenceDeadlinePolicy(
+                (sample, ut) => new ConstantMarginGeometry(-1.0),
+                propagator: new BoundedVesselProvider(900.0));
+
+            var deadline = policy.Evaluate(Sample(Circular(3600.0)), ut: 1_000.0);
+
+            Assert.Equal(SilenceDeadlineBasis.HorizonLimited, deadline.Basis);
+            Assert.Equal(OrbitalPeriodSilenceDeadlinePolicy.DefaultCeilingSec, deadline.DurationSec);
+        }
+
+        /// <summary>A provider that vouches for nothing leaves nothing swept, so nothing explains the silence.</summary>
+        [Fact]
+        public void ACraftNobodyVouchesForKeepsTheOrbitalPeriodDeadline()
+        {
+            var orbit = Circular(3600.0);
+            var policy = new PredictedReacquisitionSilenceDeadlinePolicy(
+                (sample, ut) => new ConstantMarginGeometry(-1.0),
+                propagator: new BoundedVesselProvider(0.0));
+
+            var deadline = policy.Evaluate(Sample(orbit), ut: 1_000.0);
+
+            Assert.Equal(SilenceDeadlineBasis.HorizonLimited, deadline.Basis);
+            Assert.Equal(OrbitalPeriodSilenceDeadlinePolicy.DefaultPeriodMultiplier * PeriodOf(orbit), deadline.DurationSec, 1);
+        }
+
+        /// <summary>The same finding made after a load, over a deadline armed before any geometry could be built.</summary>
+        [Fact]
+        public void ACraftFoundBlockedToTheHorizonAfterALoadHasItsArmedDeadlineLengthened()
+        {
+            var ready = false;
+            var policy = new PredictedReacquisitionSilenceDeadlinePolicy(
+                (sample, ut) => ready ? new ConstantMarginGeometry(-1.0) : null,
+                propagator: new BoundedVesselProvider(900.0));
+            var tracker = new SilenceTracker(policy.Evaluate);
+            var silent = new[] { Sample(Circular(3600.0)) };
+
+            tracker.Tick(silent, ut: 1_000.0);
+            ready = true;
+            tracker.Tick(silent, ut: 1_005.0);
+
+            var state = tracker.TryGetState("v")!;
+            Assert.Equal(SilenceDeadlineBasis.HorizonLimited, state.DeadlineBasis);
+            Assert.Equal(1_000.0 + OrbitalPeriodSilenceDeadlinePolicy.DefaultCeilingSec, state.DeadlineUt);
+        }
+
         /// <summary>
         /// The control, and the reason the fix cannot simply shorten every
         /// sweep: an emergence inside the vouched-for span is still published,

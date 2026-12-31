@@ -20,8 +20,8 @@ namespace Sitrep.Host.Comms
     /// bonus, never a precondition. When geometry cannot be built, finds no
     /// occultation, or cannot be resolved at the current warp, this returns
     /// the <see cref="OrbitalPeriodSilenceDeadlinePolicy"/> answer unchanged
-    /// and simply withholds the prediction. A path found blocked for the whole
-    /// window waits that policy's ceiling. It never shortens a deadline
+    /// and simply withholds the prediction. A path found blocked for as far
+    /// as it was swept waits that policy's ceiling. It never shortens a deadline
     /// because it failed to find something.</para>
     ///
     /// <para><b>The sweep is the cost, and it can be taken in slices.</b>
@@ -378,16 +378,6 @@ namespace Sitrep.Host.Comms
                 // searched. Both withhold a prediction, and naming them apart
                 // is what lets an operator tell "nothing is in the way" from
                 // "it is still behind the Mun".
-                if (horizonLimited && !sweep.ClearAtStart)
-                {
-                    // "Blocked throughout" is a claim about the whole span the
-                    // policy meant to search. A sweep cut short by the horizon
-                    // did not search it, so it says nothing about the part it
-                    // never reached rather than asserting the craft is still
-                    // behind something out there.
-                    return WithBasis(fallback, SilenceDeadlineBasis.HorizonLimited);
-                }
-
                 if (sweep.ClearAtStart)
                 {
                     return WithBasis(fallback, SilenceDeadlineBasis.NoOccultation);
@@ -399,7 +389,13 @@ namespace Sitrep.Host.Comms
                 // craft may be sitting, or goes round out of sight. Still
                 // finite, because news held for a craft that was destroyed
                 // lands only when the wait runs out.
-                return new SilenceDeadline(_fallback.CeilingSec, SilenceDeadlineBasis.NoEmergenceInWindow);
+                //
+                // "Blocked throughout" is a claim about the whole span the
+                // policy meant to search, so a sweep the horizon cut short is
+                // named apart: it says nothing of the part it never reached.
+                return new SilenceDeadline(
+                    _fallback.CeilingSec,
+                    horizonLimited ? SilenceDeadlineBasis.HorizonLimited : SilenceDeadlineBasis.NoEmergenceInWindow);
             }
 
             // The grace is the sum of the errors that actually exist between
