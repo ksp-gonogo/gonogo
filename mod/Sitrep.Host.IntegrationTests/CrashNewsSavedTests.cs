@@ -101,6 +101,60 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>
+        /// A relay destroyed while stations 300 and 600 seconds away hear it,
+        /// and the game saved five seconds later. Home reads it in contact
+        /// until its crash report reaches the nearer station, then gone.
+        /// </summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ACraftDestroyedInContactJustBeforeASaveReadsInContactAtHomeUntilItsCrashReportArrives(bool intoAFreshStart)
+        {
+            const string relay = ScriptedContactGame.RelayGuid;
+            var uplink = new TestCrashUplink(signalDelay: false);
+            var game = new ScriptedContactGame { TracksBySight = false };
+            await using var before = await ReckonedVantageWorld.StartAsync(game, beforeStart: engine => engine.RegisterUplink(uplink));
+            var world = before;
+            foreach (var ut in new[] { 1.0, 2.0, 700.0, 702.0, 1400.0, 1402.0, 1999.0, 2000.0 })
+            {
+                TickAt(world, ut);
+            }
+            uplink.Crash(2000.0, relay);
+            game.DestroyRelay();
+            foreach (var ut in new[] { 2001.0, 2002.0, 2005.0 })
+            {
+                TickAt(world, ut);
+            }
+            Assert.Equal(CentreContactState.InContact, world.Uplink.HomeView(relay)?.Contact);
+            var delivery = DeliverySnapshotCodec.Decode(DeliverySnapshotCodec.Encode(world.Engine.DeliverySnapshotNow()))!;
+            var heard = HeardSnapshotCodec.Decode(HeardSnapshotCodec.Encode(world.Engine.HeardSnapshotNow()!))!;
+
+            var gone = new ScriptedContactGame { TracksBySight = false };
+            gone.DestroyRelay(how: null);
+            await using var fresh = await ReckonedVantageWorld.StartAsync(gone, beforeStart: engine => engine.RegisterUplink(new TestCrashUplink(signalDelay: false)));
+            if (intoAFreshStart)
+            {
+                world = fresh;
+            }
+
+            world.Engine.NoteGameLoaded(delivery, heard, 2005.0);
+            for (var ut = 2006.0; ut <= 2298.0; ut += 1.0)
+            {
+                TickAt(world, ut);
+                Assert.True(CentreContactState.InContact == world.Uplink.HomeView(relay)?.Contact, "at " + ut + " home read " + world.Uplink.HomeView(relay)?.Contact);
+            }
+
+            for (var ut = 2299.0; ut <= 2306.0; ut += 1.0)
+            {
+                TickAt(world, ut);
+            }
+
+            Assert.Equal(CentreContactState.Gone, world.Uplink.HomeView(relay)?.Contact);
+            Assert.Equal(HomeVerdictState.Gone, world.Uplink.HomeView(relay)?.Verdict);
+            Assert.Equal(0, world.Uplink.HomeView(relay)?.LostSeq);
+        }
+
+        /// <summary>
         /// When each of two centres at different distances hears of a crash, either flying straight on, or saving
         /// at <paramref name="saveAt"/> and hearing only what a restarted game loading that save sends.
         /// </summary>
@@ -303,23 +357,25 @@ namespace Sitrep.Host.IntegrationTests
             var crafts = new List<string>();
             void Walk(JsonNode? node)
             {
-                if (node is JsonObject obj)
-                {
-                    if (Topics.Contains((string?)(obj["topic"] as JsonValue)))
-                    {
-                        crafts.Add((string)obj["craft"]!);
-                    }
-                    foreach (var child in obj)
-                    {
-                        Walk(child.Value);
-                    }
-                }
-                else if (node is JsonArray array)
+                if (node is JsonArray array)
                 {
                     foreach (var child in array)
                     {
                         Walk(child);
                     }
+                    return;
+                }
+                if (node is not JsonObject obj)
+                {
+                    return;
+                }
+                if (Topics.Contains((string?)(obj["topic"] as JsonValue)))
+                {
+                    crafts.Add((string)obj["craft"]!);
+                }
+                foreach (var child in obj)
+                {
+                    Walk(child.Value);
                 }
             }
             Walk(JsonNode.Parse(section));
@@ -409,7 +465,7 @@ namespace Sitrep.Host.IntegrationTests
                     {
                         game.DestroyRelay();
                     }
-                    else if (!gone && !game.RelayExists)
+                    if (!gone && !game.RelayExists)
                     {
                         game.LaunchRelay();
                     }

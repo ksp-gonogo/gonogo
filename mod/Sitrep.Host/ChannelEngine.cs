@@ -10538,7 +10538,7 @@ namespace Sitrep.Host
                     + ": the craft had no route to any centre when it said it, and no relay that could carry it");
                 return;
             }
-            RecordThrough(topic, value, ut, stamp);
+            RecordThrough(topic, value, ut, stamp, vesselId);
         }
 
         /// <summary>
@@ -10592,7 +10592,7 @@ namespace Sitrep.Host
         /// non-replayed <see cref="Courier.Record"/> from this class goes through,
         /// so a topic cannot deliver a sample and forget it delivered one.
         /// </summary>
-        private void RecordThrough(string topic, object? value, double ut, DelayStamp? sentUnder = null)
+        private void RecordThrough(string topic, object? value, double ut, DelayStamp? sentUnder = null, string? saidBy = null)
         {
             double? gap = null;
             if (_pendingGapSinceUt.TryGetValue(topic, out var gapSince))
@@ -10608,7 +10608,7 @@ namespace Sitrep.Host
                     : new DelayStamp(0.0);
             }
             NoteFirstReading(topic, value, ut, sentUnder);
-            KeepNewsInFlight(topic, value, ut, sentUnder);
+            KeepNewsInFlight(topic, value, ut, sentUnder, saidBy);
             _courier.Record(NodeFor(topic), topic, value, ut, DeliveryFor(topic), IsKeyframeFor(topic, value), gap, sentUnder);
         }
 

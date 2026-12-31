@@ -536,6 +536,8 @@ namespace Sitrep.Host.Tests.Comms
             {
             }
 
+            public double? CraftNewsDueUt(string vesselId) => null;
+
             public Action HearCraftReach(string vesselId, string centre, Action<CraftReach> heard)
             {
                 Reach = heard;

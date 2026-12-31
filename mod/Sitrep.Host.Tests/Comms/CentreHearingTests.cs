@@ -69,6 +69,8 @@ namespace Sitrep.Host.Tests.Comms
             {
             }
 
+            public double? CraftNewsDueUt(string vesselId) => null;
+
             public void RecordCentreReport(string vesselId, CentreReport report, double ut)
             {
             }

@@ -84,6 +84,14 @@ namespace Sitrep.Host.Comms
         void RecallCraftReach(string vesselId, string centre, double lastReachedUt, double seconds);
 
         /// <summary>
+        /// The earliest instant at which news the craft said once, such as its
+        /// crash report, is still due at a command centre, or null when none
+        /// it is known to have said is on its way to any.
+        /// </summary>
+        /// <param name="vesselId">The craft's bare guid.</param>
+        double? CraftNewsDueUt(string vesselId);
+
+        /// <summary>
         /// Records what the crewed centre aboard the craft knows of its contact
         /// with every craft, on the craft's own node. It is held while the
         /// craft's link is down, as the rest of what it sends is.

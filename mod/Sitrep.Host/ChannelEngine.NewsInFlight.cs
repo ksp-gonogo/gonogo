@@ -23,6 +23,9 @@ namespace Sitrep.Host
         private sealed class NewsSample
         {
             public string Node = "";
+
+            /// <summary>The craft that said it, as a bare guid, or null where none is known to have.</summary>
+            public string? Craft;
             public string Topic = "";
             public object? Value;
             public double ValidAt;
@@ -41,7 +44,7 @@ namespace Sitrep.Host
             || topic == Crash.CrashTopics.HasRecentTopic
             || topic == Flight.FlightTopics.EndedTopic;
 
-        private void KeepNewsInFlight(string topic, object? value, double ut, DelayStamp? sentUnder)
+        private void KeepNewsInFlight(string topic, object? value, double ut, DelayStamp? sentUnder, string? saidBy)
         {
             if (!IsSaidOnce(topic))
             {
@@ -52,8 +55,33 @@ namespace Sitrep.Host
             {
                 var vantages = NewsVantages();
                 _news.RemoveAll(sample => StillOwedTo(sample, vantages) == null);
-                _news.Add(new NewsSample { Node = node, Topic = topic, Value = value, ValidAt = ut, Stamp = sentUnder ?? _network.StampFor(node) });
+                _news.Add(new NewsSample { Node = node, Craft = saidBy, Topic = topic, Value = value, ValidAt = ut, Stamp = sentUnder ?? _network.StampFor(node) });
             }
+        }
+
+        public double? CraftNewsDueUt(string vesselId)
+        {
+            var now = _clock.Now();
+            double? due = null;
+            lock (_newsGate)
+            {
+                foreach (var sample in _news)
+                {
+                    if (sample.Craft == null || !SameCraft(sample.Craft, vesselId))
+                    {
+                        continue;
+                    }
+                    foreach (var centre in _activeCentreIds)
+                    {
+                        var at = sample.ValidAt + sample.Stamp.For(centre);
+                        if (at > now && !double.IsInfinity(at) && !(at >= due))
+                        {
+                            due = at;
+                        }
+                    }
+                }
+            }
+            return due;
         }
 
         /// <summary>Every vantage a delay is saved for. The set of centres is replaced whole, never changed, so one read of it is safe on any thread.</summary>
@@ -154,6 +182,7 @@ namespace Sitrep.Host
                     crossing.Add(new Dictionary<string, object?>
                     {
                         ["node"] = sample.Node,
+                        ["craft"] = sample.Craft,
                         ["topic"] = sample.Topic,
                         ["value"] = sample.Value,
                         ["validAt"] = sample.ValidAt,
@@ -229,7 +258,7 @@ namespace Sitrep.Host
             var value = Field(entry, "value");
             lock (_newsGate)
             {
-                _news.Add(new NewsSample { Node = node, Topic = topic, Value = value, ValidAt = validAt, Stamp = stamp });
+                _news.Add(new NewsSample { Node = node, Craft = Field(entry, "craft") as string, Topic = topic, Value = value, ValidAt = validAt, Stamp = stamp });
             }
             // A reset re-sends the state its archive still holds, and never an event.
             if (DeclarationOf(topic)?.Kind != SampleKind.Event && _courier.Holds(node, topic, validAt))

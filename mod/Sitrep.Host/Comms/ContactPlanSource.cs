@@ -1063,6 +1063,12 @@ namespace Sitrep.Host.Comms
 
             /// <summary>The signal delay the centre was hearing the craft at, in seconds.</summary>
             public double Seconds { get; set; }
+
+            /// <summary>Whether the craft, found gone from the game, has been asked for news still on its way.</summary>
+            public bool AskedForNews { get; set; }
+
+            /// <summary>The instant news the gone craft said is first due at a centre, or null when none is on its way.</summary>
+            public double? NewsDueUt { get; set; }
         }
 
         /// <summary>The routes the centres held to be standing at the load, each until its centre has been told. Courier thread only.</summary>
@@ -1142,6 +1148,22 @@ namespace Sitrep.Host.Comms
         {
             if (!inGame)
             {
+                /*
+                 * Word of the craft's end that was on its way at the save is
+                 * not kept, so the centre would read the craft in contact for
+                 * good. Its crash report is kept, and the centre is told with
+                 * it. A craft with no report on its way, or one that does not
+                 * name it, has its centre told at this look.
+                 */
+                if (!owed.AskedForNews)
+                {
+                    owed.AskedForNews = true;
+                    owed.NewsDueUt = _craftHost!.CraftNewsDueUt(owed.VesselId);
+                }
+                if (owed.NewsDueUt > looked.Ut)
+                {
+                    return false;
+                }
                 if (_hearing!.NoRouteAt(owed.Centre, owed.NodeId, looked.Ut))
                 {
                     _heardNowNews = -1;
