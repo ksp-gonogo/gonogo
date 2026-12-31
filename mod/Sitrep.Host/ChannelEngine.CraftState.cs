@@ -138,6 +138,10 @@ namespace Sitrep.Host
                 double.PositiveInfinity,
                 !sighting.Exists && sighting.End == CraftEnd.Terminated ? AtOnceAtHome(lightSeconds) : lightSeconds);
             _courier.Record(NodeFor(topic), topic, sighting, ut, sentUnder: stamp);
+            if (!sighting.Exists)
+            {
+                KeepEndInFlight(vesselId, topic, sighting, ut, stamp);
+            }
             _craftSightStamps[vesselId] = stamp;
             // A sighting of an object already gone, its going included, is held for until it lands.
             HoldDepartedUntil(FleetNodePrefix + vesselId, Math.Max(_tickUt, _clock.Now()) + Longest(stamp) + ReleaseMarginSeconds);
@@ -806,12 +810,10 @@ namespace Sitrep.Host
             _goneCraftStamps[vesselId] = stamp;
             var topic = CraftStateTopic(vesselId);
             _lastRecordedUt[topic] = ut;
-            _courier.Record(
-                NodeFor(topic),
-                topic,
-                CraftState.Gone("vessel:" + vesselId, ut, end, said?.Roster, crew),
-                ut,
-                sentUnder: end == CraftEnd.Terminated ? AtOnceAtHome(stamp) : stamp);
+            var gone = CraftState.Gone("vessel:" + vesselId, ut, end, said?.Roster, crew);
+            var sentUnder = end == CraftEnd.Terminated ? AtOnceAtHome(stamp) : stamp;
+            _courier.Record(NodeFor(topic), topic, gone, ut, sentUnder: sentUnder);
+            KeepEndInFlight(vesselId, topic, gone, ut, sentUnder);
         }
 
         /*
@@ -985,6 +987,8 @@ namespace Sitrep.Host
             _craftReleaseFloor.Clear();
             _craftKeptUntil.Clear();
             _releaseWhenUnwatched.Clear();
+            // A craft whose end a save carried left the game before this run of it, so nothing else would time its release.
+            departed.AddRange(CraftWhoseEndIsCrossing().Select(vesselId => FleetNodePrefix + vesselId).Except(departed).ToList());
             foreach (var node in departed)
             {
                 NoteDeparted(node);

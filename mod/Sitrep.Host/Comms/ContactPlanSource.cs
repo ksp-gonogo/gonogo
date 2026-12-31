@@ -1132,8 +1132,9 @@ namespace Sitrep.Host.Comms
         /// load. A craft the game still has is handed to the host, once the
         /// game's links have come up, which sends the centre word under the
         /// route's delay if it has no route now. A craft the game no longer
-        /// has sends nothing more and a load keeps nothing that was on its
-        /// way, so its centre has no route from this look.
+        /// has sends nothing more. Its centre is told by the word of its end
+        /// where that is on its way there, and otherwise has no route from
+        /// this look.
         /// </summary>
         private void SettleRoutesOwed(Looked looked)
         {
@@ -1157,12 +1158,16 @@ namespace Sitrep.Host.Comms
         {
             if (!inGame)
             {
+                if (_craftHost!.EndOnItsWay(owed.VesselId, owed.Centre) != null)
+                {
+                    return true;
+                }
                 /*
-                 * Word of the craft's end that was on its way at the save is
-                 * not kept, so the centre would read the craft in contact for
-                 * good. Its crash report is kept, and the centre is told with
-                 * it. A craft with no report on its way, or one that does not
-                 * name it, has its centre told at this look.
+                 * With no word of the craft's end on its way, as from a save
+                 * that does not hold it, the centre would read the craft in
+                 * contact for good. It is told when the crash report is due.
+                 * A craft with no report on its way, or one that does not name
+                 * it, has its centre told at this look.
                  */
                 if (!owed.AskedForNews)
                 {
@@ -1793,7 +1798,7 @@ namespace Sitrep.Host.Comms
             CourierSteps.Mark("radio");
             SayRadio(looked);
             CourierSteps.Mark("listen");
-            _hearing.Listen(listening, looked.Craft.Known);
+            _hearing.Listen(listening, looked.Craft.Known.Concat(_craftHost.CraftWhoseEndIsCrossing()));
             if (looked.VesselsInGame != null)
             {
                 _hearing.NoteGame(looked.VesselsInGame, looked.PersistentIds);

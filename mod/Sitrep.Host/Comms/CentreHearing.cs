@@ -743,8 +743,9 @@ namespace Sitrep.Host.Comms
         /// now holds, with no link to it and no course to carry it forward on,
         /// and one whose persistent id belongs to a craft in the game that the
         /// centre also knows of. A centre modelling a craft on its course keeps it until
-        /// word of its end arrives. A craft the centre knows has ended is kept,
-        /// for its catalog.
+        /// word of its end arrives, and one whose persistent id is taken stays
+        /// while word of how it ended is still on its way to the centre. A craft the
+        /// centre knows has ended is kept, for its catalog.
         /// </summary>
         /// <param name="awaited">
         /// Whether the home centre is still waiting for a craft, by node id, or
@@ -779,7 +780,9 @@ namespace Sitrep.Host.Comms
                     {
                         continue;
                     }
-                    var replaced = _persistentIds.TryGetValue(id, out var persistentId) && taken.Contains(persistentId);
+                    var replaced = _persistentIds.TryGetValue(id, out var persistentId)
+                        && taken.Contains(persistentId)
+                        && (_host.EndOnItsWay(CraftStateRecorder.GuidOf(id), pair.Key) ?? CraftEnd.Absorbed) == CraftEnd.Absorbed;
                     // One known only by sight goes when the sight of its going arrives.
                     var held = ear.Heard.ContainsKey(id)
                         && !CraftKnowledgeBoard.Reckonable(known)

@@ -11195,7 +11195,13 @@ namespace Sitrep.Host
             {
                 longest = Math.Max(longest, Longest(reach));
             }
-            _craftReleaseFloor[node] = Math.Max(_tickUt, _clock.Now()) + longest + ReleaseMarginSeconds;
+            var landed = Math.Max(_tickUt, _clock.Now()) + longest;
+            // News a load put back left under none of those delays.
+            if (LastNewsDueUt(vesselId) is double newsDue)
+            {
+                landed = Math.Max(landed, newsDue);
+            }
+            _craftReleaseFloor[node] = landed + ReleaseMarginSeconds;
             ScheduleRelease(node);
         }
 

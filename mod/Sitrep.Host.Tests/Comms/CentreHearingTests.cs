@@ -78,6 +78,10 @@ namespace Sitrep.Host.Tests.Comms
 
             public double? CraftNewsDueUt(string vesselId) => null;
 
+            public IReadOnlyCollection<string> CraftWhoseEndIsCrossing() => new string[0];
+
+            public CraftEnd? EndOnItsWay(string vesselId, string centre) => null;
+
             public void RecordCentreReport(string vesselId, CentreReport report, double ut)
             {
             }

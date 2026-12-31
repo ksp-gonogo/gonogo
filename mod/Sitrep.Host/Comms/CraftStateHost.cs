@@ -101,6 +101,18 @@ namespace Sitrep.Host.Comms
         /// <param name="vesselId">The craft's bare guid.</param>
         double? CraftNewsDueUt(string vesselId);
 
+        /// <summary>Every craft that has left the game whose last word, or the last sight of it, is still on its way to some command centre, by bare guid.</summary>
+        IReadOnlyCollection<string> CraftWhoseEndIsCrossing();
+
+        /// <summary>
+        /// How the craft left the game, while word of it or the sight of it is
+        /// still on its way to <paramref name="centre"/>, or null when neither
+        /// is. <see cref="CraftEnd.Absorbed"/> where it left with no word of how.
+        /// </summary>
+        /// <param name="vesselId">The craft's bare guid.</param>
+        /// <param name="centre">The command centre's id.</param>
+        CraftEnd? EndOnItsWay(string vesselId, string centre);
+
         /// <summary>
         /// Records what the crewed centre aboard the craft knows of its contact
         /// with every craft, on the craft's own node. It is held while the

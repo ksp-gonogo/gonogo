@@ -108,13 +108,14 @@ namespace Sitrep.Host.IntegrationTests
 
         /// <summary>
         /// A craft relaunched from the same file is given the persistent id of the
-        /// flight before. A centre that knows the new one has no second record
+        /// flight before. A centre that knows the new one, and that no word of
+        /// the end of the one before is on its way to, has no second record
         /// under that id.
         /// </summary>
         [Fact]
         public async Task ACraftGivenAGoneCraftsPersistentIdReplacesItsRecord()
         {
-            var game = new ScriptedContactGame();
+            var game = new ScriptedContactGame { TracksBySight = false };
             game.PersistentIds[Relay] = 7u;
             game.PersistentIds[ScriptedContactGame.ActiveGuid] = 8u;
             await using var world = await ReckonedVantageWorld.StartAsync(game);

@@ -686,6 +686,37 @@ namespace Sitrep.Host.Comms
             return Moving(map, id, capturedUt, bodyIndex, plannable, settled, links, roster).Named(name).Listed(roster).WithCapability(CapabilityFrom(map)).AsCentre(centre);
         }
 
+        /// <summary>The last word of a craft that is gone, as the save keeps it while it is still on its way.</summary>
+        internal static Dictionary<string, object?> EndHeard(CraftState gone) => Ending(gone.Id, gone.CapturedUt, gone.End, gone.EndCrew, gone.Roster);
+
+        /// <summary>The last sighting of a craft that is gone, as the save keeps it while it is still on its way.</summary>
+        internal static Dictionary<string, object?> EndSeen(CraftSighting gone) => Ending(gone.Id, gone.CapturedUt, gone.End, gone.EndCrew, gone.Listed);
+
+        private static Dictionary<string, object?> Ending(
+            string id, double capturedUt, CraftEnd? end, CrewAtEnd? crew, IReadOnlyDictionary<string, object?>? listed) => new Dictionary<string, object?>
+            {
+                ["id"] = id,
+                ["capturedUt"] = capturedUt,
+                ["end"] = end?.ToString(),
+                ["endCrew"] = EndCrewMap(crew),
+                ["listed"] = listed == null ? null : new Dictionary<string, object?>(Copy(listed)),
+            };
+
+        /// <summary>What <see cref="EndHeard"/> saved, or null where the entry is not whole.</summary>
+        internal static CraftState? EndHeardFrom(Dictionary<string, object?> map) =>
+            Get(map, "id") is string id && Get(map, "capturedUt") is double ut
+                ? CraftState.Gone(id, ut, EndOf(map), EndListed(map), EndCrewOf(map))
+                : null;
+
+        /// <summary>What <see cref="EndSeen"/> saved, or null where the entry is not whole.</summary>
+        internal static CraftSighting? EndSeenFrom(Dictionary<string, object?> map) =>
+            Get(map, "id") is string id && Get(map, "capturedUt") is double ut
+                ? CraftSighting.Gone(id, ut, EndOf(map), EndListed(map), EndCrewOf(map))
+                : null;
+
+        private static IReadOnlyDictionary<string, object?>? EndListed(Dictionary<string, object?> map) =>
+            Get(map, "listed") is Dictionary<string, object?> listed ? Listed(listed) : null;
+
         /// <summary>How a gone craft left the game, as saved; a save that does not say is one that never learned.</summary>
         private static CraftEnd EndOf(Dictionary<string, object?> map) =>
             Get(map, "end") is string named && Enum.TryParse<CraftEnd>(named, out var end) ? end : CraftEnd.Absorbed;
@@ -695,8 +726,8 @@ namespace Sitrep.Host.Comms
 
         /// <summary>What became of a gone craft's crew, as saved; null where the save holds none.</summary>
         private static CrewAtEnd? EndCrewOf(Dictionary<string, object?> map) =>
-            Get(map, "endCrew") is Dictionary<string, object?> saved && saved.TryGetValue("dead", out var dead) && saved.TryGetValue("missing", out var missing)
-                ? new CrewAtEnd((int)(double)dead!, (int)(double)missing!)
+            Get(map, "endCrew") is Dictionary<string, object?> saved && Get(saved, "dead") is double dead && Get(saved, "missing") is double missing
+                ? new CrewAtEnd((int)dead, (int)missing)
                 : null;
 
         /// <summary>A radio reading as the save keeps it. A save's own layout, not the wire's.</summary>

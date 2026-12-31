@@ -572,6 +572,10 @@ namespace Sitrep.Host.Tests.Comms
 
             public double? CraftNewsDueUt(string vesselId) => null;
 
+            public IReadOnlyCollection<string> CraftWhoseEndIsCrossing() => new string[0];
+
+            public CraftEnd? EndOnItsWay(string vesselId, string centre) => null;
+
             public Action HearCraftReach(string vesselId, string centre, Action<CraftReach> heard)
             {
                 Reach = heard;

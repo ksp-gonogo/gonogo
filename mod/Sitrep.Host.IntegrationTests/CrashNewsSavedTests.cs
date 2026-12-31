@@ -661,7 +661,7 @@ namespace Sitrep.Host.IntegrationTests
 
         private static KspSnapshot Snapshot(double ut) => new KspSnapshot { Ut = ut, Values = new Dictionary<string, object?>() };
 
-        private sealed class TestCrashUplink : ISitrepUplink
+        internal sealed class TestCrashUplink : ISitrepUplink
         {
             private readonly bool _signalDelay;
             private IChannelPublisher? _lastCrash;
