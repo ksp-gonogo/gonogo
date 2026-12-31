@@ -117,7 +117,8 @@ namespace Sitrep.Host.Comms
         /// <see cref="CraftSighting.GoneSightHorizonSeconds"/>, by node id, the
         /// same delays to each command centre that would now have it in view
         /// where it would be had it gone on as it was: on its last orbit, or at
-        /// its last place on the ground. A centre that should see it there and
+        /// its last place over the body if it was on the ground or coming down.
+        /// A centre that should see it there and
         /// does not sees it gone. Shaped like <see cref="Sight"/>, and null
         /// whenever that is.
         /// </summary>
@@ -2594,6 +2595,10 @@ namespace Sitrep.Host.Comms
             (int)VesselType.Ship, (int)VesselType.Station, (int)VesselType.Lander, (int)VesselType.Probe,
             (int)VesselType.Rover, (int)VesselType.Base, (int)VesselType.Relay,
         };
+
+        /// <summary>Whether a centre still lists an object of this kind, as the game names it, after its end.</summary>
+        public static bool ListedAfterItsEnd(string gameVesselType) =>
+            ListedAfterTheirEnd.Contains((int)SharedMappers.ParseVesselType(gameVesselType));
 
         /// <summary>
         /// Whether a craft <paramref name="centre"/> knows has gone stays in its

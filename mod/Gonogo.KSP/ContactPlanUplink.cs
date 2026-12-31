@@ -38,6 +38,12 @@ namespace Gonogo.KSP
         private LiveLinkGraph? _linksLastRead;
         private IUplinkHost? _host;
 
+        /// <summary>Where each craft that has left the game would be now. Main thread.</summary>
+        private readonly GonePlaces _gonePlaces = new GonePlaces();
+
+        /// <summary>Raised off the main thread by a timeline reset, and taken by the next look.</summary>
+        private volatile bool _timelineReplaced;
+
         /// <param name="centres">The registry the ground stations' ids come from, so the plan names them as the roster does.</param>
         /// <param name="inputs">Where each tick's live links are handed to store-and-forward delivery.</param>
         /// <param name="home">Which centre is home, as the engine has it, for marking it on the roster. Not identified when omitted.</param>
@@ -98,6 +104,7 @@ namespace Gonogo.KSP
             _surface = new KspVisibilityGeometryFactory(() => host.Kernel);
             PlanFrame.Place = (node, world, ut) => _surface.PlanPositionOf(node, world, ut);
             _source.Register(host);
+            (host as ICraftStateHost)?.OnTimelineReset(() => _timelineReplaced = true);
             CurrencyDelay.HomeCraftViews.Bind(_source.HomeViewOf);
             HookEnds();
             // Ungated: whether light that was sent lands is asked of these links
@@ -377,6 +384,9 @@ namespace Gonogo.KSP
                 }
             }
 
+            var sightBodies = stands ? SightBodies(bodies) : null;
+            var sight = sightBodies != null ? SightOf(vessels, active, roster, sightBodies) : null;
+
             return new ContactGameLook(
                 nodes,
                 KspSystemTable.Current(),
@@ -388,7 +398,8 @@ namespace Gonogo.KSP
                 Radio = stands ? RadioOfActive() : null,
                 LinksSettling = KspLinkSettle.IsSettling(),
                 Roster = roster,
-                Sight = stands ? SightOf(vessels, active, roster, SightBodies(bodies)) : null,
+                Sight = sight,
+                GoneSight = sight != null ? GoneSightOf(vessels, active, roster, sightBodies!) : null,
                 Vessels = stands ? listed : null,
                 VesselsUnread = !stands,
                 ListStaysUnread = !stands && HighLogic.LoadedScene == GameScenes.EDITOR,
@@ -399,6 +410,25 @@ namespace Gonogo.KSP
         }
 
         private static readonly List<Vessel> NoVessels = new List<Vessel>();
+
+        /// <summary>
+        /// Main thread: <see cref="SightOf"/> for each craft that has left the
+        /// game, at the place it would be now had it gone on as it was. Called
+        /// only with a vessel list that stands, so that a craft the list has not
+        /// filled in yet is not taken to have gone.
+        /// </summary>
+        private IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> GoneSightOf(
+            List<Vessel> vessels, IReadOnlyList<ICommandCentre> centres, List<CommandCentreEntry> roster, IReadOnlyList<SightBody> bodies)
+        {
+            if (_timelineReplaced)
+            {
+                _timelineReplaced = false;
+                _gonePlaces.Clear();
+            }
+            var ut = Planetarium.GetUniversalTime();
+            _gonePlaces.Note(GonePlaces.RulesOf(vessels), ut);
+            return SightLines.Rows(_gonePlaces.At(ut), centres, roster, CommsCoreUplink.SignalDelayConfig, bodies);
+        }
 
         /// <summary>
         /// Main thread: the straight-line signal delay from every object the game

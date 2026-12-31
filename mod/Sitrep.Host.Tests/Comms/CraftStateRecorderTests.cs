@@ -878,6 +878,24 @@ namespace Sitrep.Host.Tests.Comms
             Assert.False(after.Keeps.ContainsKey("junk"));
         }
 
+        [Theory]
+        [InlineData(CraftEnd.Recovered)]
+        [InlineData(CraftEnd.Terminated)]
+        [InlineData(CraftEnd.Absorbed)]
+        public void ACentreShownAnEmptyPlaceLaterIsToldHowTheCraftLeftNotThatItWasDestroyed(CraftEnd end)
+        {
+            var recorder = new CraftStateRecorder();
+            recorder.Capture(InViewOf(true, BothSee), 0.0, null, Roster(("a", 0), ("junk", 0)));
+            recorder.Capture(InViewOf(true, OnlyKscSees), 1.0, null, Roster(("a", 0), ("junk", 0)));
+            var went = InViewOf(false, OnlyKscSees, goneRow: new Dictionary<string, double>());
+            went.Ends = new Dictionary<string, CraftEnd> { ["junk"] = end };
+            recorder.Capture(went, 2.0, null, Roster(("a", 0)));
+
+            var inView = recorder.Capture(InViewOf(false, OnlyKscSees, goneRow: BothSee), 90.0, null, Roster(("a", 0)));
+
+            Assert.Equal(end, inView.Sightings.Single(s => s.Sighting.Id == "vessel:junk").Sighting.End);
+        }
+
         [Fact]
         public void AnObjectTheLookCanNoLongerPlaceIsNeverSeenGoneByTheCentresStillWaiting()
         {

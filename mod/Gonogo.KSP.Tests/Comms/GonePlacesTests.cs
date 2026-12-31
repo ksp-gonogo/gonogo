@@ -14,8 +14,8 @@ namespace Gonogo.KSP.Tests.Comms
     {
         private static Func<double, Vector3d?> MovingAlongX() => ut => new Vector3d(ut, 0.0, 0.0);
 
-        private static Dictionary<string, Func<double, Vector3d?>> Present(params string[] keys) =>
-            keys.ToDictionary(key => key, _ => MovingAlongX());
+        private static Dictionary<string, Func<double, Vector3d?>?> Present(params string[] keys) =>
+            keys.ToDictionary(key => key, _ => (Func<double, Vector3d?>?)MovingAlongX());
 
         [Fact]
         public void AnObjectMissingFromAPassIsPlacedByItsLastRuleFromThenOn()
@@ -73,7 +73,7 @@ namespace Gonogo.KSP.Tests.Comms
         public void AnObjectItsRuleCannotPlaceIsLeftOut()
         {
             var places = new GonePlaces();
-            places.Note(new Dictionary<string, Func<double, Vector3d?>> { ["vessel:a"] = _ => null }, 10.0);
+            places.Note(new Dictionary<string, Func<double, Vector3d?>?> { ["vessel:a"] = _ => null }, 10.0);
             places.Note(Present(), 11.0);
 
             Assert.Empty(places.At(12.0));
