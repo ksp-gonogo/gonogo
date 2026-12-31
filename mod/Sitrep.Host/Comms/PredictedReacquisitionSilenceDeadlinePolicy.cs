@@ -21,7 +21,8 @@ namespace Sitrep.Host.Comms
     /// occultation, or cannot be resolved at the current warp, this returns
     /// the <see cref="OrbitalPeriodSilenceDeadlinePolicy"/> answer unchanged
     /// and simply withholds the prediction. A path found blocked for as far
-    /// as it was swept waits that policy's ceiling. It never shortens a deadline
+    /// as it was swept waits that policy's ceiling, and so does one that goes
+    /// under the surface before it comes back into view. It never shortens a deadline
     /// because it failed to find something.</para>
     ///
     /// <para><b>The sweep is the cost, and it can be taken in slices.</b>
@@ -164,6 +165,7 @@ namespace Sitrep.Host.Comms
         private readonly OrbitalPeriodSilenceDeadlinePolicy _fallback;
         private readonly Func<double> _observationQuantumSeconds;
         private readonly IPropagationProvider _propagator;
+        private readonly Func<SilenceSample, double?>? _groundRadiusMeters;
 
         /// <param name="geometryFactory">Builds the path geometry, or returns null when it cannot.</param>
         /// <param name="fallback">The deadline every path falls back to. Defaults to the standard clamp(600, 1.5T, 86400).</param>
@@ -184,16 +186,24 @@ namespace Sitrep.Host.Comms
         /// propagated at all" and "what does its motion repeat on". Defaults to the
         /// two-body vanilla.
         /// </param>
+        /// <param name="groundRadiusMeters">
+        /// The surface of the body the craft's path is around, in metres from that
+        /// body's centre, or null where it is not known. A path that goes under it
+        /// before it comes back into view is given no predicted return. Defaults to
+        /// not known, which leaves every path as one that never meets the ground.
+        /// </param>
         public PredictedReacquisitionSilenceDeadlinePolicy(
             GeometryFactory geometryFactory,
             OrbitalPeriodSilenceDeadlinePolicy fallback = null,
             Func<double> observationQuantumSeconds = null,
-            IPropagationProvider propagator = null)
+            IPropagationProvider propagator = null,
+            Func<SilenceSample, double?>? groundRadiusMeters = null)
         {
             _geometryFactory = geometryFactory ?? throw new ArgumentNullException(nameof(geometryFactory));
             _fallback = fallback ?? new OrbitalPeriodSilenceDeadlinePolicy();
             _observationQuantumSeconds = observationQuantumSeconds ?? (() => 1.0);
             _propagator = propagator ?? new KeplerProvider();
+            _groundRadiusMeters = groundRadiusMeters;
         }
 
         /// <summary>
@@ -338,12 +348,19 @@ namespace Sitrep.Host.Comms
             {
                 return null;
             }
-            return new Evaluation(this, fallback, run, ut, step, quantum, horizonLimited);
+            return new Evaluation(this, fallback, run, ut, step, quantum, horizonLimited, target, GroundRadiusOf(sample));
         }
 
         /// <summary>The deadline a finished sweep comes to.</summary>
         private SilenceDeadline Conclude(
-            VisibilitySweepResult sweep, SilenceDeadline fallback, double ut, double step, double quantum, bool horizonLimited)
+            VisibilitySweepResult sweep,
+            SilenceDeadline fallback,
+            double ut,
+            double step,
+            double quantum,
+            bool horizonLimited,
+            PropagationTarget target,
+            double? groundRadius)
         {
             // A silence geometry does not explain must not borrow a geometric
             // explanation. If the path was already CLEAR when contact was lost,
@@ -367,6 +384,20 @@ namespace Sitrep.Host.Comms
                         break;
                     }
                 }
+            }
+
+            if (emergence != null && MeetsTheGroundBefore(emergence.Value, target, groundRadius, ut, step))
+            {
+                /*
+                 * The sweep follows the conic, and a conic goes on through a
+                 * body and out of the far side of it. The craft does not: it is
+                 * down, or destroyed, where the path first meets the surface,
+                 * and nothing after that is a place it will be. So the path
+                 * predicts no return, and what is left is a craft that may be
+                 * sitting on ground the centre cannot see, which waits what a
+                 * craft last heard landed waits.
+                 */
+                return new SilenceDeadline(_fallback.CeilingSec, SilenceDeadlineBasis.NoEmergenceInWindow);
             }
 
             if (emergence == null)
@@ -448,6 +479,57 @@ namespace Sitrep.Host.Comms
             return new SilenceDeadline(duration, SilenceDeadlineBasis.PredictedReacquisition, emergence, grace);
         }
 
+        private double? GroundRadiusOf(SilenceSample sample)
+        {
+            if (_groundRadiusMeters == null)
+            {
+                return null;
+            }
+            try
+            {
+                return _groundRadiusMeters(sample);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Whether the craft's path is at or under the surface at any sweep step
+        /// from <paramref name="fromUt"/> up to <paramref name="untilUt"/>. False
+        /// where the surface is not known or the path cannot be followed.
+        /// </summary>
+        private bool MeetsTheGroundBefore(double untilUt, PropagationTarget target, double? groundRadius, double fromUt, double step)
+        {
+            if (!(groundRadius is double ground) || !(ground > 0.0))
+            {
+                return false;
+            }
+
+            // A closed path whose lowest point is above the surface needs no walk.
+            if (_propagator.RadiusExtremesOf(target) is RadiusExtremes extremes && extremes.ClosestMeters > ground)
+            {
+                return false;
+            }
+
+            try
+            {
+                for (var at = fromUt; at < untilUt; at += step)
+                {
+                    if (_propagator.Solve(target, at).Position.Magnitude() <= ground)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            return false;
+        }
+
         /// <summary>One <see cref="Begin"/> in progress: the sweep still to take, or the answer where there was none to take.</summary>
         private sealed class Evaluation : ISilenceEvaluation
         {
@@ -458,6 +540,8 @@ namespace Sitrep.Host.Comms
             private readonly double _step;
             private readonly double _quantum;
             private readonly bool _horizonLimited;
+            private readonly PropagationTarget _target;
+            private readonly double? _groundRadius;
 
             public Evaluation(PredictedReacquisitionSilenceDeadlinePolicy policy, SilenceDeadline answer)
             {
@@ -474,7 +558,9 @@ namespace Sitrep.Host.Comms
                 double ut,
                 double step,
                 double quantum,
-                bool horizonLimited)
+                bool horizonLimited,
+                PropagationTarget target,
+                double? groundRadius)
             {
                 _policy = policy;
                 _fallback = fallback;
@@ -483,6 +569,8 @@ namespace Sitrep.Host.Comms
                 _step = step;
                 _quantum = quantum;
                 _horizonLimited = horizonLimited;
+                _target = target;
+                _groundRadius = groundRadius;
             }
 
             public bool Done { get; private set; }
@@ -508,7 +596,7 @@ namespace Sitrep.Host.Comms
                     Done = true;
                     return true;
                 }
-                Result = _policy.Conclude(_run.Result!, _fallback, _ut, _step, _quantum, _horizonLimited);
+                Result = _policy.Conclude(_run.Result!, _fallback, _ut, _step, _quantum, _horizonLimited, _target, _groundRadius);
                 Done = true;
                 return true;
             }

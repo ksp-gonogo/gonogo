@@ -53,9 +53,22 @@ namespace Gonogo.KSP.SilenceTracking
                     () => SilenceGeometrySink.Kernel, propagator: propagator).Build,
                 fallback: new OrbitalPeriodSilenceDeadlinePolicy(propagator: propagator),
                 observationQuantumSeconds: ObservationQuantumSeconds,
-                propagator: propagator);
+                propagator: propagator,
+                groundRadiusMeters: GroundRadiusMeters);
 
             return new TracedPolicy(policy);
+        }
+
+        /// <summary>The radius of the body the craft's path is around, or null where the game names none.</summary>
+        private static double? GroundRadiusMeters(SilenceSample sample)
+        {
+            var bodies = FlightGlobals.Bodies;
+            if (bodies == null || !(sample.ReferenceBodyIndex is int index) || index < 0 || index >= bodies.Count)
+            {
+                return null;
+            }
+            var body = bodies[index];
+            return body != null && body.Radius > 0.0 ? body.Radius : (double?)null;
         }
 
         /// <summary>The policy, with each finished evaluation's verdict written to the silence trace.</summary>

@@ -430,6 +430,85 @@ namespace Sitrep.Host.Tests
             Assert.Equal(policy.Evaluate(At(landed: true), ut: 0.0).DurationSec, deadline.DurationSec);
         }
 
+        /// <summary>
+        /// A probe on an arc round the Mun that dips 10 km under the surface on
+        /// the far side. Carried on through the ground, the path comes back into
+        /// view a few minutes later, and that is not a return: the craft is down
+        /// before then, so it waits as long as one last heard landed there.
+        /// </summary>
+        [Fact]
+        public void APathThatMeetsTheGroundBeforeItComesBackIntoViewIsNotPromisedAReturn()
+        {
+            var arc = MunArc(periapsisRadius: 190_000.0);
+
+            var throughTheGround = MunArcPolicy(groundRadius: null).Evaluate(arc, ut: 0.0);
+            Assert.Equal(SilenceDeadlineBasis.PredictedReacquisition, throughTheGround.Basis);
+
+            var deadline = MunArcPolicy(groundRadius: MunRadius).Evaluate(arc, ut: 0.0);
+
+            Assert.Null(deadline.PredictedReacquisitionUt);
+            Assert.Equal(SilenceDeadlineBasis.NoEmergenceInWindow, deadline.Basis);
+            Assert.Equal(OrbitalPeriodSilenceDeadlinePolicy.DefaultCeilingSec, deadline.DurationSec);
+        }
+
+        /// <summary>The same arc 10 km clear of the surface goes round and does come back, so its return is still named.</summary>
+        [Fact]
+        public void APathThatClearsTheGroundKeepsItsPredictedReturn()
+        {
+            var arc = MunArc(periapsisRadius: 210_000.0);
+
+            var deadline = MunArcPolicy(groundRadius: MunRadius).Evaluate(arc, ut: 0.0);
+
+            Assert.Equal(SilenceDeadlineBasis.PredictedReacquisition, deadline.Basis);
+            Assert.Equal(
+                MunArcPolicy(groundRadius: null).Evaluate(arc, ut: 0.0).PredictedReacquisitionUt,
+                deadline.PredictedReacquisitionUt);
+        }
+
+        private const double MunRadius = 200_000.0;
+
+        /// <summary>
+        /// A craft round the Mun, apoapsis 200 km up over the side facing Kerbin
+        /// and periapsis over the far side, 50 degrees short of periapsis: just
+        /// gone behind the limb and still above the surface.
+        /// </summary>
+        private static SilenceSample MunArc(double periapsisRadius)
+        {
+            const double munMu = 6.5138398e10;
+            const double apoapsisRadius = 400_000.0;
+            var sma = (apoapsisRadius + periapsisRadius) / 2.0;
+            var ecc = (apoapsisRadius - periapsisRadius) / (apoapsisRadius + periapsisRadius);
+            var trueAnomaly = -50.0 * Math.PI / 180.0;
+            var eccentricAnomaly = 2.0 * Math.Atan(Math.Sqrt((1.0 - ecc) / (1.0 + ecc)) * Math.Tan(trueAnomaly / 2.0));
+            var meanAnomaly = eccentricAnomaly - ecc * Math.Sin(eccentricAnomaly);
+            // The Mun starts on Kerbin's +x side, so a periapsis towards +x is over its far side.
+            var orbit = new OrbitElements(
+                sma: sma, ecc: ecc, inc: 0.0, lan: 0.0, argPe: 0.0, meanAnomalyAtEpoch: meanAnomaly, epoch: 0.0, mu: munMu);
+            return new SilenceSample("v", false, orbit, false, 2);
+        }
+
+        private static PredictedReacquisitionSilenceDeadlinePolicy MunArcPolicy(double? groundRadius)
+        {
+            var system = new KeplerProvider(new[]
+            {
+                new SystemBody(-1, new OrbitElements(0.0, 1.0, 0, 0, 0, 0, 0, 0.0)),
+                new SystemBody(0, new OrbitElements(13_599_840_256.0, 0, 0, 0, 0, 0, 0, 1.1723328e18)),
+                new SystemBody(1, new OrbitElements(12_000_000.0, 0, 0, 0, 0, 0, 0, Mu)),
+            });
+            var station = RotatingGroundStation.FromLatitudeLongitude(0.0, 0.0, 0.0, 21_549.425, 600_000.0, 0.0);
+            return new PredictedReacquisitionSilenceDeadlinePolicy(
+                (sample, ut) => new OrbitToRemoteStationGeometry(
+                    PropagationTarget.Vessel(sample.VesselId, 2, sample.Orbit!.Value),
+                    PropagationFrame.CentredOn(1),
+                    new[] { new OccludingBody(2, MunRadius) },
+                    new[] { station },
+                    600_000.0,
+                    system,
+                    new double?[] { null }),
+                propagator: system,
+                groundRadiusMeters: sample => groundRadius);
+        }
+
         /// <summary>After a load the first deadline is armed before any geometry can be built, and the sweep that follows has to be able to lengthen it.</summary>
         [Fact]
         public void ACraftFoundBlockedAfterALoadHasItsArmedDeadlineLengthened()

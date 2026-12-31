@@ -62,7 +62,8 @@ namespace Sitrep.Host.Comms
         /// the opposite finding, because "it is still behind the Mun" and
         /// "nothing is in the way" are different things to tell an operator
         /// even though both withhold a prediction. The deadline is the policy's
-        /// ceiling, since the silence is what the geometry expects.
+        /// ceiling, since the silence is what the geometry expects. A path that
+        /// goes under the surface before it comes back into view reads the same.
         /// </summary>
         public const string NoEmergenceInWindow = "no-emergence-in-window";
 
