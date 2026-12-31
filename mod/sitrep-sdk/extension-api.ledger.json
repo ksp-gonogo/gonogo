@@ -67970,28 +67970,39 @@
         "ui-kit ./testing ~FormatQuantityOptions#heldSymbol? :: string",
         "ui-kit ./testing ~FormatQuantityOptions#scale? :: \"auto\" | \"never\" | \"scientific\" | \"compact\""
       ]
+    },
+    {
+      "version": "8.1.0",
+      "note": "Release v1.2.0",
+      "breaks": [],
+      "additions": [
+        {
+          "key": "sitrep-sdk . PinnedPlanStep#failed?",
+          "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done",
+          "lines": ["sitrep-sdk . PinnedPlanStep#failed? :: boolean"]
+        },
+        {
+          "key": "sitrep-sdk ./registry ~PinnedPlanStep#failed?",
+          "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done",
+          "lines": ["sitrep-sdk ./registry ~PinnedPlanStep#failed? :: boolean"]
+        },
+        {
+          "key": "sitrep-sdk ./spine ~PinnedPlanStep#failed?",
+          "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done",
+          "lines": ["sitrep-sdk ./spine ~PinnedPlanStep#failed? :: boolean"]
+        },
+        {
+          "key": "sitrep-sdk ./testing ~PinnedPlanStep#failed?",
+          "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done",
+          "lines": ["sitrep-sdk ./testing ~PinnedPlanStep#failed? :: boolean"]
+        }
+      ],
+      "recorded": []
     }
   ],
   "pending": {
     "breaks": [],
-    "additions": [
-      {
-        "key": "sitrep-sdk . PinnedPlanStep#failed?",
-        "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PinnedPlanStep#failed?",
-        "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done"
-      },
-      {
-        "key": "sitrep-sdk ./spine ~PinnedPlanStep#failed?",
-        "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~PinnedPlanStep#failed?",
-        "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done"
-      }
-    ],
+    "additions": [],
     "recorded": []
   }
 }
