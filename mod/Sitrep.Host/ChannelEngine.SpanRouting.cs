@@ -4,6 +4,7 @@ using System.Linq;
 using Sitrep.Contract;
 using Sitrep.Core;
 using Sitrep.Core.StoreAndForward;
+using Sitrep.Host.Comms;
 
 namespace Sitrep.Host
 {
@@ -494,7 +495,7 @@ namespace Sitrep.Host
         private bool HandToARelay(string topic, string vesselId, object? value, double ut)
         {
             var links = CraftSaysOver(vesselId);
-            if (!SpanRoutingOn || !IsSaidOnce(topic) || links.Count == 0)
+            if (!SpanRoutingOn || !IsSaidOnce(topic, value) || links.Count == 0)
             {
                 return false;
             }
@@ -528,6 +529,13 @@ namespace Sitrep.Host
             }
             _recordedWhileDark.Add(topic);
             _newsMayWait = true;
+            if (value is CraftState)
+            {
+                lock (_newsGate)
+                {
+                    _endsWaiting.Add(vesselId);
+                }
+            }
             KeepWithinTheRecorderBudget();
             return true;
         }

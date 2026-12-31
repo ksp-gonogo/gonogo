@@ -41,10 +41,16 @@ namespace Sitrep.Host
         private List<object?> _newsWaiting = new List<object?>();
         private bool _newsMayWait;
 
+        /// <summary>Each craft whose last word is waiting for a link, by bare guid.</summary>
+        private readonly HashSet<string> _endsWaiting = new HashSet<string>(StringComparer.Ordinal);
+
         private static bool IsSaidOnce(string topic) =>
             topic == Crash.CrashTopics.LastCrashTopic
             || topic == Crash.CrashTopics.HasRecentTopic
             || topic == Flight.FlightTopics.EndedTopic;
+
+        /// <summary>Whether <paramref name="value"/> is said once: any of the news topics, and a craft's last word on the topic that carries its state.</summary>
+        private static bool IsSaidOnce(string topic, object? value) => IsSaidOnce(topic) || value is CraftState { Exists: false };
 
         private void KeepNewsInFlight(string topic, object? value, double ut, DelayStamp? sentUnder, string? saidBy)
         {
@@ -79,6 +85,7 @@ namespace Sitrep.Host
             var crossing = new HashSet<string>(StringComparer.Ordinal);
             lock (_newsGate)
             {
+                crossing.UnionWith(_endsWaiting);
                 if (_news.Count == 0)
                 {
                     return crossing;
@@ -93,6 +100,14 @@ namespace Sitrep.Host
                 }
             }
             return crossing;
+        }
+
+        private bool EndIsWaiting(string vesselId)
+        {
+            lock (_newsGate)
+            {
+                return _endsWaiting.Contains(vesselId);
+            }
         }
 
         public CraftEnd? EndOnItsWay(string vesselId, string centre)
@@ -195,7 +210,7 @@ namespace Sitrep.Host
             var waiting = new Dictionary<(string Topic, long Id), OwedReading>();
             foreach (var held in CopiesHeld())
             {
-                if (held.Craft == null || !IsSaidOnce(held.Topic))
+                if (held.Craft == null || !IsSaidOnce(held.Topic, held.Sample.Value))
                 {
                     continue;
                 }
@@ -218,7 +233,7 @@ namespace Sitrep.Host
                 }
             }
             // What a load has not put back yet is in none of those places.
-            foreach (var owed in _owedAgain.Where(owed => IsSaidOnce(owed.Key.Topic)))
+            foreach (var owed in _owedAgain.Where(owed => IsSaidOnce(owed.Key.Topic, owed.Value.Sample.Value)))
             {
                 waiting[owed.Key] = owed.Value;
             }
@@ -228,7 +243,8 @@ namespace Sitrep.Host
             {
                 ["craft"] = news.Craft,
                 ["topic"] = news.Topic,
-                ["value"] = news.Sample.Packed == null ? news.Sample.Value : ValueOf(news.Sample, unpacked),
+                ["value"] = news.Sample.Value is CraftState ? null : news.Sample.Packed == null ? news.Sample.Value : ValueOf(news.Sample, unpacked),
+                ["heard"] = news.Sample.Value is CraftState gone ? HeardSnapshotCodec.EndHeard(gone) : null,
                 ["ut"] = news.Sample.Ut,
                 ["readAboardBy"] = news.Sample.ReadAboardBy,
                 ["centres"] = news.Centres?.ToList(),
@@ -238,6 +254,8 @@ namespace Sitrep.Host
             lock (_newsGate)
             {
                 _newsWaiting = saved;
+                _endsWaiting.Clear();
+                _endsWaiting.UnionWith(waiting.Values.Where(news => news.Sample.Value is CraftState).Select(news => CraftStateRecorder.GuidOf(news.Craft)));
             }
             _newsMayWait = waiting.Count > 0;
         }
@@ -416,7 +434,13 @@ namespace Sitrep.Host
             {
                 return;
             }
-            var sample = ToHold(topic, Field(entry, "value"), ut, _courier.ClaimSampleId(NodeFor(topic)), Field(entry, "readAboardBy") as string);
+            var value = Field(entry, "heard") is Dictionary<string, object?> heard ? HeardSnapshotCodec.EndHeardFrom(heard) : Field(entry, "value");
+            // A craft's last word read back as anything else is not whole.
+            if (topic.StartsWith(CraftStatePrefix, StringComparison.Ordinal) != value is CraftState || !craft.StartsWith(CraftPrefix, StringComparison.Ordinal))
+            {
+                return;
+            }
+            var sample = ToHold(topic, value, ut, _courier.ClaimSampleId(NodeFor(topic)), Field(entry, "readAboardBy") as string);
             var owed = new OwedReading(craft, topic, sample);
             if (Field(entry, "centres") is List<object?> centres)
             {

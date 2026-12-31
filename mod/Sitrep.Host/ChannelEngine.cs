@@ -11194,6 +11194,9 @@ namespace Sitrep.Host
         /// <summary>Margin past the computed last landing before a gone craft is let go.</summary>
         private const double ReleaseMarginSeconds = 1.0;
 
+        /// <summary>How long a gone craft whose last word waits at a relay is held before it is looked at again.</summary>
+        private const double WaitingEndRecheckSeconds = 60.0;
+
         /// <summary>
         /// A craft has left the roster. A centre learns of that by light like
         /// anything else, so what is held for the craft stays until the last of
@@ -11284,6 +11287,13 @@ namespace Sitrep.Host
         {
             if (!_craftDeparted.TryGetValue(node, out var due) || due != releaseUt)
             {
+                return;
+            }
+            if (EndIsWaiting(node.Substring(FleetNodePrefix.Length)))
+            {
+                // Its last word has yet to leave a relay, so when it lands is not known.
+                _craftReleaseFloor[node] = Math.Max(_tickUt, releaseUt) + WaitingEndRecheckSeconds;
+                ScheduleRelease(node);
                 return;
             }
             _craftDeparted.Remove(node);

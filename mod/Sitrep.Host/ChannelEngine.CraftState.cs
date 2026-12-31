@@ -802,15 +802,20 @@ namespace Sitrep.Host
             NoteLinksItWentWith(vesselId, _linksBeforeCaptures);
             _craftStateSaid.TryGetValue(vesselId, out var said);
             _craftStateSaid.Remove(vesselId);
+            var topic = CraftStateTopic(vesselId);
+            var gone = CraftState.Gone("vessel:" + vesselId, ut, end, said?.Roster, crew);
             if (!_craftStateStamps.TryGetValue(vesselId, out var stamp))
             {
+                // The end of a lost craft goes as the news of its crash does. A craft that ended any other way sends no last word.
+                if (end == CraftEnd.Destroyed && HandToARelay(topic, vesselId, gone, ut))
+                {
+                    _lastRecordedUt[topic] = ut;
+                }
                 return;
             }
             _craftStateStamps.Remove(vesselId);
             _goneCraftStamps[vesselId] = stamp;
-            var topic = CraftStateTopic(vesselId);
             _lastRecordedUt[topic] = ut;
-            var gone = CraftState.Gone("vessel:" + vesselId, ut, end, said?.Roster, crew);
             var sentUnder = end == CraftEnd.Terminated ? AtOnceAtHome(stamp) : stamp;
             _courier.Record(NodeFor(topic), topic, gone, ut, sentUnder: sentUnder);
             KeepEndInFlight(vesselId, topic, gone, ut, sentUnder);
