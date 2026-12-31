@@ -552,7 +552,9 @@ namespace Sitrep.Host
         /// when the first craft becomes active under a screen that subscribed with
         /// none (and so reads the active-vessel topic itself). The
         /// Courier then hands each one the newest reading of the new craft that has
-        /// reached its centre by that reading's own delay.
+        /// reached its centre by that reading's own delay. The craft's identity goes
+        /// first: a screen can draw between any two of these, and one that still
+        /// names a craft whose target is already gone reads as a craft with none.
         /// </summary>
         private void RepointLaneViews()
         {
@@ -566,7 +568,7 @@ namespace Sitrep.Host
                 {
                     continue;
                 }
-                foreach (var bound in session.LaneViews.ToArray())
+                foreach (var bound in session.LaneViews.OrderBy(view => view.Key == VesselViewProvider.IdentityTopic ? 0 : 1).ToArray())
                 {
                     if ((LaneViewFor(bound.Key, ObservationVantageFor(bound.Key, session))?.Topic ?? bound.Key) == bound.Value)
                     {

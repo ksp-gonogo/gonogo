@@ -446,6 +446,7 @@
     <Compile Remove="FacilityGroundsTests.cs" />
     <Compile Remove="IlSteps.cs" />
     <Compile Remove="UnityStandIns.cs" />
+    <Compile Remove="CraftTargetTests.cs" />
     <!-- CraftCatalogueBackendTests.cs exercises the real CraftCatalogueBackend,
          which reads HighLogic, ShipConstruction and ConfigNode straight from
          Assembly-CSharp, so it is gated the same way. -->
@@ -560,6 +561,10 @@
          has under this gate. The half worth exercising is EvaParentage.cs, which
          is compiled unconditionally above. -->
     <Compile Include="..\Gonogo.KSP\ActiveVesselScope.cs" />
+    <!-- CraftTarget.cs is the rule for which target a craft has. It is handed the
+         game's own lookup of a saved target, which reads FlightGlobals. -->
+    <Compile Include="..\Gonogo.KSP\CraftTarget.cs" />
+    <Compile Include="CraftTargetTests.cs" />
     <Compile Include="SilenceTracking\**\*.cs" />
     <!-- FleetCommsReader.cs walks the live CommNet graph, but CommNode /
          CommLink / CommPath / CommNetwork are plain classes with no scene or

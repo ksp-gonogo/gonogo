@@ -67,6 +67,9 @@ namespace Gonogo.KSP.Tests
             return built;
         }
 
+        /// <summary>Makes a stand-in read as one the engine has destroyed: Unity's own null checks answer that it is gone, while its managed fields stay.</summary>
+        internal static void Destroy(UnityEngine.Object standIn) => CachedPtr.SetValue(standIn, IntPtr.Zero);
+
         /// <summary>A craft with the given id and link, or no link object at all.</summary>
         internal static Vessel Craft(Guid id, CommNetVessel? link = null, VesselType type = VesselType.Probe)
         {

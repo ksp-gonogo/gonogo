@@ -440,12 +440,13 @@ namespace Gonogo.KSP
                         // elected), sampled on this main thread at the current UT.
                         // Null when there's no target / no encounter -- stamped onto
                         // vessel.target below.
+                        var target = CraftTarget.OfFlown(FlightGlobals.fetch.VesselTarget, ActiveVesselScope.Focused, SavedTarget);
                         ClosestApproach? closestApproach;
                         using (SampleTiming.Part("closestApproach"))
                         {
-                            closestApproach = SolveClosestApproach(ut);
+                            closestApproach = SolveClosestApproach(_propagation?.Invoke(), activeVessel, OrbitOf(activeVessel), target, ut);
                         }
-                        var vesselEntry = BuildVesselEntry(activeVessel, ActiveVesselScope.Focused ?? activeVessel, ActiveActionGroups, _maneuverPlanSource?.Invoke(), closestApproach, _thrustObserver, _signalQuantity?.Invoke(), ut, _airForces, _flownCommsSettle, Samples(SnapshotGroups.Topology));
+                        var vesselEntry = BuildVesselEntry(activeVessel, ActiveVesselScope.Focused ?? activeVessel, ActiveActionGroups, _maneuverPlanSource?.Invoke(), new FlownTarget(target, closestApproach), _thrustObserver, _signalQuantity?.Invoke(), ut, _airForces, _flownCommsSettle, Samples(SnapshotGroups.Topology));
                         TryBuildGroup(vesselEntry, "light", () => SolveLight(activeVessel, ut));
                         values["vessel"] = vesselEntry;
 
@@ -468,7 +469,7 @@ namespace Gonogo.KSP
                         // self-exclusion and isCurrent all need it. Its own
                         // TryBuildGroup so an enumeration hiccup can't take out
                         // the vessel/parts groups.
-                        TryBuildGroup(values, "targetAvailable", () => BuildTargetAvailable(activeVessel));
+                        TryBuildGroup(values, "targetAvailable", () => BuildTargetAvailable(activeVessel, target));
                     }
 
                     // M3 R3 capture-add: the FULL known-vessel roster (not
@@ -854,13 +855,15 @@ namespace Gonogo.KSP
         /// <summary>
         /// The vessel entry of a craft that is not the active one, for its lane:
         /// the same walk as the active craft's, with nothing that belongs to the
-        /// active craft alone (its target, its navball, the signal
-        /// quantity its own radio reports). Its action groups are read only when stock's
+        /// active craft alone (its docking ports' approach, its navball, the signal
+        /// quantity its own radio reports). Its target is its own, never the one the
+        /// flown craft has, with the closest approach <paramref name="propagation"/>
+        /// works out for the pair. Its action groups are read only when stock's
         /// are the ones in use, its planned burns only when stock's planner is
         /// (<paramref name="stockPlanner"/>, null otherwise), and its parts only when
         /// <paramref name="withParts"/>.
         /// </summary>
-        internal static Dictionary<string, object?> BuildLaneVesselEntry(Vessel vessel, ThrustObserver thrustObserver, double ut, Func<IMeasuredAirForces?>? airForces, bool stockActionGroups, StockManeuverPlanBackend? stockPlanner, bool withParts)
+        internal static Dictionary<string, object?> BuildLaneVesselEntry(Vessel vessel, ThrustObserver thrustObserver, double ut, Func<IMeasuredAirForces?>? airForces, bool stockActionGroups, StockManeuverPlanBackend? stockPlanner, IPropagationProvider? propagation, bool withParts)
         {
             Func<IList<ActionGroupState>?>? actionGroups = null;
             if (stockActionGroups)
@@ -891,8 +894,93 @@ namespace Gonogo.KSP
                 }
                 PlaceOnRails(entry, vessel, ut);
             }
+            TryBuildGroup(entry, "target", () => BuildLaneTarget(vessel, propagation, ut));
             AddLanePlan(entry, vessel, stockPlanner, ut);
             return entry;
+        }
+
+        private static Dictionary<string, object?>? BuildLaneTarget(Vessel vessel, IPropagationProvider? propagation, double ut)
+        {
+            var target = CraftTarget.OfAnother(vessel, SavedTarget);
+            if (target == null)
+            {
+                return null;
+            }
+            var orbit = !vessel.loaded && AtRestOnRails(vessel) ? OrbitAtRest(vessel, ut) : OrbitOf(vessel);
+            var approach = SolveClosestApproach(propagation, vessel, orbit, target, ut);
+            return BuildTarget(vessel, target, approach, vessel.loaded ? null : StateOnRails(vessel, ut), null, ut);
+        }
+
+        /// <summary>The target a craft was saved with, by the game's own lookup. Null when it no longer exists or cannot be looked up.</summary>
+        private static ITargetable? SavedTarget(ProtoTargetInfo saved)
+        {
+            try
+            {
+                return saved.FindTarget();
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.WarnLimited("a craft's saved target could not be looked up, reading it as none", ex);
+                return null;
+            }
+        }
+
+        private static Orbit? OrbitOf(Vessel vessel) => vessel.orbitDriver != null ? vessel.orbitDriver.orbit : null;
+
+        /// <summary>
+        /// Where a craft or its target is in the scene, and its velocity about the
+        /// body it orbits, both in the scene's axes.
+        /// </summary>
+        private readonly struct SceneState
+        {
+            public SceneState(Vector3d position, Vector3d velocity)
+            {
+                Position = position;
+                Velocity = velocity;
+            }
+
+            public Vector3d Position { get; }
+
+            public Vector3d Velocity { get; }
+        }
+
+        /// <summary>
+        /// The state of a craft on rails from its orbit at <paramref name="ut"/>, or
+        /// from its place on the ground. The object the game places for such a craft
+        /// can be far from the scene's origin, where a position is good to kilometres
+        /// only. Null with no orbit to read.
+        /// </summary>
+        private static SceneState? StateOnRails(Vessel vessel, double ut)
+        {
+            if (AtRestOnRails(vessel))
+            {
+                var place = vessel.GetWorldPos3D();
+                return vessel.mainBody != null ? new SceneState(place, vessel.mainBody.getRFrmVel(place)) : (SceneState?)null;
+            }
+            return OnOrbit(OrbitOf(vessel), ut);
+        }
+
+        private static SceneState? OnOrbit(Orbit? orbit, double ut) =>
+            orbit?.referenceBody == null
+                ? (SceneState?)null
+                : new SceneState(
+                    orbit.referenceBody.position + orbit.getRelativePositionAtUT(ut).xzy,
+                    orbit.getOrbitalVelocityAtUT(ut).xzy);
+
+        /// <summary>The state of the target of a craft on rails, by the same reading as the craft's own.</summary>
+        private static SceneState? StateOfTarget(ITargetable target, double ut)
+        {
+            if (target is CelestialBody body)
+            {
+                return new SceneState(body.position, body.orbit != null ? body.orbit.getOrbitalVelocityAtUT(ut).xzy : Vector3d.zero);
+            }
+            var owner = target.GetVessel();
+            if (owner != null && !owner.loaded)
+            {
+                return StateOnRails(owner, ut);
+            }
+            var transform = target.GetTransform();
+            return transform != null ? new SceneState(transform.position, target.GetObtVelocity()) : (SceneState?)null;
         }
 
         /// <summary>
@@ -1381,7 +1469,7 @@ namespace Gonogo.KSP
 
         private IList<ActionGroupState>? ActiveActionGroups() => _actionGroupsBackend?.Invoke()?.Groups();
 
-        private static Dictionary<string, object?> BuildVesselEntry(Vessel vessel, Vessel focused, Func<IList<ActionGroupState>?>? actionGroups, IManeuverPlanSource? maneuverPlanSource, ClosestApproach? closestApproach, ThrustObserver thrustObserver, SignalQuantity? signalQuantity, double ut, Func<IMeasuredAirForces?>? airForces, ConnectivitySettle commsSettle, bool withParts)
+        private static Dictionary<string, object?> BuildVesselEntry(Vessel vessel, Vessel focused, Func<IList<ActionGroupState>?>? actionGroups, IManeuverPlanSource? maneuverPlanSource, FlownTarget? flown, ThrustObserver thrustObserver, SignalQuantity? signalQuantity, double ut, Func<IMeasuredAirForces?>? airForces, ConnectivitySettle commsSettle, bool withParts)
         {
             // vessel.orbit is a computed property (orbitDriver.orbit) that
             // NREs if orbitDriver is null (e.g. a just-spawned/EVA vessel
@@ -1451,8 +1539,11 @@ namespace Gonogo.KSP
                 // list cannot say it. See VesselManeuver.Planner.
                 entry["maneuverPlanner"] = maneuverPlanSource!.ProviderId;
             }
-            TryBuildGroup(entry, "target", () => BuildTarget(vessel, closestApproach));
-            PartsGroup("dock", () => BuildDock(vessel));
+            if (flown is { } own)
+            {
+                TryBuildGroup(entry, "target", () => BuildTarget(vessel, own.Target, own.Approach, null, ApproachHistory, ut));
+                PartsGroup("dock", () => BuildDock(vessel, own.Target));
+            }
             // One walk of every part's geometry serves both groups that read it.
             double? lowestPoint;
             double? touchdownLimit;
@@ -3556,15 +3647,14 @@ namespace Gonogo.KSP
         /// active vessel itself; keeps SpaceObject (asteroids/comets). Each
         /// entry carries a metric <c>distance</c> to the active vessel (a
         /// coarse picker sort aid, not a HUD value) and <c>isCurrent</c> (== the
-        /// live <c>VesselTarget</c>). The host-side
+        /// target <c>vessel.target</c> reports). The host-side
         /// <c>SystemViewProvider.BuildTargetAvailable</c> maps the string enums
         /// to ordinals; this producer emits the raw shapes, mirroring
         /// <see cref="BuildVesselRosterEntry"/>.
         /// </summary>
-        private static Dictionary<string, object?> BuildTargetAvailable(Vessel active)
+        private static Dictionary<string, object?> BuildTargetAvailable(Vessel active, ITargetable? current)
         {
             var entries = new List<object?>();
-            var current = FlightGlobals.fetch != null ? FlightGlobals.fetch.VesselTarget : null;
             var activeTransform = active.GetTransform();
             Vector3d? activePos = activeTransform != null ? (Vector3d)activeTransform.position : (Vector3d?)null;
 
@@ -3709,10 +3799,8 @@ namespace Gonogo.KSP
         /// the capture, the join and the release; see
         /// <see cref="DockPairMemory{TPort}"/>.</para>
         /// </summary>
-        private static Dictionary<string, object?>? BuildDock(Vessel vessel)
+        private static Dictionary<string, object?>? BuildDock(Vessel vessel, ITargetable? target)
         {
-            var fetch = FlightGlobals.fetch;
-            var target = fetch != null ? fetch.VesselTarget : null;
             ModuleDockingNode? ownPort;
             ModuleDockingNode? targetPort = target as ModuleDockingNode;
             if (targetPort != null)
@@ -4918,7 +5006,7 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
-        /// The next closest approach between the active vessel and its current
+        /// The next closest approach between a vessel on <paramref name="selfOrbit"/> and its
         /// target, asked of the elected propagation provider. Everything KSP is
         /// read here and turned into contract shapes; the provider sees two named
         /// targets, a frame and a window, and never a KSP type.
@@ -4931,23 +5019,13 @@ namespace Gonogo.KSP
         /// That gate is gone: a provider holding the body table reaches a common
         /// frame across the hierarchy itself, and one that cannot simply declines.</para>
         /// </summary>
-        private ClosestApproach? SolveClosestApproach(double ut)
+        private static ClosestApproach? SolveClosestApproach(IPropagationProvider? provider, Vessel vessel, Orbit? selfOrbit, ITargetable? target, double ut)
         {
-            var provider = _propagation != null ? _propagation.Invoke() : null;
-            if (provider == null)
+            if (provider == null || target == null)
             {
                 return null;
             }
 
-            var fetch = FlightGlobals.fetch;
-            var active = ActiveVesselScope.Current;
-            var target = fetch != null ? fetch.VesselTarget : null;
-            if (active == null || target == null)
-            {
-                return null;
-            }
-
-            var selfOrbit = active.orbit;
             if (selfOrbit == null || selfOrbit.referenceBody == null)
             {
                 return null;
@@ -4955,14 +5033,14 @@ namespace Gonogo.KSP
 
             var parentIndex = BodyIndexOf(selfOrbit.referenceBody);
             var subject = PropagationTarget.Vessel(
-                active.id.ToString(), parentIndex, ElementsOf(selfOrbit));
+                vessel.id.ToString(), parentIndex, ElementsOf(selfOrbit));
             PropagationTarget? other = AsPropagationTarget(target);
             if (other == null)
             {
                 return null;
             }
 
-            // The active vessel's own parent, so the common case needs no body
+            // The vessel's own parent, so the common case needs no body
             // table at all and the cross-body case is the provider's walk to make.
             var frame = PropagationFrame.CentredOn(parentIndex);
             var window = ApproachWindow(provider, subject, other.Value);
@@ -5208,6 +5286,22 @@ namespace Gonogo.KSP
                 epoch: orbit.epoch,
                 mu: orbit.referenceBody.gravParameter);
 
+        /// <summary>The flown craft's target and the closest approach to it, each null where there is none.</summary>
+        private readonly struct FlownTarget
+        {
+            public FlownTarget(ITargetable? target, ClosestApproach? approach)
+            {
+                Target = target;
+                Approach = approach;
+            }
+
+            public ITargetable? Target { get; }
+
+            public ClosestApproach? Approach { get; }
+        }
+
+        private static readonly ApproachTrack ApproachHistory = new ApproachTrack();
+
         /// <summary>
         /// Current docking/rendezvous/tracking target (G-8) - null when
         /// nothing is targeted (the common case). <c>ITargetable</c> covers
@@ -5222,18 +5316,13 @@ namespace Gonogo.KSP
         /// target sit inside the same floating-origin frame while relevant
         /// (rendezvous range), which is the only time a target's relative
         /// state matters.
+        /// A craft on rails has no such frame, so its caller gives its own state
+        /// in <paramref name="onRails"/> and the target's is read the same way.
+        /// <paramref name="track"/> is the pair's recent path, null for a craft that
+        /// is not the flown one.
         /// </summary>
-        private static readonly ApproachTrack ApproachHistory = new ApproachTrack();
-
-        private static Dictionary<string, object?>? BuildTarget(Vessel vessel, ClosestApproach? closestApproach)
+        private static Dictionary<string, object?>? BuildTarget(Vessel vessel, ITargetable? target, ClosestApproach? closestApproach, SceneState? onRails, ApproachTrack? track, double ut)
         {
-            var fetch = FlightGlobals.fetch;
-            if (fetch == null)
-            {
-                return null;
-            }
-
-            var target = fetch.VesselTarget;
             if (target == null)
             {
                 return null;
@@ -5248,16 +5337,18 @@ namespace Gonogo.KSP
             // it for both); partId is the port's Part.flightID, Part only.
             var (targetType, targetVesselId, partId) = ClassifyTarget(target);
 
-            double[]? relativePosition = null;
+            var ownVelocity = onRails?.Velocity ?? vessel.obt_velocity;
+            var targetOnRails = onRails != null ? StateOfTarget(target, ut) : null;
             var targetTransform = target.GetTransform();
             var vesselTransform = OwnRangeOrigin(vessel, target);
-            if (targetTransform != null && vesselTransform != null)
+            Vector3d? apart = targetOnRails?.Position - onRails?.Position;
+            if (onRails == null && targetTransform != null && vesselTransform != null)
             {
-                var relPos = (Vector3d)targetTransform.position - (Vector3d)vesselTransform.position;
-                relativePosition = new[] { relPos.x, relPos.y, relPos.z };
+                apart = (Vector3d)targetTransform.position - (Vector3d)vesselTransform.position;
             }
+            var relativePosition = apart is { } gap ? new[] { gap.x, gap.y, gap.z } : null;
 
-            var relVel = (Vector3d)target.GetObtVelocity() - vessel.obt_velocity;
+            var relVel = (targetOnRails?.Velocity ?? (Vector3d)target.GetObtVelocity()) - ownVelocity;
 
             var result = new Dictionary<string, object?>
             {
@@ -5271,8 +5362,8 @@ namespace Gonogo.KSP
 
             if (relativePosition != null && vessel.mainBody != null)
             {
-                var height = vessel.CoMD - vessel.mainBody.position;
-                var velocity = vessel.obt_velocity;
+                var height = (onRails?.Position ?? vessel.CoMD) - vessel.mainBody.position;
+                var velocity = ownVelocity;
                 var inOrbit = TargetOrbitFrame.FromWorld(
                     new ContractVector(height.x, height.y, height.z),
                     new ContractVector(velocity.x, velocity.y, velocity.z),
@@ -5308,8 +5399,8 @@ namespace Gonogo.KSP
             // Inside physics range the figure comes from the two ports' real relative state: the
             // orbit model cannot resolve a pair this close.
             var approachUt = Planetarium.GetUniversalTime();
-            ApproachHistory.Add(LoadedApproach.TrackKey(vessel.id.ToString(), vesselTransform != null ? vesselTransform.GetInstanceID() : 0, targetVesselId, partId), approachUt, relativePosition);
-            closestApproach = LoadedApproach.Combine(relativePosition, ApproachHistory.Velocity() ?? new[] { relVel.x, relVel.y, relVel.z }, approachUt, closestApproach);
+            track?.Add(LoadedApproach.TrackKey(vessel.id.ToString(), vesselTransform != null ? vesselTransform.GetInstanceID() : 0, targetVesselId, partId), approachUt, relativePosition);
+            closestApproach = LoadedApproach.Combine(relativePosition, track?.Velocity() ?? new[] { relVel.x, relVel.y, relVel.z }, approachUt, closestApproach);
             if (closestApproach != null)
             {
                 result["closestApproach"] = new Dictionary<string, object?>

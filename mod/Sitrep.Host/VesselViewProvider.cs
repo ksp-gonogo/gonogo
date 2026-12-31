@@ -81,10 +81,9 @@ namespace Sitrep.Host
         /// <summary>
         /// The active-vessel topics a craft can report whether or not it is the
         /// active one, each kept in every craft's lane (see
-        /// <see cref="ICraftLaneHost"/>). Its target is kept as it stood when
-        /// the craft was last flown, which the game holds until it is flown
-        /// again. The rest are of the flown craft alone: what its pilot sees
-        /// around it.
+        /// <see cref="ICraftLaneHost"/>). Its target is the one saved with it,
+        /// which the game puts back when it is flown again. The rest are of the
+        /// flown craft alone: what its pilot sees around it.
         /// </summary>
         public static readonly IReadOnlyList<string> LaneTopics = new[]
         {
@@ -113,6 +112,16 @@ namespace Sitrep.Host
         private static bool WithdrawnWhenNotRead(string topic) =>
             topic == StageDeltaVViewProvider.StagesTopic || topic == StageDeltaVViewProvider.SummaryTopic;
 
+        /* A craft read with no target has none, where a craft whose target was not read says nothing of it. */
+        private static Func<KspSnapshot, bool>? ReadFrom(string topic)
+        {
+            if (topic != TargetTopic)
+            {
+                return null;
+            }
+            return snapshot => GetVesselGroup(snapshot) is { } vessel && vessel.ContainsKey("target");
+        }
+
         /// <summary>Keeps each of <see cref="LaneTopics"/> that <paramref name="wanted"/> accepts, or all of them with none given, in every craft's lane.</summary>
         public static void FollowInLanes(ICraftLaneHost lanes, Func<string, bool>? wanted = null)
         {
@@ -120,7 +129,7 @@ namespace Sitrep.Host
             {
                 if (wanted == null || wanted(topic))
                 {
-                    lanes.FollowActiveCraft(topic, WithdrawnWhenNotRead(topic));
+                    lanes.FollowActiveCraft(topic, WithdrawnWhenNotRead(topic), ReadFrom(topic));
                     if (topic == CommsTopic)
                     {
                         lanes.SayNothingWhile(topic, CommsUnread);

@@ -900,7 +900,7 @@ namespace Gonogo.KSP
                 {
                     return CommandResult.Fail(CommandErrorCode.NotFound);
                 }
-                fetch.SetVesselTarget(found);
+                Choose(fetch, found);
                 return CommandResult.Ok();
             }
 
@@ -947,7 +947,7 @@ namespace Gonogo.KSP
                 {
                     return CommandResult.Fail(CommandErrorCode.Range);
                 }
-                fetch.SetVesselTarget(node);
+                Choose(fetch, node);
                 return CommandResult.Ok();
             }
 
@@ -958,7 +958,7 @@ namespace Gonogo.KSP
                 {
                     return CommandResult.Fail(CommandErrorCode.NotFound);
                 }
-                fetch.SetVesselTarget(bodies[bodyIndex.Value]);
+                Choose(fetch, bodies[bodyIndex.Value]);
                 return CommandResult.Ok();
             }
 
@@ -973,12 +973,15 @@ namespace Gonogo.KSP
                 var body = bodies[bodyIndex.Value];
                 _poiTarget ??= new PositionTarget("POI");
                 _poiTarget.Update(body, lat.Value, lon.Value);
-                fetch.SetVesselTarget(_poiTarget);
+                Choose(fetch, _poiTarget);
                 return CommandResult.Ok();
             }
 
             return CommandResult.Fail(CommandErrorCode.NotFound);
         }
+
+        private static void Choose(FlightGlobals fetch, ITargetable? target) =>
+            CraftTarget.Choose(target, ActiveVesselScope.Focused, chosen => fetch.SetVesselTarget(chosen));
 
         /// <summary>
         /// Same call and so the same EVA arm as <see cref="SetTarget"/>: a clear
@@ -998,7 +1001,7 @@ namespace Gonogo.KSP
             {
                 return CommandResult.Fail(refusal.Value.Code, refusal.Value.Detail);
             }
-            fetch.SetVesselTarget(null);
+            Choose(fetch, null);
             return CommandResult.Ok();
         }
 

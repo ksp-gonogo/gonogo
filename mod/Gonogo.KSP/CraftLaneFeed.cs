@@ -7,6 +7,7 @@ using Sitrep.Host;
 using Sitrep.Host.ActionGroups;
 using Sitrep.Host.Comms;
 using Sitrep.Host.Maneuver;
+using Sitrep.Host.Propagation;
 using Sitrep.Host.Propulsion;
 using Sitrep.Host.Science;
 
@@ -130,6 +131,8 @@ namespace Gonogo.KSP
         /* The same holds for the planned burns: another planner answers for the flown craft alone. */
         private StockManeuverPlanBackend? StockPlanner() => _host != null ? ManeuverPlanElection.Elected(_host.Kernel) as StockManeuverPlanBackend : null;
 
+        private IPropagationProvider? Propagation() => _host != null ? PropagationElection.Elected(_host.Kernel) : null;
+
         private bool StockScience() => _host != null && ScienceSources.ReadsAnyCraft(ScienceElection.Elected(_host.Kernel));
 
         /* A charge rate or a panel's mean may not run across a time this feed did not read the craft in. */
@@ -184,7 +187,7 @@ namespace Gonogo.KSP
                     FleetChannels.AddSavedTanks(vessel, tanks);
                     savedTanks = TrackingStationVesselResourcesBuilder.Build(tanks);
                 }
-                var entry = KspHost.BuildLaneVesselEntry(vessel, thrust, ut, AirForces, StockActionGroups(), StockPlanner(), withParts);
+                var entry = KspHost.BuildLaneVesselEntry(vessel, thrust, ut, AirForces, StockActionGroups(), StockPlanner(), Propagation(), withParts);
                 reads.Add(new CraftRead
                 {
                     Id = vessel.id.ToString(),

@@ -35,7 +35,13 @@ namespace Sitrep.Host.IntegrationTests
             return new KspSnapshot
             {
                 Ut = ut,
-                Values = new Dictionary<string, object?> { ["scene"] = "FLIGHT", ["vessel"] = vessel, ["delay"] = Delay },
+                Values = new Dictionary<string, object?>
+                {
+                    ["scene"] = "FLIGHT",
+                    ["vessel"] = vessel,
+                    ["activeVessel"] = new Dictionary<string, object?> { ["vesselId"] = Craft, ["name"] = "Lander" },
+                    ["delay"] = Delay,
+                },
             };
         }
 
@@ -78,6 +84,90 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /*
+         * The target a craft was saved with can be gone by the time it is flown again,
+         * which the lane is told by a reading of the craft that has no target.
+         */
+        [Fact]
+        public async Task ATargetThatWentWhileTheCraftWasLeftIsNotShownWhenItIsFlownAgain()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new TargetUplink());
+            engine.Start();
+            try
+            {
+                await using var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await SubscribeAsync(client, VesselViewProvider.TargetTopic, Timeout);
+                for (var ut = 1000.0; ut <= 1100.0; ut += 1.0)
+                {
+                    Tick(engine, Flying(ut, targeted: true));
+                }
+                for (var ut = 1101.0; ut <= 1170.0; ut += 1.0)
+                {
+                    Tick(engine, AtTheSpaceCenter(ut));
+                    if (ut == 1110.0)
+                    {
+                        engine.WriteCraftSnapshot(Craft, ReadWhileLeft(ut));
+                    }
+                }
+                await Readings(engine, client);
+
+                Tick(engine, Flying(1171.0, targeted: false));
+
+                Assert.All(await Readings(engine, client), Assert.Null);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /*
+         * A screen draws between two frames of one tick. With its target withdrawn while
+         * the craft is still named, it would read as a craft that has no target.
+         */
+        [Fact]
+        public async Task LeavingACraftTakesItsNameOffTheScreenBeforeItsTarget()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new TargetUplink());
+            engine.Start();
+            try
+            {
+                await using var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await SubscribeAsync(client, VesselViewProvider.TargetTopic, Timeout);
+                await SubscribeAsync(client, VesselViewProvider.IdentityTopic, Timeout);
+                await SubscribeAsync(client, SystemViewProvider.ActiveVesselTopic, Timeout);
+                for (var ut = 1000.0; ut <= 1100.0; ut += 1.0)
+                {
+                    Tick(engine, Flying(ut, targeted: true));
+                }
+                await DrainAllStreamDataAsync(engine, client);
+                for (var ut = 1101.0; ut <= 1170.0; ut += 1.0)
+                {
+                    Tick(engine, AtTheSpaceCenter(ut));
+                }
+
+                var withdrawn = (await DrainAllStreamDataAsync(engine, client))
+                    .Where(frame => frame.Payload == null)
+                    .Select(frame => frame.Topic)
+                    .ToList();
+                Assert.Equal(new[] { SystemViewProvider.ActiveVesselTopic, VesselViewProvider.IdentityTopic, VesselViewProvider.TargetTopic }, withdrawn);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>The craft as it is read while it is not flown, with no target.</summary>
+        private static KspSnapshot ReadWhileLeft(double ut)
+        {
+            var snapshot = Flying(ut, targeted: false);
+            ((Dictionary<string, object?>)snapshot.Values["vessel"]!)["target"] = null;
+            return snapshot;
+        }
+
         private static void Tick(ChannelEngine engine, KspSnapshot snapshot) =>
             TickAndWaitForOutboxes(engine, snapshot.Ut, snapshot, Timeout);
 
@@ -108,6 +198,22 @@ namespace Sitrep.Host.IntegrationTests
                         AbsenceIsData = true,
                         Recordable = true,
                     },
+                    new ChannelDeclaration
+                    {
+                        Kind = SampleKind.Discrete,
+                        Topic = VesselViewProvider.IdentityTopic,
+                        Delivery = Delivery.LossyLatest,
+                        Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                        Delay = DelayRole.Delayed,
+                    },
+                    new ChannelDeclaration
+                    {
+                        Kind = SampleKind.Discrete,
+                        Topic = SystemViewProvider.ActiveVesselTopic,
+                        Delivery = Delivery.LossyLatest,
+                        Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                        Delay = DelayRole.TrueNow,
+                    },
                 },
             };
 
@@ -116,7 +222,9 @@ namespace Sitrep.Host.IntegrationTests
             public void Register(IUplinkHost host)
             {
                 host.AddChannelSource(VesselViewProvider.TargetTopic, VesselViewProvider.BuildTargetWire);
-                VesselViewProvider.FollowInLanes((ICraftLaneHost)host, topic => topic == VesselViewProvider.TargetTopic);
+                host.AddChannelSource(VesselViewProvider.IdentityTopic, VesselViewProvider.BuildIdentityWire);
+                host.AddChannelSource(SystemViewProvider.ActiveVesselTopic, SystemViewProvider.BuildActiveVessel);
+                VesselViewProvider.FollowInLanes((ICraftLaneHost)host, topic => topic == VesselViewProvider.TargetTopic || topic == VesselViewProvider.IdentityTopic);
                 host.SetSignalDelaySource(snapshot => new CommsDelay
                 {
                     OneWaySeconds = snapshot != null && snapshot.Values.TryGetValue("delay", out var raw) ? (double?)raw : null,
