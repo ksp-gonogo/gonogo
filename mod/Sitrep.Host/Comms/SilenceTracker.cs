@@ -61,7 +61,8 @@ namespace Sitrep.Host.Comms
         /// searched span. Distinct from <see cref="NoOccultation"/>, which is
         /// the opposite finding, because "it is still behind the Mun" and
         /// "nothing is in the way" are different things to tell an operator
-        /// even though both withhold a prediction.
+        /// even though both withhold a prediction. The deadline is the policy's
+        /// ceiling, since the silence is what the geometry expects.
         /// </summary>
         public const string NoEmergenceInWindow = "no-emergence-in-window";
 
@@ -645,10 +646,16 @@ namespace Sitrep.Host.Comms
                 // That is precisely what made this feature look dead while
                 // the geometry underneath it was fine.
                 //
-                // The DEADLINE is deliberately not touched here: those bases
-                // carry the fallback duration unchanged, which is the whole
-                // point of no-occultation not shortening anything.
+                // The DEADLINE is not touched here: those bases carry the
+                // fallback duration unchanged, which is the whole point of
+                // no-occultation not shortening anything. A craft found blocked
+                // throughout is the one that carries a longer wait of its own.
                 s.DeadlineBasis = upgraded.Basis;
+                if (upgraded.Basis == SilenceDeadlineBasis.NoEmergenceInWindow
+                    && s.DeadlineUt is double armed && origin + upgraded.DurationSec > armed)
+                {
+                    s.DeadlineUt = origin + upgraded.DurationSec;
+                }
             }
             if (upgraded.PredictedReacquisitionUt.HasValue)
             {

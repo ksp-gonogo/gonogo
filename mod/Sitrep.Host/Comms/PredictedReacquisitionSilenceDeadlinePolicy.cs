@@ -20,7 +20,8 @@ namespace Sitrep.Host.Comms
     /// bonus, never a precondition. When geometry cannot be built, finds no
     /// occultation, or cannot be resolved at the current warp, this returns
     /// the <see cref="OrbitalPeriodSilenceDeadlinePolicy"/> answer unchanged
-    /// and simply withholds the prediction. It never shortens a deadline
+    /// and simply withholds the prediction. A path found blocked for the whole
+    /// window waits that policy's ceiling. It never shortens a deadline
     /// because it failed to find something.</para>
     ///
     /// <para><b>The sweep is the cost, and it can be taken in slices.</b>
@@ -370,13 +371,13 @@ namespace Sitrep.Host.Comms
 
             if (emergence == null)
             {
-                // Two distinct silences, one deadline. Clear throughout means
-                // geometry has nothing to say about why this vessel is quiet;
-                // blocked throughout means it is behind something and stays
-                // there for at least the window we searched. Both withhold a
-                // prediction and keep the orbital-period deadline; naming them
-                // apart is what lets an operator tell "nothing is in the way"
-                // from "it is still behind the Mun".
+                // Two distinct silences. Clear throughout means geometry has
+                // nothing to say about why this vessel is quiet, so it keeps
+                // the orbital-period deadline; blocked throughout means it is
+                // behind something and stays there for at least the window we
+                // searched. Both withhold a prediction, and naming them apart
+                // is what lets an operator tell "nothing is in the way" from
+                // "it is still behind the Mun".
                 if (horizonLimited && !sweep.ClearAtStart)
                 {
                     // "Blocked throughout" is a claim about the whole span the
@@ -387,11 +388,18 @@ namespace Sitrep.Host.Comms
                     return WithBasis(fallback, SilenceDeadlineBasis.HorizonLimited);
                 }
 
-                return WithBasis(
-                    fallback,
-                    sweep.ClearAtStart
-                        ? SilenceDeadlineBasis.NoOccultation
-                        : SilenceDeadlineBasis.NoEmergenceInWindow);
+                if (sweep.ClearAtStart)
+                {
+                    return WithBasis(fallback, SilenceDeadlineBasis.NoOccultation);
+                }
+
+                // The geometry expects this silence for as far ahead as it
+                // looked, so an orbit and a half of it is no evidence of a
+                // loss. It holds whether the path meets the ground, where the
+                // craft may be sitting, or goes round out of sight. Still
+                // finite, because news held for a craft that was destroyed
+                // lands only when the wait runs out.
+                return new SilenceDeadline(_fallback.CeilingSec, SilenceDeadlineBasis.NoEmergenceInWindow);
             }
 
             // The grace is the sum of the errors that actually exist between

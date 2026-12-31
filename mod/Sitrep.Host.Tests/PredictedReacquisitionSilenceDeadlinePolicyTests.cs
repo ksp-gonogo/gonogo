@@ -372,10 +372,82 @@ namespace Sitrep.Host.Tests
 
             Assert.Equal(SilenceDeadlineBasis.NoEmergenceInWindow, deadline.Basis);
             Assert.Null(deadline.PredictedReacquisitionUt);
-            Assert.Equal(
-                OrbitalPeriodSilenceDeadlinePolicy.DefaultPeriodMultiplier * PeriodOf(orbit),
-                deadline.DurationSec,
-                1);
+        }
+
+        /// <summary>
+        /// The craft circles behind something for as far ahead as was searched, so
+        /// its silence is what the geometry expects and an orbit and a half of it
+        /// says nothing. It waits the longest any craft does, and no longer: news
+        /// held for it lands only once home gives it up.
+        /// </summary>
+        [Fact]
+        public void AnOrbitingCraftBlockedForTheWholeWindowWaitsTheFullCeiling()
+        {
+            var policy = new PredictedReacquisitionSilenceDeadlinePolicy(
+                (sample, ut) => new ConstantMarginGeometry(-1.0));
+
+            var deadline = policy.Evaluate(Sample(Circular(3600.0)), ut: 1_000.0);
+
+            Assert.Equal(OrbitalPeriodSilenceDeadlinePolicy.DefaultCeilingSec, deadline.DurationSec);
+        }
+
+        /// <summary>
+        /// A probe falling to the far side of the Mun, on a path that meets the
+        /// ground and whose period is about 800 s. It is given as long as a craft
+        /// last heard landed there.
+        /// </summary>
+        [Fact]
+        public void ACraftFallingToTheFarSideOfAMoonWaitsAsLongAsOneThatLandedThere()
+        {
+            const double munMu = 6.5138398e10;
+            const double munRadius = 200_000.0;
+            var system = new KeplerProvider(new[]
+            {
+                new SystemBody(-1, new OrbitElements(0.0, 1.0, 0, 0, 0, 0, 0, 0.0)),
+                new SystemBody(0, new OrbitElements(13_599_840_256.0, 0, 0, 0, 0, 0, 0, 1.1723328e18)),
+                new SystemBody(1, new OrbitElements(12_000_000.0, 0, 0, 0, 0, 0, 0, Mu)),
+            });
+            // The Mun starts on Kerbin's +x side, so an apoapsis towards +x is over its far side.
+            var falling = new OrbitElements(
+                sma: 105_000.0, ecc: 0.98, inc: 0.0, lan: 0.0, argPe: Math.PI, meanAnomalyAtEpoch: Math.PI, epoch: 0.0, mu: munMu);
+            Assert.True(falling.Sma * (1.0 - falling.Ecc) < munRadius, "the path no longer meets the ground");
+            var station = RotatingGroundStation.FromLatitudeLongitude(0.0, 0.0, 0.0, 21_549.425, 600_000.0, 0.0);
+            var policy = new PredictedReacquisitionSilenceDeadlinePolicy(
+                (sample, ut) => new OrbitToRemoteStationGeometry(
+                    PropagationTarget.Vessel(sample.VesselId, 2, sample.Orbit!.Value),
+                    PropagationFrame.CentredOn(1),
+                    new[] { new OccludingBody(2, munRadius) },
+                    new[] { station },
+                    600_000.0,
+                    system,
+                    new double?[] { null }),
+                propagator: system);
+            SilenceSample At(bool landed) => new SilenceSample("v", false, falling, landed, 2);
+
+            var deadline = policy.Evaluate(At(landed: false), ut: 0.0);
+
+            Assert.Equal(SilenceDeadlineBasis.NoEmergenceInWindow, deadline.Basis);
+            Assert.Equal(policy.Evaluate(At(landed: true), ut: 0.0).DurationSec, deadline.DurationSec);
+        }
+
+        /// <summary>After a load the first deadline is armed before any geometry can be built, and the sweep that follows has to be able to lengthen it.</summary>
+        [Fact]
+        public void ACraftFoundBlockedAfterALoadHasItsArmedDeadlineLengthened()
+        {
+            var ready = false;
+            var policy = new PredictedReacquisitionSilenceDeadlinePolicy(
+                (sample, ut) => ready ? new ConstantMarginGeometry(-1.0) : null);
+            var tracker = new SilenceTracker(policy.Evaluate);
+            var silent = new[] { Sample(Circular(3600.0)) };
+
+            tracker.Tick(silent, ut: 1_000.0);
+            Assert.Equal(1_000.0 + 5_400.0, tracker.TryGetState("v")!.DeadlineUt!.Value, 1);
+            ready = true;
+            tracker.Tick(silent, ut: 1_005.0);
+
+            var state = tracker.TryGetState("v")!;
+            Assert.Equal(SilenceDeadlineBasis.NoEmergenceInWindow, state.DeadlineBasis);
+            Assert.Equal(1_000.0 + OrbitalPeriodSilenceDeadlinePolicy.DefaultCeilingSec, state.DeadlineUt);
         }
 
         [Fact]
