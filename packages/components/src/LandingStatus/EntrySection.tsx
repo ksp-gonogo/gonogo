@@ -74,7 +74,12 @@ export function EntrySection({ entry }: Readonly<{ entry: Entry }>) {
   return (
     <Section>
       <SectionTitle>{received ? "Entry" : "Entry (predicted)"}</SectionTitle>
-      <Grid cols="auto 1fr" gap="label-value" rowGap="readout-row">
+      <Grid
+        data-grid-clipped=""
+        cols="auto 1fr"
+        gap="label-value"
+        rowGap="readout-row"
+      >
         {row("Peak heat", peakHeat, ({ heat }) =>
           heat ? (
             <>
@@ -111,15 +116,15 @@ export function EntrySection({ entry }: Readonly<{ entry: Entry }>) {
   );
 }
 
-/** Figures that stay on one line, so a narrow tile breaks a row between them and never inside one. */
+/** Figures that stay on one line beside their label, and break between each other once the tile is too narrow for that. */
 function Whole({ children }: { children: ReactNode }) {
-  return <span style={{ whiteSpace: "nowrap" }}>{children}</span>;
+  return <span data-grid-whole="">{children}</span>;
 }
 
 /** The mark of a row still predicted, at its end. */
 function Predicted({ children }: { children: ReactNode }) {
   return (
-    <HeldFigure kind="modelled" caption="predicted">
+    <HeldFigure data-grid-whole="" kind="modelled" caption="predicted">
       {children}
     </HeldFigure>
   );

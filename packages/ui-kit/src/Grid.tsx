@@ -49,6 +49,11 @@ export interface GridProps extends HTMLAttributes<HTMLDivElement> {
    * Fixed column template (e.g. `"120px 1fr 60px"`). Takes precedence over
    * `minColWidth` when both are set. `"auto 1fr"` is the label and value
    * template, which goes to one column where the two do not fit side by side.
+   *
+   * With that template, an element in a cell marked `data-grid-whole` stays on
+   * one line beside its label, and wraps once the grid is one column. Marking
+   * the grid itself `data-grid-clipped` keeps its cells clear of the panel's
+   * gutter, for a panel whose body cuts what runs into it.
    */
   cols?: string;
   /**
@@ -233,6 +238,39 @@ const labelValueStacks = css`
   ${NARROW_PANEL_QUERY} {
     &[data-grid-stacked] > * {
       overflow-wrap: normal;
+    }
+  }
+
+  & [data-grid-whole] {
+    white-space: nowrap;
+  }
+
+  &[data-grid-stacked] [data-grid-whole] {
+    display: inline-block;
+    white-space: normal;
+  }
+
+  /* A tile narrower than one figure breaks inside it. */
+  @container (width < 5rem) {
+    &[data-grid-stacked] [data-grid-whole] * {
+      white-space: normal;
+    }
+  }
+
+  /*
+   * The border counts once towards the width the columns need and once against
+   * the room they have, so half the gutter allowance takes all of it back.
+   */
+  &[data-grid-clipped] {
+    border-right: ${GUTTER_SPILL_PX / 2}px solid transparent;
+  }
+
+  &&&[data-grid-clipped][data-grid-stacked] {
+    border-right: 0;
+    margin-right: 0;
+
+    & > * {
+      overflow-wrap: anywhere;
     }
   }
 `;

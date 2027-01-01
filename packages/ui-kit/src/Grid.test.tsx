@@ -76,6 +76,31 @@ describe("Grid", () => {
     );
   });
 
+  it("keeps a marked figure on one line beside its label, and lets it wrap once stacked", async () => {
+    const figure = (
+      <Grid cols="auto 1fr" data-grid-clipped="">
+        <span>Peak heat</span>
+        <span>
+          <span data-grid-whole="">1358 °C, 49% of limit</span>
+        </span>
+      </Grid>
+    );
+    const space = async (needed: number) => {
+      let found = "";
+      await withStatedWidths(needed, 80, async () => {
+        const { unmount } = render(figure);
+        await measured();
+        found = getComputedStyle(
+          screen.getByText("1358 °C, 49% of limit"),
+        ).whiteSpace;
+        unmount();
+      });
+      return found;
+    };
+    expect(await space(60)).toBe("nowrap");
+    expect(await space(120)).toBe("normal");
+  });
+
   it("measures every label and value grid drawn in one pass in two layouts, however many there are", async () => {
     const rows = (value: string) =>
       ["a", "b", "c", "d", "e"].map((name) => (

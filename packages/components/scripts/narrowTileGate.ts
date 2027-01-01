@@ -61,4 +61,23 @@ export const NARROW_TILE_CONFIGS: WidgetRenderConfig[] = [
     mustFitWidth: "[data-figure], [data-unit]",
     mustBeVisible: { selector: "[data-figure]" },
   },
+  {
+    /* A phone's list draws the widget at 0.8, so half of a 390 px screen gives it 209 px. */
+    widgetId: "landing-status",
+    fixturesPath: `${FIXTURES}/landing-status`,
+    outPath: "renders/narrow-tiles/landing-status",
+    modes: [
+      tileModes(4, 30, 206),
+      tileModes(4, 30, 209),
+      tileModes(4, 30, 240),
+    ],
+    mustNotScrollSideways: true,
+  },
+  {
+    widgetId: "landing-status",
+    fixturesPath: `${FIXTURES}/landing-status`,
+    outPath: "renders/narrow-tiles/landing-status",
+    modes: [54, 62, 84, 119, 144].map((px) => tileModes(4, 30, px)),
+    mustFitWidth: "[data-grid-clipped] > *, [data-grid-clipped] [data-unit]",
+  },
 ];
