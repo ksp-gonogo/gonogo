@@ -545,9 +545,16 @@ export function useLandingModel(): LandingModel {
     landed,
   });
 
-  // A vacuum solution exists but even the optimal burn hits at `bestSpeedAtImpact`, which is not the same as a nominal committed burn (0 means it fits).
+  /*
+   * A vacuum solution exists but even the optimal burn hits at
+   * `bestSpeedAtImpact`, which is not the same as a nominal committed burn (0
+   * means it fits). Past a landing the prediction has behind it the solve
+   * starts from the ground at the speed the prediction came down at, which
+   * says what the prediction already said and nothing of the craft since.
+   */
   const noLandingVector =
     !landed &&
+    atLanding === undefined &&
     solution.state === "vacuum-solved" &&
     solution.bestSpeedAtImpact != null &&
     solution.bestSpeedAtImpact > 0.5;
