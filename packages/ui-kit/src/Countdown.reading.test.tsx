@@ -199,6 +199,89 @@ describe("Countdown under signal delay", () => {
   });
 });
 
+describe("Countdown, where one of the two figures is null", () => {
+  /** Current, and carried past the newest data received, with either figure null where nothing can state it. */
+  function carried(
+    observed: Value<"s"> | null,
+    modelled: Value<"s"> | null,
+  ): Reading<Value<"s">> {
+    const reading: Reading<Value<"s"> | null> = {
+      state: "observed",
+      value: observed,
+      atUt: AT,
+      reckoning: {
+        status: "available",
+        atUt: value("ut", 0),
+        beyondReceived: true,
+        modelled,
+        basis: "linear-dead-reckoning",
+      },
+    };
+    // The one cast: a topic field's reading can hold null, and its type drops it.
+    return reading as Reading<Value<"s">>;
+  }
+
+  it("draws the observation alone where the model has no figure", () => {
+    const { container } = render(
+      <Countdown value={carried(value("s", 90), null)} />,
+    );
+    expect(container.textContent).toBe("1min 30s");
+    expect(container.querySelector("[data-held-mark]")).toBeNull();
+  });
+
+  it("draws the model's figure with its mark, and claims no received one, where the observation is null", () => {
+    const { container } = render(
+      <Countdown value={carried(null, value("s", 42))} />,
+    );
+    expect(container.querySelector("[data-held]")?.textContent).toContain(
+      "42s",
+    );
+    expect(container.querySelector("[data-held-mark]")).not.toBeNull();
+    expect(
+      container.querySelector("[data-held]")?.getAttribute("data-tooltip"),
+    ).toBe("modelled to SCET");
+  });
+
+  it("draws the null token where neither has a figure", () => {
+    const { container } = render(<Countdown value={carried(null, null)} />);
+    expect(container.textContent).toBe(NULL_DISPLAY);
+  });
+
+  it("keeps the held observation, marked held, where the model has no figure", () => {
+    const { container } = render(
+      <Countdown
+        value={{
+          ...carried(value("s", 90), null),
+          state: "held",
+          asOfUt: AT,
+          grade: "held",
+        }}
+      />,
+    );
+    expect(container.textContent).toContain("1min 30s");
+    expect(container.querySelector('[data-reckoned="held"]')).not.toBeNull();
+  });
+
+  it("says a held model's figure is modelled and nothing more, where no observation is behind it", () => {
+    const { container } = render(
+      <Countdown
+        value={{
+          ...carried(null, value("s", 42)),
+          state: "held",
+          asOfUt: AT,
+          grade: "held",
+        }}
+      />,
+    );
+    expect(container.querySelector("[data-held]")?.textContent).toContain(
+      "42s",
+    );
+    expect(
+      container.querySelector("[data-held]")?.getAttribute("data-tooltip"),
+    ).toBe("modelled");
+  });
+});
+
 describe("Countdown's held caption", () => {
   it("reaches the accessibility tree, not only the hover", () => {
     const { container } = render(<Countdown value={frozen(value("s", 90))} />);

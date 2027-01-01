@@ -131,8 +131,8 @@ export const MODELLED_TO_SCET = "modelled to SCET";
  * What the model says a current reading's figure is at the instant it was
  * carried to, where that is later than the newest data received: the figure a
  * widget draws beside the observation with {@link ModelledAlongside}.
- * `undefined` everywhere else. Useful for showing the operator what a vessel's
- * state is estimated to be now. Used by {@link Countdown} and
+ * `undefined` everywhere else, including where the model has no figure. Useful
+ * for showing the operator what a vessel's state is estimated to be now. Used by {@link Countdown} and
  * {@link ModelledAlongside}.
  *
  * @category Unit
@@ -144,7 +144,8 @@ export function modelledBeyondReceived<Payload>(
   if (reading.value === undefined) return undefined;
   if (reading.reckoning.status !== "available") return undefined;
   if (!reading.reckoning.beyondReceived) return undefined;
-  return reading.reckoning.modelled;
+  /* A model that cannot state the figure carries `null` in its place, which is no model. */
+  return reading.reckoning.modelled ?? undefined;
 }
 
 /** The mark and its words for a held reading's observation. */
@@ -166,14 +167,15 @@ function heldCurrency<Unit extends string>(
       caption: null,
     };
   }
+  // A reading taken from a topic field can hold `null`, which its type drops.
   return {
     shown: input.value,
-    held: input.value !== undefined,
-    mark: input.value !== undefined ? "held" : null,
+    held: input.value != null,
+    mark: input.value != null ? "held" : null,
     isStatic: false,
     isDeterministic: false,
     caption:
-      input.value === undefined
+      input.value == null
         ? null
         : sayCurrency(heldWord(input.grade), input.asOfUt),
   };
@@ -217,6 +219,7 @@ export function resolveCurrency<Unit extends string>(
   if (
     options.drawsReckoning &&
     input.reckoning.status === "available" &&
+    input.reckoning.modelled != null &&
     (input.state === "observed" || input.state === "held") &&
     // An exact figure needs no model to carry it, so it is never drawn as one.
     !isDeterministicValue(input.value)
@@ -225,7 +228,7 @@ export function resolveCurrency<Unit extends string>(
     if (input.state === "held") {
       const held = heldCurrency(input);
       // The figure drawn is the model's, so it is marked as modelled, from the instant the observation stopped; with no observation behind it the model stands alone and says only that.
-      const modelAlone = input.value === undefined;
+      const modelAlone = input.value == null;
       const marked = held.held || modelAlone;
       const said = held.caption ?? (modelAlone ? "" : null);
       return {

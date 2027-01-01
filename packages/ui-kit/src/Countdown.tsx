@@ -62,7 +62,9 @@ export interface CountdownProps {
  * of the observation, so a countdown is always one figure wide. The mark comes
  * on when the two figures differ at the precision drawn, and goes off once they
  * have read the same for five seconds without a break, or at once when there is
- * no model. An absent value renders {@link NULL_DISPLAY}.
+ * no model. A model that states `null` is no model, and the observation is drawn
+ * alone. A `null` observation beside a model's figure draws the model's figure.
+ * An absent value renders {@link NULL_DISPLAY}.
  *
  * @category MissionDate
  */
@@ -81,21 +83,29 @@ export function Countdown({
       sign: clock,
     });
   const reading = carried != null && "state" in carried ? carried : undefined;
+  /*
+   * A delay reading is taken from a topic field, whose type drops `null`, yet it
+   * holds `null` where there is no route to state a delay for.
+   */
+  const observed: Value<"s"> | null | undefined = reading?.value;
   const modelled = modelledBeyondReceived(reading);
   const markedApart = useMarkedApart(
-    reading?.value === undefined || modelled === undefined
+    observed === undefined || modelled == null
       ? undefined
-      : standsApart(reading.value, modelled, writtenAs(format)),
+      : standsApart(observed, modelled, writtenAs(format)),
   );
-  if (reading?.value !== undefined && modelled !== undefined) {
-    if (!markedApart) {
-      return <>{format(reading.value)}</>;
-    }
+  if (observed !== undefined && modelled != null) {
+    const received = observed === null ? null : format(observed);
+    if (received !== null && !markedApart) return <>{received}</>;
     return (
       <HeldFigure
         data-held=""
         kind="modelled"
-        caption={`${MODELLED_TO_SCET}, last received ${format(reading.value)}`}
+        caption={
+          received === null
+            ? MODELLED_TO_SCET
+            : `${MODELLED_TO_SCET}, last received ${received}`
+        }
       >
         {format(modelled)}
       </HeldFigure>

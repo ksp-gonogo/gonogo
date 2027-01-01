@@ -1,4 +1,4 @@
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { type Reading, type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { resolveCurrency } from "./readingCurrency";
 
@@ -116,5 +116,27 @@ describe("resolveCurrency for a consumer that draws the reckoning", () => {
     });
     expect(resolved.shown).toEqual(value("m", 12));
     expect(resolved.held).toBe(false);
+  });
+
+  /** A topic field's reading can hold `null` where its type has none, so this casts once to build one. */
+  function nullModel(state: "observed" | "held"): Reading<Value<"m">> {
+    const observation = {
+      value: value("m", 12),
+      reckoning: { ...modelled(true), modelled: null },
+    };
+    const reading: Reading<Value<"m"> | null> =
+      state === "held"
+        ? { ...observation, state, asOfUt: value("ut", 1_000), grade: "held" }
+        : { ...observation, state, atUt: value("ut", 1_000) };
+    return reading as Reading<Value<"m">>;
+  }
+
+  it.each([
+    "observed",
+    "held",
+  ] as const)("draws an %s figure where the model states null in its place", (state) => {
+    const resolved = resolveCurrency(nullModel(state), drawsReckoning);
+    expect(resolved.shown).toEqual(value("m", 12));
+    expect(resolved.held).toBe(state === "held");
   });
 });
