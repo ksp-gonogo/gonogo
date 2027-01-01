@@ -42,7 +42,6 @@ export const RENDER_GATE_DEBT: ReadonlySet<string> = new Set<string>([
   "tracking-station|stress-modded-label|hitTargets",
   "tracking-station|stress-no-craft|hitTargets",
   "tracking-station|svgHtmlOverlaps",
-  "vessel-catalog|hitTargets",
   "warp-control|hitTargets",
 ]);
 
