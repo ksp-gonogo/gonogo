@@ -1,4 +1,4 @@
-import type { PlotEntry, PlotLayer, PlotPoint } from "@ksp-gonogo/sitrep-sdk";
+import type { PlotEntry, PlotLayer } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { slopeBand } from "./hazardVerdict";
@@ -39,11 +39,6 @@ import {
 /** Points along the ring and along the track. */
 const ZONE_STEPS = 72;
 const TRACK_STEPS = 64;
-/** The circle the craft looks through, which is the edge of the picture. */
-const CIRCLE: readonly PlotPoint[] = Array.from({ length: 121 }, (_, i) => {
-  const a = (i / 120) * 2 * Math.PI;
-  return { x: Math.cos(a), y: Math.sin(a) };
-});
 
 type Point = readonly [number, number];
 
@@ -61,7 +56,7 @@ export function buildVesselViewPlot(
     scene;
 
   // A reference fixed to the ground, laid over it: as the craft moves it slides across the view, which the colours alone do not show.
-  const { around: footprint } = circleOnGround(scene);
+  const { around: footprint, rim } = circleOnGround(scene);
   const xs = footprint.map(([x]) => x);
   const ys = footprint.map(([, y]) => y);
   const reference = groundLattice(
@@ -89,14 +84,21 @@ export function buildVesselViewPlot(
       )} field of view`,
     });
   }
-  layers.push({
-    kind: "series",
-    id: "frame",
-    points: CIRCLE,
-    tone: "caution",
-    emphasis: "bright",
-    weight: 2,
-    description: `the vessel's ${writeQuantity(value("°", fov), { decimals: 0 })} field of view`,
+  // The circle the craft looks through is an edge only where it falls on ground: against the sky the view has none.
+  rim.forEach((run, n) => {
+    layers.push({
+      kind: "series",
+      id: n === 0 ? "frame" : `frame-${n + 1}`,
+      points: run.map(([x, y]) => ({ x, y })),
+      tone: "caution",
+      emphasis: "bright",
+      weight: 2,
+      ...(n === 0
+        ? {
+            description: `the vessel's ${writeQuantity(value("°", fov), { decimals: 0 })} field of view`,
+          }
+        : {}),
+    });
   });
   if (skyline) layers.push(...skylineLayers(camera, skyline));
 

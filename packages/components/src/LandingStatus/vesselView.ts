@@ -708,6 +708,8 @@ export interface CircleOnGround {
   around: [number, number][];
   /** The edge itself: an unbroken run of ground for each stretch of the circle that falls on any, closed when it is whole. It breaks where a ridge cuts the view off and where the circle looks at the sky or past the survey. */
   edge: [number, number][][];
+  /** The same runs, point for point, where they lie on the circle in the craft's own view, whose radius is 1. */
+  rim: [number, number][][];
 }
 
 /** The circle followed along its rays to the ground. Beyond the survey nothing is known; with no survey the ground is level. */
@@ -716,10 +718,11 @@ export function circleOnGround(
 ): CircleOnGround {
   const { camera } = scene;
   const { eye } = camera;
-  const ray = (turn: number) => {
+  const onCircle = (turn: number): [number, number] => {
     const a = turn * 2 * Math.PI;
-    return camera.ray(Math.cos(a), Math.sin(a));
+    return [Math.cos(a), Math.sin(a)];
   };
+  const ray = (turn: number) => camera.ray(...onCircle(turn));
   const meets = (turn: number) => scene.meets(ray(turn));
   const leaves = (turn: number): [number, number] => {
     const d = ray(turn);
@@ -739,8 +742,9 @@ export function circleOnGround(
     Math.max(...met.map((p) => p[axis])) - Math.min(...met.map((p) => p[axis]));
   const stretch =
     met.length > 1 ? Math.max(extent(0), extent(1)) * EDGE_STRETCH : 0;
-  const runs: [number, number][][] = [[]];
-  const add = (p: Vec3) => runs[runs.length - 1].push([p[0], p[1]]);
+  const runs: { turn: number; at: Vec3 }[][] = [[]];
+  const add = (turn: number, at: Vec3) =>
+    runs[runs.length - 1].push({ turn, at });
   const follow = (
     from: number,
     a: Vec3 | null,
@@ -750,12 +754,12 @@ export function circleOnGround(
   ) => {
     if (!a && !b) return;
     if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) <= stretch) {
-      add(b);
+      add(to, b);
       return;
     }
     if (halvings === 0) {
       runs.push([]);
-      if (b) add(b);
+      if (b) add(to, b);
       return;
     }
     const mid = (from + to) / 2;
@@ -763,7 +767,7 @@ export function circleOnGround(
     follow(from, a, mid, m, halvings - 1);
     follow(mid, m, to, b, halvings - 1);
   };
-  if (hits[0]) add(hits[0]);
+  if (hits[0]) add(0, hits[0]);
   for (let i = 0; i < EDGE_RAYS; i++) {
     follow(turns[i], hits[i], turns[i + 1], hits[i + 1], EDGE_HALVINGS);
   }
@@ -772,7 +776,12 @@ export function circleOnGround(
     const last = runs.pop() ?? [];
     runs[0] = [...last, ...runs[0].slice(1)];
   }
-  return { around, edge: runs.filter((run) => run.length > 1) };
+  const drawn = runs.filter((run) => run.length > 1);
+  return {
+    around,
+    edge: drawn.map((run) => run.map(({ at }) => [at[0], at[1]])),
+    rim: drawn.map((run) => run.map(({ turn }) => onCircle(turn % 1))),
+  };
 }
 
 /**

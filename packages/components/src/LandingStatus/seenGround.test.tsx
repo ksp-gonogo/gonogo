@@ -142,6 +142,65 @@ describe("the view from the craft", () => {
   });
 });
 
+describe("the edge of the view from the craft", () => {
+  const edgeOf = (inputs: TouchdownInputs) =>
+    seriesOf(buildVesselViewPlot(inputs), "frame");
+  const onGround = (inputs: TouchdownInputs) => {
+    const scene = touchdownScene(inputs);
+    if (!scene) throw new Error("expected a view");
+    return ([x, y]: number[]) => scene.meets(scene.camera.ray(x, y)) != null;
+  };
+
+  it.each([
+    ["over surveyed ground", plain(900)],
+    ["with no survey", {}],
+  ])("is a whole circle, closed, looking straight down %s", (_, ground) => {
+    const edge = edgeOf(inputsAt(0, 500, ground));
+    expect(edge).toHaveLength(1);
+    expect(edge[0][0]).toEqual(edge[0].at(-1));
+    for (const [x, y] of edge[0]) expect(Math.hypot(x, y)).toBeCloseTo(1, 9);
+  });
+
+  it.each([
+    ["over surveyed ground", plain(3000)],
+    ["with no survey", {}],
+  ])("is open at the top where the circle looks past the ground %s", (_, ground) => {
+    const inputs = inputsAt(2000, 300, ground);
+    const edge = edgeOf(inputs);
+    const meets = onGround(inputs);
+    expect(edge).toHaveLength(1);
+    expect(edge[0].every(meets)).toBe(true);
+    // Nothing closes it: its two ends stand apart, one on each side of the sky.
+    const [first, last] = [edge[0][0], edge[0].at(-1) ?? []];
+    expect(Math.hypot(first[0] - last[0], first[1] - last[1])).toBeGreaterThan(
+      0.5,
+    );
+    // And it runs right up to where the ground ends.
+    const turns = Array.from({ length: 720 }, (_, i) => (i / 360) * Math.PI);
+    for (const a of turns) {
+      const p = [Math.cos(a), Math.sin(a)];
+      const nearest = Math.min(
+        ...edge[0].map(([x, y]) => Math.hypot(x - p[0], y - p[1])),
+      );
+      if (meets(p)) expect(nearest).toBeLessThan(0.04);
+    }
+  });
+
+  it("breaks where the map's edge breaks, run for run", () => {
+    const ridge = grid(1200, (x) => (Math.abs(x + 60) < 90 ? 160 : 0));
+    for (const inputs of [
+      inputsAt(500, 320, ridge),
+      inputsAt(2000, 300, plain(3000)),
+      inputsAt(0, 500, plain(900)),
+    ]) {
+      const map = seriesOf(buildTouchdownReticlePlot(inputs), "frame");
+      expect(edgeOf(inputs).map((run) => run.length)).toEqual(
+        map.map((run) => run.length),
+      );
+    }
+  });
+});
+
 describe("the ground the circle falls on, from above", () => {
   const extentOf = (drift: number, height: number, half: number) => {
     const plot = buildTouchdownReticlePlot(
