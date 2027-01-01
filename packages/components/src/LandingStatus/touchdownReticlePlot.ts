@@ -32,22 +32,13 @@ import {
 export { dispersionRadiusMeters } from "./touchdownInputs";
 
 /**
- * The touchdown map as a contributed plot: the ground the vessel sees, from above, heading up and locked to it. The circle the vessel looks through is followed to the ground, and the shape it falls in fills a set share of the map at each height, so the map closes in as the field of view narrows. Ground outside that shape, or hidden from the vessel, is not drawn at all; the ring, the site and the track are drawn the way the view draws them, over ground or none.
+ * The touchdown map as a contributed plot: the ground the vessel sees, from above, heading up and locked to it. The circle the vessel looks through is followed to the ground, and the map is fitted to the shape it falls in and the site, so it closes in as the field of view narrows. Ground outside that shape, or hidden from the vessel, is not drawn at all; the ring, the site and the track are drawn the way the view draws them, over ground or none.
  *
  * Bearings are marked round its edge in degrees, since heading up leaves north free to point anywhere, and the heading it points is written in the corner.
  */
 
-/** The share of the map's width the circle's ground fills at height, in the middle: most of it high up, more as the craft nears the ground, so the footprint and the marks read at the size the map is drawn and the last stretch is not a small square in a wide surround. */
-const MAP_SHARE_HIGH = 0.52;
-const MAP_SHARE_GROUND = 0.7;
-const MAP_SHARE_KNEE_M = 150;
-export function mapFootprintShare(heightMeters: number): number {
-  const h = Math.max(0, heightMeters);
-  return (
-    MAP_SHARE_GROUND -
-    ((MAP_SHARE_GROUND - MAP_SHARE_HIGH) * h) / (h + MAP_SHARE_KNEE_M)
-  );
-}
+/** The share of the map's width that the circle's ground and the site fill: the rest is the margin the bearings are written in. */
+export const MAP_FILL = 0.78;
 /** The least width of the map, metres, so a craft at the ground still has a map. */
 const MIN_MAP_METRES = 16;
 /** How far past the crash site the map reaches, as a multiple of its distance from the middle. */
@@ -78,16 +69,15 @@ export function buildTouchdownReticlePlot(
   const uOf = (x: number, y: number) => x * cos - y * sin;
   const vOf = (x: number, y: number) => x * sin + y * cos;
 
-  // The map is centred on where the circle falls.
+  // The map is fitted to where the circle falls and the site, so neither runs off it however far ahead the vessel looks.
   const { around: footprint, edge } = circleOnGround(scene);
-  const fu = footprint.map(([x, y]) => uOf(x, y));
-  const fv = footprint.map(([x, y]) => vOf(x, y));
-  const cu = (Math.min(...fu) + Math.max(...fu)) / 2;
-  const cv = (Math.min(...fv) + Math.max(...fv)) / 2;
-  const across = Math.max(
-    Math.max(...fu) - Math.min(...fu),
-    Math.max(...fv) - Math.min(...fv),
-  );
+  const held: readonly Point[] = [...footprint, [0, 0]];
+  const us = held.map(([x, y]) => uOf(x, y));
+  const vs = held.map(([x, y]) => vOf(x, y));
+  const [u0, u1] = [Math.min(...us), Math.max(...us)];
+  const [v0, v1] = [Math.min(...vs), Math.max(...vs)];
+  const cu = (u0 + u1) / 2;
+  const cv = (v0 + v1) / 2;
   // A crash site is shown with the prediction it is judged against, so the map opens wide enough to hold it.
   const impactReach = inputs.impact
     ? (() => {
@@ -97,19 +87,17 @@ export function buildTouchdownReticlePlot(
         return 2 * IMPACT_MARGIN * Math.hypot(uOf(x, y) - cu, vOf(x, y) - cv);
       })()
     : 0;
-  // Never wider than the survey: past its edge there is no ground to show, and the map would be mostly blank.
-  const width = Math.min(
-    Math.max(
-      MIN_MAP_METRES,
-      across / mapFootprintShare(scene.height),
-      impactReach,
-    ),
-    field
-      ? Math.max(
-          field.bounds.x1 - field.bounds.x0,
-          field.bounds.y1 - field.bounds.y0,
-        )
-      : Number.POSITIVE_INFINITY,
+  const surveyed = field
+    ? Math.max(
+        field.bounds.x1 - field.bounds.x0,
+        field.bounds.y1 - field.bounds.y0,
+      )
+    : Number.POSITIVE_INFINITY;
+  const width = Math.max(
+    MIN_MAP_METRES,
+    Math.max(u1 - u0, v1 - v0) / MAP_FILL,
+    // No wider than the survey for a crash site: past it there is no ground to show, and the map would be mostly blank.
+    Math.min(impactReach, surveyed),
   );
   const half = width / 2;
   /** A point of the ground, east and north of the site, on the map. */

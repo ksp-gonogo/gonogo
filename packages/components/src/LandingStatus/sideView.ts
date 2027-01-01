@@ -28,7 +28,7 @@ export const SIDE_VIEW_ASPECT = 2;
 /** Cells up the picture, and as many across each half of it: the relief layer's own resolution, so no cell is blended with the one beside it. */
 export const SIDE_VIEW_CELLS = 56;
 
-/** How far off the viewpoint stands, as a multiple of the longest of the craft's height over the site and most of its distance to it: far enough that near and far ground differ little in size. */
+/** How far off the viewpoint stands, as a multiple of the longest of the craft's height over the site, most of its distance to it, and the reach of the ground it sees: far enough that near and far ground differ little in size, and that none of the ground is behind the viewpoint. */
 const STAND_OFF = 3;
 const STAND_OFF_DRIFT_SHARE = 0.8;
 /** The least height the picture spans, metres: a craft on the ground still has ground about it. */
@@ -83,9 +83,16 @@ export function sideView(
   const forward: Vec3 = [-along[1] * upright, along[0] * upright, -fall];
   const up: Vec3 = [-along[1] * fall, along[0] * fall, upright];
   const drift = Math.hypot(craft[0], craft[1]);
+  const { around: footprint, edge } = circleOnGround(scene);
+  const reached = footprintAcross(footprint, headingDeg) / 2;
   const off =
     STAND_OFF *
-    Math.max(craft[2] - siteGround, drift * STAND_OFF_DRIFT_SHARE, MIN_SPAN_M);
+    Math.max(
+      craft[2] - siteGround,
+      drift * STAND_OFF_DRIFT_SHARE,
+      reached,
+      MIN_SPAN_M,
+    );
   const from: Vec3 = [
     craft[0] - forward[0] * off,
     craft[1] - forward[1] * off,
@@ -103,7 +110,6 @@ export function sideView(
     };
   };
 
-  const { around: footprint, edge } = circleOnGround(scene);
   const frame = frameAbout([
     { x: 0, y: 0 },
     project([0, 0, siteGround]),
@@ -214,7 +220,9 @@ function groundMet(
   const inside = field.across(from, way);
   if (!inside || level === 0) return null;
   const closing = field.steepest * level - way[2];
-  const least = (LEAST_STEP * field.cell) / level;
+  const least = (t: number) =>
+    (LEAST_STEP * field.cellAt(from[0] + way[0] * t, from[1] + way[1] * t)) /
+    level;
   const gap = (t: number) => {
     const g = field.at(from[0] + way[0] * t, from[1] + way[1] * t);
     return g == null ? null : from[2] + way[2] * t - g;
@@ -225,7 +233,7 @@ function groundMet(
     const over = gap(t);
     if (over == null) {
       above = null;
-      t += least;
+      t += least(t);
       continue;
     }
     if (over > 0) {
@@ -233,7 +241,7 @@ function groundMet(
       if (closing <= 0) return null;
       if (way[2] >= 0 && from[2] + way[2] * t > field.max) return null;
       above = t;
-      t += Math.max(least, over / closing);
+      t += Math.max(least(t), over / closing);
       continue;
     }
     if (above != null) {
@@ -250,7 +258,7 @@ function groundMet(
       if (shown(met)) return met;
     }
     above = null;
-    t += least;
+    t += least(t);
   }
   return null;
 }

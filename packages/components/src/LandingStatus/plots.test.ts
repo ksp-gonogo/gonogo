@@ -37,7 +37,7 @@ import type { TouchdownInputs as TouchdownViewInputs } from "./touchdownInputs";
 import {
   buildTouchdownReticlePlot,
   dispersionRadiusMeters,
-  mapFootprintShare,
+  MAP_FILL,
 } from "./touchdownReticlePlot";
 import { buildVesselViewPlot } from "./vesselViewPlot";
 
@@ -1524,24 +1524,34 @@ describe("touchdown map, the projection of the view", () => {
     expect(mean(true)).toBeGreaterThan(mean(false));
   });
 
-  it("fills the map's set share with the frame's footprint at each height, more of it near the ground", () => {
+  it("is fitted to the circle's ground and the site, at every height and angle", () => {
     for (const agl of [60, 200, 600]) {
-      const plot = buildTouchdownReticlePlot(
-        low({ aglMeters: agl, altitudeAsl: 100 + agl, driftMeters: 100 }),
-      );
-      const frame = plot?.layers.find((l) => l.id === "frame");
-      if (frame?.kind !== "series") throw new Error("expected the frame");
-      const xs = frame.points.map((p) => p.x);
-      const ys = frame.points.map((p) => p.y);
-      const across = Math.max(
-        Math.max(...xs) - Math.min(...xs),
-        Math.max(...ys) - Math.min(...ys),
-      );
-      const [x0, x1] = frameOf(plot).xDomain;
-      expect(across / (x1 - x0), `at ${agl} m`).toBeCloseTo(
-        mapFootprintShare(agl),
-        2,
-      );
+      for (const driftMeters of [0.01, 100, 350]) {
+        const plot = buildTouchdownReticlePlot(
+          low({ aglMeters: agl, altitudeAsl: 100 + agl, driftMeters }),
+        );
+        const frame = plot?.layers.find((l) => l.id === "frame");
+        const site = plot?.layers.find((l) => l.id === "site");
+        if (frame?.kind !== "series" || site?.kind !== "marker") {
+          throw new Error("expected the frame and the site");
+        }
+        const held = [...frame.points, site.at];
+        const xs = held.map((p) => p.x);
+        const ys = held.map((p) => p.y);
+        const [x0, x1] = frameOf(plot).xDomain;
+        const filled =
+          Math.max(
+            Math.max(...xs) - Math.min(...xs),
+            Math.max(...ys) - Math.min(...ys),
+          ) /
+          (x1 - x0);
+        const at = `at ${agl} m, ${driftMeters} m short`;
+        expect(filled, at).toBeGreaterThan(MAP_FILL - 0.05);
+        expect(filled, at).toBeLessThanOrEqual(MAP_FILL + 1e-6);
+        for (const v of [...xs, ...ys]) {
+          expect(Math.abs(v), at).toBeLessThan(x1);
+        }
+      }
     }
   });
 

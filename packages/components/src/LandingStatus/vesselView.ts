@@ -427,7 +427,14 @@ function marchGround(eye: Vec3, d: Vec3, field: HeightField): Vec3 | null {
       ? Math.min(inside[1], (eye[2] - field.min) / -d[2] + cell)
       : inside[1];
   let above: number | null = null;
-  for (let t = inside[0]; t <= end; t += Math.max(cell / 3, t * 0.01, 1)) {
+  // Stepped by the spacing of the ground it is over, so a fine grid about the site costs nothing out over a coarse one.
+  const step = (t: number) =>
+    Math.max(
+      field.cellAt(eye[0] + d[0] * t, eye[1] + d[1] * t) / 3,
+      t * 0.01,
+      1,
+    );
+  for (let t = inside[0]; t <= end; t += step(t)) {
     const gap = over(t);
     if (gap == null) {
       above = null;
@@ -522,7 +529,7 @@ export interface TouchdownScene {
   seen(p: Vec3): boolean;
   /** The first ground a line of sight from the camera meets, or null for the sky, ground past the horizon and ground not surveyed. */
   meets(way: Vec3): Vec3 | null;
-  /** Where a line of sight from the camera leaves the ground that is known, as a multiple of `way`, or null when it crosses none. */
+  /** Where a line of sight from the camera leaves the ground that is known, or passes the horizon if that is nearer, as a multiple of `way`; null when it crosses no known ground. */
   leaves(way: Vec3): number | null;
   /** Whether nothing stands between the craft and a point, in its circle or out of it: how a mark on the ground is drawn. */
   unhidden(p: Vec3): boolean;
@@ -666,10 +673,16 @@ export function touchdownScene(
       const length = Math.hypot(...sub(met, lens)) / Math.hypot(...way);
       return clear(way, length) ? met : null;
     },
-    leaves: (way) =>
-      (field
+    leaves(way) {
+      const known = field
         ? field.across(lens, way)
-        : acrossRectangle(lens, way, open))?.[1] ?? null,
+        : acrossRectangle(lens, way, open);
+      if (!known) return null;
+      const toHorizon =
+        Math.sqrt(Math.max(0, lens[2] - level) / curve.perSquareMetre) /
+        Math.hypot(way[0], way[1]);
+      return Math.min(known[1], toHorizon);
+    },
     unhidden,
     seen(p) {
       const at = camera.project(p);
@@ -691,7 +704,7 @@ const EDGE_STRETCH = 1 / 24;
 
 /** Where the circle the craft looks through falls on the ground, east and north of the site. */
 export interface CircleOnGround {
-  /** The ground each ray round the circle meets, one after another; a ray that meets none ends where it leaves the ground that is known, so a picture framed about these moves smoothly as the horizon comes into view. */
+  /** The ground each ray round the circle meets, one after another; a ray that meets none ends at the horizon, or where it leaves the ground that is known if that is nearer, so a picture framed about these moves smoothly as the horizon comes into view. */
   around: [number, number][];
   /** The edge itself: an unbroken run of ground for each stretch of the circle that falls on any, closed when it is whole. It breaks where a ridge cuts the view off and where the circle looks at the sky or past the survey. */
   edge: [number, number][][];

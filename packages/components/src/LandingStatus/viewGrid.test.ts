@@ -1,8 +1,10 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
+import { sideView } from "./sideView";
 import { type TouchdownReadings, touchdownInputsOf } from "./touchdownInputs";
 import {
   circleOnGround,
+  footprintAcross,
   heightField,
   joinedField,
   type SceneInputs,
@@ -137,6 +139,25 @@ describe("two squares read as one", () => {
   it("is crossed from the first edge a line meets to the last", () => {
     expect(joined.across([-1_000, 0, 50], [1, 0, 0])).toEqual([500, 3_050]);
     expect(joined.across([0, 5_000, 50], [1, 0, 0])).toBeNull();
+  });
+});
+
+describe("the side view of a craft low over ground it sees far along", () => {
+  it("is no larger than the ground in it, with the viewpoint clear of that ground", () => {
+    const low: SceneInputs = {
+      ...shallow,
+      driftMeters: 200,
+      altitudeAsl: ground(0, 0) + 30,
+      aglMeters: 30,
+      siteHeights: Array<number>(SIZE * SIZE).fill(ground(0, 0)),
+      siteHeightsExtentMeters: 12_000,
+    };
+    const scene = sceneOf(low);
+    const view = sideView(scene, 70);
+    if (!view) throw new Error("expected a side view");
+    const reach = footprintAcross(circleOnGround(scene).around, 70);
+    expect(reach).toBeGreaterThan(2_000);
+    expect(view.frame.x1 - view.frame.x0).toBeLessThan(2 * reach);
   });
 });
 

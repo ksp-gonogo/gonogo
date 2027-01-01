@@ -68,6 +68,8 @@ const GROUND_FIGURES = [
   "viewHeights",
   "viewHeightsSize",
   "viewHeightsExtentMeters",
+  "viewHeightsEastMeters",
+  "viewHeightsNorthMeters",
   "hasOcean",
   "bodyRadiusMeters",
   "zoneRadiusMeters",
