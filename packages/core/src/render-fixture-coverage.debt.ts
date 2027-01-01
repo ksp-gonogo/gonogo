@@ -36,6 +36,8 @@ export const COINCIDENTAL: readonly string[] = [
   "packages/components/src/LandingStatus#share",
   // `prediction?.bounds?.hi`, how far a carried altitude may be out, not a part's box in `vessel.parts`
   "packages/components/src/LandingStatus#bounds",
+  // `layer.description?.split(URGENCY_JOIN)[0]`, a plotted line's words for a screen reader, not a payload field
+  "packages/components/src/LandingStatus#description",
   /*
    * `payload.kind === "button"` in the widget's `useActionInput` handler: a
    * SERIAL INPUT discriminant, not a telemetry field. It had no payload field

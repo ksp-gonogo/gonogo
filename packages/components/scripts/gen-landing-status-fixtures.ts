@@ -28,11 +28,13 @@ import {
 } from "./landingAtmosphereModel";
 import {
   coneFootprint,
+  DEG,
   type Frame,
   greatCircleMeters,
   groundTrackDistances,
   groundTrackElevations,
   horizonAngles,
+  R,
   type Relief,
   roundedScene,
   SITE_GRID_SIZE,
@@ -202,6 +204,79 @@ const MUN: Array<{
   },
 ];
 
+/** How much wider than the circle the square of ground read over it is, the cell at which the site's own square is fine enough, and how much coarser than the circle's it may be: `Margin`, `FineCellMeters` and `CoarseToStart` in `LandingViewGrid`. */
+const VIEW_MARGIN = 1.15;
+const FINE_CELL_M = 10;
+const COARSE_TO_START = 1.5;
+/** How many rays round the circle are followed to the ground. */
+const VIEW_RAYS = 64;
+
+/** Where the circle the craft sees falls on ground level with the site, metres east and north of it, one point per ray; a ray over the horizon ends at the horizon. Mirrors `LandingViewGrid.Seen`. */
+function viewOnGround(
+  drift: number,
+  height: number,
+): { east: number; north: number }[] {
+  const bend = 1 / (2 * R);
+  const down = -bend * drift * drift - height;
+  const length = Math.hypot(drift, down);
+  const [ahead, rise] = [drift / length, down / length];
+  const fov = 20 + (50 * height) / (height + 1500);
+  const tan = Math.tan((fov / 2) * DEG);
+  return Array.from({ length: VIEW_RAYS }, (_, i) => {
+    const turn = (2 * Math.PI * i) / VIEW_RAYS;
+    const [across, up] = [tan * Math.cos(turn), tan * Math.sin(turn)];
+    const along = ahead - up * rise;
+    const climb = rise + up * ahead;
+    const level = along * along + across * across;
+    const root = climb * climb - 4 * bend * level * height;
+    const reach =
+      climb < 0 && root >= 0
+        ? (2 * height) / (-climb + Math.sqrt(root))
+        : Math.sqrt(height / (bend * level));
+    return { east: reach * along - drift, north: -reach * across };
+  });
+}
+
+/**
+ * The square of ground read over the circle the craft sees, as the landing
+ * group sends it, or nothing where the square about the site holds the circle
+ * finely enough. Mirrors `LandingViewGrid` for a craft flying due east along the
+ * equator, over ground level with the site.
+ */
+function viewGrid(flight: Json, landing: Json): Json {
+  const height = numberAt(flight, "altitudeTerrain");
+  if (height <= 0) return {};
+  const siteElevation = numberAt(landing, "predictedTerrainElevation");
+  const siteLongitude = numberAt(landing, "predictedLongitude");
+  const ring = viewOnGround(
+    (siteLongitude - numberAt(flight, "longitude")) * DEG * R,
+    height,
+  );
+  const east = ring.map((at) => at.east);
+  const [west, far] = [Math.min(...east), Math.max(...east)];
+  // The circle is as wide to the north of the equator as to the south.
+  const across = Math.max(...ring.map((at) => at.north));
+  const middleEast = (west + far) / 2;
+  const rim = 1 - 1 / SITE_GRID_SIZE;
+  const half = (Math.max((far - west) / 2, across) * VIEW_MARGIN) / rim;
+  const siteHalf = numberAt(landing, "siteHeightsExtentMeters") / 2;
+  const held =
+    Math.max(-west, far, across) <= siteHalf * rim &&
+    ((2 * siteHalf) / SITE_GRID_SIZE <= FINE_CELL_M ||
+      siteHalf <= COARSE_TO_START * half);
+  if (held) return {};
+  return roundedScene({
+    viewHeights: siteGridHeights(half, siteElevation, undefined, {
+      east: middleEast,
+      north: 0,
+    }),
+    viewHeightsSize: SITE_GRID_SIZE,
+    viewHeightsExtentMeters: 2 * half,
+    viewHeightsLatitude: 0,
+    viewHeightsLongitude: siteLongitude + middleEast / R / DEG,
+  });
+}
+
 function munScenes(): GeneratedScene[] {
   return MUN.map(({ scenario, oneWay, notes, frame, thrustBuildUp }) => {
     const fixture = withBodyFigures(
@@ -212,6 +287,11 @@ function munScenes(): GeneratedScene[] {
       recordAt(emitOf(fixture, "vessel.propulsion"), "value").thrustBuildUp =
         structuredClone(thrustBuildUp);
     }
+    const landing = recordAt(emitOf(fixture, "vessel.landing"), "value");
+    Object.assign(
+      landing,
+      viewGrid(recordAt(emitOf(fixture, "vessel.flight"), "value"), landing),
+    );
     return { path: `__fixtures__/${scenario}.json`, fixture };
   });
 }

@@ -596,18 +596,19 @@ export function groundTrackElevations(
   );
 }
 
-/** The site grid's heights, row by row from the northern row, west to east, around the site. */
+/** A square grid's heights, row by row from the northern row, west to east, about `middle`, metres from the site; about the site itself when left out. */
 export function siteGridHeights(
   halfExtentMeters: number,
   siteElevation: number,
   relief: Relief = DEFAULT_RELIEF,
+  middle: { east: number; north: number } = { east: 0, north: 0 },
 ): number[] {
   const cell = (2 * halfExtentMeters) / SITE_GRID_SIZE;
   const heights: number[] = [];
   for (let row = 0; row < SITE_GRID_SIZE; row++) {
-    const north = halfExtentMeters - (row + 0.5) * cell;
+    const north = middle.north + halfExtentMeters - (row + 0.5) * cell;
     for (let col = 0; col < SITE_GRID_SIZE; col++) {
-      const east = -halfExtentMeters + (col + 0.5) * cell;
+      const east = middle.east - halfExtentMeters + (col + 0.5) * cell;
       heights.push(
         siteElevation + relief(east, north, cell) - relief(0, 0, cell),
       );

@@ -342,6 +342,7 @@ describe("how many plots Landing Status shows", () => {
     const SITE = DESCENT["vessel.landing"] as {
       predictedLongitude: number;
       siteHeights: number[];
+      viewHeights: number[];
       groundTrackElevations: number[];
     };
     const LOW = at(20);
@@ -364,6 +365,7 @@ describe("how many plots Landing Status shows", () => {
       ...LOW,
       ...WITH("vessel.landing", {
         siteHeights: sea(SITE.siteHeights),
+        viewHeights: sea(SITE.viewHeights),
         groundTrackElevations: sea(SITE.groundTrackElevations),
       }),
     };
