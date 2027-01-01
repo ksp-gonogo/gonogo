@@ -62,6 +62,11 @@ function docOf(node) {
   return parts.join("\n\n");
 }
 
+/** `deprecated: true` for a declaration tagged `@deprecated`, and nothing otherwise. */
+function deprecationOf(node) {
+  return ts.getJSDocDeprecatedTag(node) ? { deprecated: true } : {};
+}
+
 /** `Value<"m">` -> `m`, for the one generic whose argument is the unit token. */
 function unitArgument(node, owner) {
   const args = node.typeArguments ?? [];
@@ -222,6 +227,7 @@ export function readContract(path) {
       interfaces.set(name, {
         name,
         description: docOf(statement),
+        ...deprecationOf(statement),
         typeParameters: (statement.typeParameters ?? []).map(
           (p) => p.name.text,
         ),
@@ -259,6 +265,7 @@ export function readContract(path) {
               name: field,
               optional: member.questionToken !== undefined,
               description: docOf(member),
+              ...deprecationOf(member),
               type: parseTypeNode(member.type, `${name}.${field}`),
             };
           }),
@@ -270,6 +277,7 @@ export function readContract(path) {
       enums.set(name, {
         name,
         description: docOf(statement),
+        ...deprecationOf(statement),
         members: statement.members.map((member) => ({
           name: member.name.getText(file),
           value: enumValue(member, name, file),

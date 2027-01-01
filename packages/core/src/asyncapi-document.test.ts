@@ -436,6 +436,13 @@ describe("asyncapi.yaml", () => {
     ).toBeGreaterThan(100);
   });
 
+  it("marks a schema deprecated where the contract type is, and no other", () => {
+    const schemas = document.components.schemas;
+    expect(schemas.RecoveryRecent).toHaveProperty("deprecated", true);
+    expect(schemas.RecoveryReport).toBeDefined();
+    expect(schemas.RecoveryReport).not.toHaveProperty("deprecated");
+  });
+
   describe("the <internal> prose convention", () => {
     /**
      * The gate that keeps maintainer rationale off the published surface.

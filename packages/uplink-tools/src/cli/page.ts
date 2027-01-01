@@ -22,12 +22,14 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { readUplinkDeclaration } from "@ksp-gonogo/sitrep-sdk/uplink-manifest";
+import { createIndexReader, SDK_PACKAGE } from "../check/index-reader";
 import { PAGE_WRITE_ENV } from "../page-write-env";
 import {
   buildClientlessReadme,
   pageRoot,
   README_GENERATED_MARKER,
 } from "../render/docs";
+import { WIDGET_RECORDS_FILE } from "../render/widgetRecord";
 import { findUplinkDir } from "./bake";
 import { parseFlags } from "./flags";
 
@@ -38,7 +40,8 @@ export const PAGE_USAGE = `uplink-tools page [options]
   the test that holds the page check, and only that one, with the check writing
   the page instead of comparing it, so the client's dependencies must be
   installed and the rest of the client's tests may be failing. It says which
-  files it wrote. The pictures under docs/assets are left alone: docs renders
+  files it wrote. A widget that declares a deprecated Topic is warned about,
+  with what to read instead. The pictures under docs/assets are left alone: docs renders
   those.
 
   An Uplink with no client package gets its README alone, written from
@@ -149,7 +152,53 @@ export function page(
       ? `page: wrote ${wrote.join(", ")}`
       : "page: the README, gonogo-uplink.json, docs/widgets.json and docs/spec.json already match what the client registers. Nothing written.",
   );
+  warnOfDeprecatedTopics(clientDir);
   return 0;
+}
+
+/**
+ * One warning for each deprecated Topic a widget declares, read from the
+ * records the run left in `docs/widgets.json` and the installed sdk's list. An
+ * sdk that lists none, or a client with no records, says nothing.
+ */
+function warnOfDeprecatedTopics(clientDir: string): void {
+  const deprecated = createIndexReader().lookup(
+    SDK_PACKAGE,
+    join(clientDir, "package.json"),
+  ).index?.deprecatedTopics;
+  const records = join(clientDir, WIDGET_RECORDS_FILE);
+  if (!deprecated || !existsSync(records)) return;
+  for (const { id, topics } of declaredTopicsIn(records)) {
+    for (const topic of topics) {
+      if (!Object.hasOwn(deprecated, topic)) continue;
+      console.warn(
+        `page: warning: widget ${id} declares ${topic}, which is deprecated. ${deprecated[topic]}`,
+      );
+    }
+  }
+}
+
+/** Each widget in a records file with the Topics it declares. An entry with no id, or a list that is not one, is left out. */
+function declaredTopicsIn(path: string): { id: string; topics: string[] }[] {
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  return listAt(parsed, "widgets").flatMap((widget) => {
+    const id = fieldOf(widget, "id");
+    if (typeof id !== "string") return [];
+    const topics = [
+      ...listAt(widget, "channels"),
+      ...listAt(widget, "optionalChannels"),
+    ].filter((topic) => typeof topic === "string");
+    return [{ id, topics }];
+  });
+}
+
+function fieldOf(value: unknown, key: string): unknown {
+  return Object.entries(value ?? {}).find(([name]) => name === key)?.[1];
+}
+
+function listAt(value: unknown, key: string): unknown[] {
+  const list = fieldOf(value, key);
+  return Array.isArray(list) ? list : [];
 }
 
 /** The files the page check writes, relative to the client. The README sits at the Uplink's root, above it. */

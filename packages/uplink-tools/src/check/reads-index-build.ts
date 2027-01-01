@@ -1,5 +1,11 @@
-import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import type * as TS from "typescript";
 import {
   createIndexReader,
@@ -259,6 +265,15 @@ export async function writeReadsIndex(
       `${options.packageName} has reads the index cannot name:\n  ${problems.join("\n  ")}\n` +
         "Write `// gonogo:reads <topic id or family pattern>` on the line above each call, naming what it reads.",
     );
+  }
+  const deprecated = join(
+    options.packageDir,
+    "src",
+    "__generated__",
+    "deprecated-topics.json",
+  );
+  if (existsSync(deprecated)) {
+    index.deprecatedTopics = JSON.parse(readFileSync(deprecated, "utf8"));
   }
   mkdirSync(dirname(options.outFile), { recursive: true });
   const temp = `${options.outFile}.tmp`;

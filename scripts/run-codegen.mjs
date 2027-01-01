@@ -48,6 +48,7 @@ export const CODEGEN_STEPS = [
     outputs: [
       "mod/sitrep-sdk/src/__generated__/contract.ts",
       "mod/sitrep-sdk/src/__generated__/topic-map.ts",
+      "mod/sitrep-sdk/src/__generated__/deprecated-topics.json",
       "mod/sitrep-sdk/src/__generated__/units.ts",
       "mod/sitrep-sdk/src/__generated__/units.json",
       "mod/sitrep-sdk/src/__generated__/control-channels.ts",

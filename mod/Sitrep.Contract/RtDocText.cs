@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -66,6 +67,16 @@ public static class RtDocText
     /// </summary>
     public const string CategoryDescriptionElement = "categoryDescription";
 
+    /// <summary>
+    /// The element that retires a declaration, written beside its
+    /// <c>summary</c> as what to read instead and when it goes, and emitted as
+    /// the TSDoc <c>@deprecated</c> tag.
+    /// </summary>
+    public const string DeprecatedElement = "deprecated";
+
+    /// <summary>How many <c>deprecated</c> elements have been carried this run.</summary>
+    public static int DeprecationsCarried { get; private set; }
+
     /// <summary>How many <c>category</c> elements have been carried this run.</summary>
     public static int CategoriesCarried { get; private set; }
 
@@ -109,9 +120,20 @@ public static class RtDocText
     /// </summary>
     public static List<string> ToDocLines(
         string summaryXml, Func<string, string> renderCref, out string? category,
-        out List<string> categoryDescription)
+        out List<string> categoryDescription) =>
+        ToDocLines(summaryXml, renderCref, out category, out categoryDescription, out _);
+
+    /// <summary>
+    /// The doc lines for one summary body, with its <c>categoryDescription</c>
+    /// and its <c>deprecated</c> note in the same form, each empty when it has
+    /// none.
+    /// </summary>
+    public static List<string> ToDocLines(
+        string summaryXml, Func<string, string> renderCref, out string? category,
+        out List<string> categoryDescription, out List<string> deprecated)
     {
-        var paragraphs = Parse(summaryXml, renderCref, out var stripped, out category, out var described);
+        var paragraphs = Parse(
+            summaryXml, renderCref, out var stripped, out category, out var described, out var retired);
         if (stripped > 0 && paragraphs.Count == 0)
         {
             throw new InvalidOperationException(
@@ -130,7 +152,21 @@ public static class RtDocText
         }
         categoryDescription = Lines(described);
         if (categoryDescription.Count > 0) CategoryDescriptionsCarried++;
+        deprecated = Lines(retired);
+        if (deprecated.Count > 0) DeprecationsCarried++;
         return Lines(paragraphs);
+    }
+
+    /// <summary>
+    /// The doc lines for the inner XML of one element, translated as a summary
+    /// is and left out of this run's counts.
+    /// </summary>
+    public static List<string> PlainLines(string innerXml, Func<string, string> renderCref)
+    {
+        var strippedBefore = InternalBlocksStripped;
+        var lines = Lines(Parse(innerXml, renderCref, out _, out _, out _, out _));
+        InternalBlocksStripped = strippedBefore;
+        return lines;
     }
 
     private static List<string> Lines(List<Paragraph> paragraphs)
@@ -150,7 +186,7 @@ public static class RtDocText
 
     private static List<Paragraph> Parse(
         string summaryXml, Func<string, string> renderCref, out int stripped, out string? category,
-        out List<Paragraph> described)
+        out List<Paragraph> described, out List<Paragraph> retired)
     {
         stripped = 0;
         category = null;
@@ -159,8 +195,11 @@ public static class RtDocText
         var summaryParagraphs = new List<Paragraph>();
         var descriptionParagraphs = new List<Paragraph>();
         var describing = false;
+        var deprecationParagraphs = new List<Paragraph>();
+        var retiring = false;
+        var retiredSeen = false;
         // Where a finished paragraph goes: the summary, or the page description
-        // while inside a `categoryDescription`.
+        // or deprecation note while inside that element.
         var paragraphs = summaryParagraphs;
         var sb = new StringBuilder();
         var closers = new Stack<string>();
@@ -285,6 +324,25 @@ public static class RtDocText
                             break;
                         }
 
+                        if (name == DeprecatedElement)
+                        {
+                            if (retiredSeen)
+                            {
+                                throw new InvalidOperationException(
+                                    "codegen (docs): a declaration carries two <" + DeprecatedElement
+                                    + ">s; it is retired once. The summary began: " + Excerpt(summaryXml));
+                            }
+                            retiredSeen = true;
+                            Flush();
+                            if (!empty)
+                            {
+                                retiring = true;
+                                paragraphs = deprecationParagraphs;
+                            }
+                            afterTag = false;
+                            break;
+                        }
+
                         if (afterTag && sb.Length > 0 && !char.IsWhiteSpace(sb[sb.Length - 1]))
                             sb.Append(' ');
                         afterTag = empty;
@@ -355,6 +413,14 @@ public static class RtDocText
 
                     case XmlNodeType.EndElement:
                     {
+                        if (retiring && reader.Name.ToLowerInvariant() == DeprecatedElement)
+                        {
+                            Flush();
+                            retiring = false;
+                            paragraphs = summaryParagraphs;
+                            afterTag = false;
+                            break;
+                        }
                         if (describing && reader.Name.ToLowerInvariant() == CategoryDescriptionElement.ToLowerInvariant())
                         {
                             Flush();
@@ -389,6 +455,13 @@ public static class RtDocText
         }
 
         Flush();
+        if (retiredSeen && deprecationParagraphs.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "codegen (docs): an empty <" + DeprecatedElement + "> says nothing about what to read "
+                + "instead. The summary began: " + Excerpt(summaryXml));
+        }
+        retired = deprecationParagraphs;
         described = descriptionParagraphs;
         stripped = strippedHere;
         InternalBlocksStripped += strippedHere;
@@ -473,12 +546,12 @@ public static class RtDocText
 
     /// <summary>
     /// Folds each member's <c>remarks</c> into its <c>summary</c> as a trailing
-    /// paragraph, and moves its <c>category</c> and <c>categoryDescription</c>
-    /// inside the summary, in a sibling copy of the doc file, and registers that
+    /// paragraph, and moves its <c>category</c>, <c>categoryDescription</c> and
+    /// <c>deprecated</c> inside the summary, in a sibling copy of the doc file, and registers that
     /// copy so RT reads it.
     ///
     /// <para>RT parses <c>remarks</c> and then never emits it, and does not read
-    /// <c>category</c> or <c>categoryDescription</c> at all: only
+    /// <c>category</c>, <c>categoryDescription</c> or <c>deprecated</c> at all: only
     /// <c>Summary.Text</c> reaches a generated declaration.</para>
     ///
     /// <para>Registered through <c>AdditionalDocumentationPathes</c> rather than
@@ -504,7 +577,8 @@ public static class RtDocText
             var remarks = member.Element("remarks");
             var category = member.Element(CategoryElement);
             var categoryDescription = member.Element(CategoryDescriptionElement);
-            if (remarks == null && category == null && categoryDescription == null) continue;
+            var deprecated = member.Elements(DeprecatedElement).ToList();
+            if (remarks == null && category == null && categoryDescription == null && deprecated.Count == 0) continue;
             var summary = member.Element("summary");
             if (summary == null)
             {
@@ -527,6 +601,11 @@ public static class RtDocText
             {
                 categoryDescription.Remove();
                 summary.Add(categoryDescription);
+            }
+            foreach (var note in deprecated)
+            {
+                note.Remove();
+                summary.Add(note);
             }
             members.Add(member);
         }

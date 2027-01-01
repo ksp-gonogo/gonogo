@@ -73,11 +73,19 @@ function classifyEnum(declaration) {
   return ordinal ? "ordinal" : "bitmask";
 }
 
+// A `$ref` ignores its siblings, so the mark is wrapped beside a bare one as prose is.
+function deprecate(schema) {
+  return schema.$ref === undefined
+    ? { ...schema, deprecated: true }
+    : { deprecated: true, allOf: [schema] };
+}
+
 function enumSchema(declaration) {
   if (declaration.stringValued) return stringEnumSchema(declaration);
   const kind = classifyEnum(declaration);
   const schema = { type: "integer" };
   if (declaration.description) schema.description = declaration.description;
+  if (declaration.deprecated) schema.deprecated = true;
   schema["x-sitrep-enum-kind"] = kind;
 
   if (kind === "bitmask") {
@@ -254,6 +262,7 @@ export class SchemaBuilder {
   objectSchema(declaration) {
     const schema = { type: "object" };
     if (declaration.description) schema.description = declaration.description;
+    if (declaration.deprecated) schema.deprecated = true;
     const required = [];
     const properties = {};
     for (const field of declaration.fields) {
@@ -289,7 +298,8 @@ export class SchemaBuilder {
       this.typeSchema(field.type, `${owner}.${field.name}`),
       this.units[owner]?.[field.name],
     );
-    const schema = this.decorate(base, field.description, field.optional);
+    const decorated = this.decorate(base, field.description, field.optional);
+    const schema = field.deprecated ? deprecate(decorated) : decorated;
     const title = this.names[owner]?.[field.name];
     if (title === undefined) return schema;
     // A `$ref` ignores its siblings, so a title beside a bare one is wrapped the way `decorate` wraps prose.

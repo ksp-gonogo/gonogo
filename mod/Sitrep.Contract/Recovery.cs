@@ -268,6 +268,10 @@ public class RecoveryCrewEntry
 /// dictionary, so JsonWriter never sees this POCO.
 /// </internal>
 /// </summary>
+/// <deprecated>
+/// Removed at the next major version. Read <c>recovery.lastSummary</c>
+/// instead, which is published only once a recovery is on record.
+/// </deprecated>
 /// <category>Flights</category>
 [SitrepContract]
 #if SITREP_CODEGEN

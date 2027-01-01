@@ -9836,6 +9836,8 @@ export interface RecoveryCrewEntry
 * `RecoveryReport` on `recovery.lastSummary`. It is true from the first
 * recovery of a real craft and is not published before one.
 *
+* @deprecated Removed at the next major version. Read `recovery.lastSummary` instead,
+* which is published only once a recovery is on record.
 * @category Flights
 */
 export interface RecoveryRecent

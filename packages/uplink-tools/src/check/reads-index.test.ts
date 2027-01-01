@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -8,7 +15,7 @@ import {
   loadTypeScript,
   type TypeScript,
 } from "./program";
-import { buildReadsIndex } from "./reads-index-build";
+import { buildReadsIndex, writeReadsIndex } from "./reads-index-build";
 import { declarationRules } from "./rules/declarations";
 import { scanClient } from "./scan";
 
@@ -134,6 +141,37 @@ registerComponent({ id: "w", component: Widget });
 
 const readsOf = (scan: ReturnType<typeof clientFor>) =>
   scan.widgets[0].reads.map((r) => r.id ?? r.family).sort();
+
+describe("the index of a package whose contract retires a Topic", () => {
+  it("lists each deprecated Topic with what to read instead", async () => {
+    const root = workspace();
+    const note = "Read `new.topic` instead.";
+    put(root, {
+      "tsconfig.json": TSCONFIG,
+      "src/index.ts": "export const nothing = 0;\n",
+      "src/__generated__/deprecated-topics.json": JSON.stringify({
+        "old.topic": note,
+      }),
+    });
+    symlinkSync(
+      join(import.meta.dirname, "..", "..", "node_modules"),
+      join(root, "node_modules"),
+    );
+
+    const index = await writeReadsIndex({
+      packageDir: root,
+      packageName: "@ksp-gonogo/fake-kit",
+      entries: ["src/index.ts"],
+      outFile: join(root, "dist", "reads-index.json"),
+    });
+
+    expect(index.deprecatedTopics).toEqual({ "old.topic": note });
+    expect(
+      JSON.parse(readFileSync(join(root, "dist", "reads-index.json"), "utf8"))
+        .deprecatedTopics,
+    ).toEqual({ "old.topic": note });
+  });
+});
 
 describe("a client reading a published package through its index", () => {
   it("takes the reads, commands and families an entry lists", () => {

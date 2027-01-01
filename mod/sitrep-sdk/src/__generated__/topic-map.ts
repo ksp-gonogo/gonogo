@@ -243,7 +243,11 @@ export interface GeneratedTopicPayloadMap {
   "mode.state": ModeStateModel;
   /** The active vessel's rolled-up electric-charge production. */
   "parts.power": PartsPower;
-  /** The payload for the `recovery.hasRecent` channel: one flag saying a vessel recovery is on record for the current save, published beside `RecoveryReport` on `recovery.lastSummary`. */
+  /**
+   * The payload for the `recovery.hasRecent` channel: one flag saying a vessel recovery is on record for the current save, published beside `RecoveryReport` on `recovery.lastSummary`.
+   *
+   * @deprecated Removed at the next major version. Read `recovery.lastSummary` instead, which is published only once a recovery is on record.
+   */
   "recovery.hasRecent": RecoveryRecent;
   /** The payload for the `recovery.lastSummary` channel: the most recent vessel recovery in the current save, as KSP's mission recovery dialog reports it. */
   "recovery.lastSummary": RecoveryReport;

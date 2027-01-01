@@ -39,6 +39,8 @@ export interface ReadsIndex {
   /** Reads that arrive through the named hook or component rather than the widget's own code. */
   frameworkReads: Record<string, string[]>;
   entries: Record<string, ReadsIndexEntry>;
+  /** Each Topic the package's contract retires, with what to read instead. Absent when it retires none. */
+  deprecatedTopics?: Record<string, string>;
 }
 
 export interface IndexLookup {

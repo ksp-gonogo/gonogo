@@ -1710,8 +1710,10 @@ public static class RtConfig
     /// </param>
     /// <param name="documentationPath">
     /// The compiler's XML documentation file. When given, each row carries the
-    /// first sentence of its payload type's summary. A payload type with no
-    /// summary leaves its row bare.
+    /// first sentence of its payload type's summary, and its <c>deprecated</c>
+    /// note when it has one. A payload type with neither leaves its row bare.
+    /// The deprecated Topics and their notes are also written beside the map, as
+    /// <c>deprecated-topics.json</c>, which is absent when there are none.
     /// </param>
     public static void EmitTopicMap(
         string outPath,
@@ -1721,6 +1723,8 @@ public static class RtConfig
     {
         var docs = ReadFieldSummaries(documentationPath);
         var descriptions = new Dictionary<string, string>(StringComparer.Ordinal);
+        var notes = ReadDeprecationNotes(documentationPath);
+        var deprecated = new SortedDictionary<string, string>(StringComparer.Ordinal);
         CheckReservedFieldNames(assembly ?? typeof(RtConfig).Assembly, reservedFieldDebt);
 
         var entries = new List<KeyValuePair<string, string>>();
@@ -1739,6 +1743,7 @@ public static class RtConfig
                 type.Name + (attr.IsArray ? "[]" : "")));
             var description = FirstSentence(docs, type);
             if (description != null) descriptions[attr.TopicId] = description;
+            if (notes.TryGetValue("T:" + type.FullName, out var note)) deprecated[attr.TopicId] = note;
             typeNames.Add(type.Name);
             if (attr.IsArray)
             {
@@ -1784,10 +1789,9 @@ public static class RtConfig
         sb.Append("export interface GeneratedTopicPayloadMap {\n");
         foreach (var entry in entries)
         {
-            if (descriptions.TryGetValue(entry.Key, out var description))
-            {
-                sb.Append("  /** ").Append(description).Append(" */\n");
-            }
+            descriptions.TryGetValue(entry.Key, out var description);
+            deprecated.TryGetValue(entry.Key, out var note);
+            AppendRowDoc(sb, description, note);
             sb.Append("  \"").Append(entry.Key).Append("\": ").Append(entry.Value).Append(";\n");
         }
         sb.Append("}\n\n");
@@ -1814,7 +1818,50 @@ public static class RtConfig
         sb.Append("] as const;\n");
 
         File.WriteAllText(outPath, sb.ToString());
-        Console.WriteLine("codegen (topic-map) -> " + outPath);
+        WriteDeprecatedTopics(Path.Combine(Path.GetDirectoryName(outPath), "deprecated-topics.json"), deprecated);
+        Console.WriteLine("codegen (topic-map) -> " + outPath + " (" + deprecated.Count + " deprecated)");
+    }
+
+    /// <summary>A Topic row's doc comment: one line, or several when the Topic is deprecated.</summary>
+    private static void AppendRowDoc(StringBuilder sb, string? description, string? note)
+    {
+        if (note == null)
+        {
+            if (description != null) sb.Append("  /** ").Append(description).Append(" */\n");
+            return;
+        }
+        sb.Append("  /**\n");
+        if (description != null) sb.Append("   * ").Append(description).Append("\n   *\n");
+        sb.Append("   * @deprecated ").Append(note.Replace("*/", "*\\/")).Append("\n   */\n");
+    }
+
+    /// <summary>Each declaration's <c>deprecated</c> note as one line, by its doc id.</summary>
+    private static Dictionary<string, string> ReadDeprecationNotes(string documentationPath)
+    {
+        var notes = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (string.IsNullOrEmpty(documentationPath) || !File.Exists(documentationPath)) return notes;
+        var doc = System.Xml.Linq.XDocument.Load(documentationPath);
+        foreach (var member in doc.Descendants("member"))
+        {
+            var name = (string?)member.Attribute("name");
+            var element = member.Element(RtDocText.DeprecatedElement);
+            if (name == null || element == null) continue;
+            var inner = string.Concat(element.Nodes().Select(n => n.ToString()));
+            var lines = RtDocText.PlainLines(inner, ErrorCodeCref);
+            notes[name] = string.Join(" ", lines.Where(l => l.Length > 0).Select(l => l.Trim()));
+        }
+        return notes;
+    }
+
+    private static void WriteDeprecatedTopics(string outPath, SortedDictionary<string, string> deprecated)
+    {
+        if (deprecated.Count == 0)
+        {
+            File.Delete(outPath);
+            return;
+        }
+        var rows = deprecated.Select(d => "  " + JsString(d.Key) + ": " + JsString(d.Value));
+        File.WriteAllText(outPath, "{\n" + string.Join(",\n", rows) + "\n}\n");
     }
 
     /// <summary>

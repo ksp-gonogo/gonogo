@@ -27089,6 +27089,7 @@ components:
         recovery is on record for the current save, published beside
         `RecoveryReport` on `recovery.lastSummary`. It is true from the first
         recovery of a real craft and is not published before one.
+      deprecated: true
       required:
         - recent
       properties:

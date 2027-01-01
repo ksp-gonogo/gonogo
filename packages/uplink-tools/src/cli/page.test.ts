@@ -51,6 +51,82 @@ describe("page, run in a client whose test runner passes with no tests", () => {
   });
 });
 
+describe("page, run on a widget that reads a deprecated Topic", () => {
+  const note = "Read `new.topic` instead.";
+
+  /** A client whose page check passes and whose records name `channels`, beside an sdk that retires `old.topic`. */
+  const clientReading = (channels: string[]) => {
+    const dir = mkdtempSync(join(tmpdir(), "uplink-page-"));
+    scratch.push(dir);
+    const client = join(dir, "client");
+    const modules = join(import.meta.dirname, "..", "..", "node_modules");
+    const sdk = join(client, "node_modules", "@ksp-gonogo", "sitrep-sdk");
+    mkdirSync(join(client, "src"), { recursive: true });
+    mkdirSync(join(client, "docs"), { recursive: true });
+    mkdirSync(join(sdk, "dist"), { recursive: true });
+    for (const name of readdirSync(modules)) {
+      if (name === "@ksp-gonogo") continue;
+      symlinkSync(join(modules, name), join(client, "node_modules", name));
+    }
+    writeFileSync(
+      join(sdk, "package.json"),
+      JSON.stringify({
+        name: "@ksp-gonogo/sitrep-sdk",
+        exports: { "./reads-index.json": "./dist/reads-index.json" },
+      }),
+    );
+    writeFileSync(
+      join(sdk, "dist", "reads-index.json"),
+      JSON.stringify({
+        version: 1,
+        package: "@ksp-gonogo/sitrep-sdk",
+        frameworkReads: {},
+        entries: {},
+        deprecatedTopics: { "old.topic": note },
+      }),
+    );
+    writeFileSync(join(dir, "uplink.json"), JSON.stringify({ id: "x" }));
+    writeFileSync(
+      join(client, "package.json"),
+      JSON.stringify({ name: "x", version: "0.0.1", type: "module" }),
+    );
+    writeFileSync(join(client, "vitest.config.mjs"), "export default {};\n");
+    writeFileSync(
+      join(client, "src", "uplink-page.test.ts"),
+      'import { it } from "vitest";\n// expectUplinkPageCurrent()\nit("x", () => {});\n',
+    );
+    writeFileSync(
+      join(client, "docs", "widgets.json"),
+      JSON.stringify({
+        widgets: [{ id: "gauge", channels, optionalChannels: [] }],
+      }),
+    );
+    return dir;
+  };
+
+  it("warns, naming the widget, the Topic and what to read, and still succeeds", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    expect(page([], clientReading(["old.topic", "new.topic"]))).toBe(0);
+
+    expect(warn.mock.calls).toEqual([
+      [
+        `page: warning: widget gauge declares old.topic, which is deprecated. ${note}`,
+      ],
+    ]);
+  });
+
+  it("says nothing for a widget on no deprecated Topic", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    expect(page([], clientReading(["new.topic"]))).toBe(0);
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
 describe("page, run in an Uplink with no client package", () => {
   const declaration = {
     id: "demo",
