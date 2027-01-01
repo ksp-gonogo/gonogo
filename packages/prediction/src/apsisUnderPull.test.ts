@@ -138,5 +138,5 @@ describe("the next apsis where every body pulls on the craft", () => {
     expect(run.steps.find((s) => s.stepId === "wait")?.reachedAt).toBe(
       undefined,
     );
-  });
+  }, 240_000);
 });

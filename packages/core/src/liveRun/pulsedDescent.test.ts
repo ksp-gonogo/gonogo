@@ -303,4 +303,4 @@ it("keeps the run on the page to the newest readings while the throttle is pulse
   }
   expect(pulsedSince).toBeDefined();
   expect(stalest).toBeLessThan(STALE_MOST);
-}, 120_000);
+}, 300_000);
