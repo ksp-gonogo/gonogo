@@ -150,15 +150,15 @@ namespace Gonogo.KSP.Gates
                 ItemGates.For(ItemGates.Kinds.StrategyDeactivate, ItemGates.Arguments.StrategyId),
             };
 
-            // Mission Control's active-contract cap, which stock enforces only
-            // by greying its own Accept button, so every caller that is not that
-            // screen walks past it.
             table[ResourceTransferWire.StartCommand] = new[]
             {
-                CareerGates.FacilityLimit(
+                CareerGates.FacilityUnlocked(
                     SpaceCenterFacility.ResearchAndDevelopment, KspGateEvaluators.Quantities.FuelTransfer),
             };
 
+            // Mission Control's active-contract cap, which stock enforces only
+            // by greying its own Accept button, so every caller that is not that
+            // screen walks past it.
             table[CareerCommandProvider.AcceptContractCommand] = new[]
             {
                 CareerGates.CareerMode,

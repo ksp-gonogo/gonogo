@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Gonogo.KSP.Gates;
@@ -41,6 +42,52 @@ namespace Gonogo.KSP.Tests.Career
                 "a gate nobody can evaluate is a gate that silently does not exist. "
                     + "Registered kinds: " + string.Join(", ", kinds.OrderBy(k => k)) + ". "
                     + "Orphans: " + string.Join("; ", orphans));
+        }
+
+        /// <summary>
+        /// A quantity its evaluator does not know answers Unknown, and Unknown
+        /// refuses the command in every game mode.
+        /// </summary>
+        [Fact]
+        public void EveryDeclaredQuantityIsOneItsEvaluatorKnows()
+        {
+            var knows = new Dictionary<string, Func<string, bool>>
+            {
+                [KspGateEvaluators.Kinds.FacilityLimit] = KspGateEvaluators.Quantities.IsFacilityLimit,
+                [KspGateEvaluators.Kinds.FacilityUnlocked] = KspGateEvaluators.Quantities.IsUnlockable,
+                [KspGateEvaluators.Kinds.GameMode] = q => q
+                    .Split(new[] { GameModeGate.Alternatives }, StringSplitOptions.None)
+                    .All(mode => Enum.GetNames(typeof(Game.Modes)).Contains(mode)),
+                [KspGateEvaluators.Kinds.Scene] = q => q
+                    .Split('|')
+                    .All(scene => Enum.GetNames(typeof(GameScenes)).Contains(scene)),
+                [KspGateEvaluators.Kinds.PreFlight] = q =>
+                    q == KspGateEvaluators.Quantities.LaunchSiteClear
+                    || q == KspGateEvaluators.Quantities.FacilityOperational,
+                [KspGateEvaluators.Kinds.RevertAvailable] = q =>
+                    q == KspGateEvaluators.Quantities.RevertToLaunch
+                    || q == KspGateEvaluators.Quantities.RevertToEditor,
+                [KspGateEvaluators.Kinds.Affordable] = q => q == KspGateEvaluators.Quantities.RecruitHire,
+                [KspGateEvaluators.Kinds.OrbitDisplay] = q =>
+                    q == OrbitDisplayGate.PatchedConics || q == OrbitDisplayGate.AllOrbits,
+                [KspGateEvaluators.Kinds.TechResearched] = q => q.Length > 0,
+                [KspGateEvaluators.Kinds.PartModuleResearched] = q => q
+                    .Split(new[] { PartModuleResearchedGate.Alternatives }, StringSplitOptions.None)
+                    .All(module => typeof(CareerGates.Modules).GetFields()
+                        .Any(field => (string?)field.GetRawConstantValue() == module)),
+            };
+
+            var unknown = GateDeclarations.All()
+                .SelectMany(entry => entry.Value.Select(r => new { Command = entry.Key, r.Kind, r.Quantity }))
+                .Where(x => knows.TryGetValue(x.Kind, out var known)
+                    ? !known(x.Quantity ?? "")
+                    : !string.IsNullOrEmpty(x.Quantity))
+                .Select(x => $"{x.Command} requires \"{x.Kind}\" of \"{x.Quantity}\"")
+                .ToList();
+
+            Assert.True(
+                unknown.Count == 0,
+                "these name a quantity their evaluator does not know: " + string.Join("; ", unknown));
         }
 
         [Fact]
