@@ -173,11 +173,6 @@ const UNOBSERVED_FAMILIES: readonly {
   },
   {
     widgetId: "launch-director",
-    pattern: "spaceCenter.craft.<facility>.<segment>.parts",
-    reason: "read only once a craft is picked and its side view shows",
-  },
-  {
-    widgetId: "launch-director",
     pattern: "parts.shape.<key>",
     reason: "read only once a craft is picked and its side view shows",
   },
