@@ -29,12 +29,15 @@ import {
   type TouchdownScene,
   TRACK_MARK,
   touchdownScene,
+  VEIL_NONE,
+  VEIL_WATER,
   type Vec3,
   zoneRing,
 } from "./vesselView";
 
 /**
  * The descent from beside it: the ground the craft sees, as it was surveyed, with the craft above it at its real height, the line to the predicted site and the ground along the track.
+ * The sea is ground like any other, its surface one flat colour.
  * Ground outside the circle the craft looks through, hidden from it, or never surveyed, is not drawn; the line of ground along the track runs through it, dashed.
  */
 
@@ -71,6 +74,7 @@ const GROUND_FIGURES = [
   "viewHeightsEastMeters",
   "viewHeightsNorthMeters",
   "hasOcean",
+  "liquidColor",
   "bodyRadiusMeters",
   "zoneRadiusMeters",
   "slope",
@@ -92,7 +96,7 @@ interface Ground {
 }
 
 /**
- * A builder of the side view. It returns null when there is none to draw: no predicted site, no survey about it, a crash, or a site on the sea.
+ * A builder of the side view. It returns null when there is none to draw: no predicted site, no survey about it, or a crash.
  * Working out the ground takes thousands of sight lines, so each builder keeps the last it worked out and uses it until the survey changes or the craft has moved far enough to show; the craft, its velocity, its flame and the readouts are laid over it where they are now on every call.
  */
 export function sideViewBuilder(
@@ -103,7 +107,7 @@ export function sideViewBuilder(
     const { driftMeters, driftBearingDeg, aglMeters } = inputs;
     if (driftMeters == null || driftBearingDeg == null) return null;
     if (aglMeters == null || !Number.isFinite(aglMeters)) return null;
-    if (inputs.impact || siteOnSea(inputs)) return null;
+    if (inputs.impact) return null;
     if (!siteWorthPlotting(inputs.hasAtmosphere, aglMeters)) return null;
     const craftOver = ({ scene }: Ground) =>
       craftFrom(
@@ -153,14 +157,12 @@ function moved({ scene, view }: Ground, craft: Vec3): boolean {
   );
 }
 
-/** Whether the predicted site is water: the middle of the survey lies below the surface of a body with an ocean. */
-function siteOnSea(inputs: Readonly<TouchdownInputs>): boolean {
-  if (inputs.hasOcean !== true) return false;
-  const floor = touchdownScene({
-    ...inputs,
-    hasOcean: false,
-  })?.field?.elevationAt(0, 0);
-  return floor != null && floor < 0;
+/** What the vessel sees beneath it, in words: ground, the sea, or a coast with both. */
+function groundSeen({ halves }: SideView): string {
+  const shows = (state: number) =>
+    halves.some(({ veil }) => veil.includes(state));
+  if (!shows(VEIL_WATER)) return "the ground";
+  return shows(VEIL_NONE) ? "the ground and the sea" : "the sea";
 }
 
 function drawGround(
@@ -181,11 +183,11 @@ function drawGround(
     size: SIDE_VIEW_CELLS,
     bandMetres: TERRAIN_BAND_METRES,
     bands: TERRAIN_BANDS,
+    ...(inputs.liquidColor ? { waterTint: inputs.liquidColor } : {}),
     bounds: { x0: half.x0, x1: half.x1, y0: frame.y0, y1: frame.y1 },
     ...(i === 0
       ? {
-          description:
-            "the ground the vessel sees, from beside the way it travels",
+          description: `${groundSeen(view)} the vessel sees, from beside the way it travels`,
         }
       : {}),
   }));

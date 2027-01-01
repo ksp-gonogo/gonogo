@@ -1,5 +1,11 @@
 import type { PlotWaterLayer } from "@ksp-gonogo/sitrep-sdk";
-import { useEffect, useRef } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { PlotLayerFrame } from "./plotLayers";
 import { RELIEF_RESOLUTION, sampleGrid } from "./reliefGrid";
 import {
@@ -17,7 +23,7 @@ const FRAMES_PER_SECOND = 30;
 /** The tone token the water is drawn in. */
 const WATER_TOKEN = "--color-info-mark";
 /** How opaque the water under a side view's surface is. */
-const SECTION_FILL_ALPHA = 0.42;
+export const SECTION_FILL_ALPHA = 0.42;
 
 interface Placement {
   /** The canvas's box in the chart's pixels. */
@@ -96,17 +102,37 @@ function rgbOf(ctx: CanvasRenderingContext2D, css: string): SeaColour | null {
  * The water's colour: the theme's water token, or the body's own liquid colour drawn at that token's brightness when the layer carries one. Null when the theme does not resolve the token, and then no water is drawn.
  */
 function waterColour(
-  canvas: HTMLCanvasElement,
+  within: Element,
   ctx: CanvasRenderingContext2D,
   tint: string | undefined,
 ): SeaColour | null {
   const water = rgbOf(
     ctx,
-    getComputedStyle(canvas).getPropertyValue(WATER_TOKEN).trim(),
+    getComputedStyle(within).getPropertyValue(WATER_TOKEN).trim(),
   );
   if (!water) return null;
   const liquid = tint ? rgbOf(ctx, tint) : null;
   return liquid ? liquidShade(liquid, water) : water;
+}
+
+/**
+ * The colour still water is drawn in, as CSS: what {@link WaterLayer} draws a sea of the same `tint` in. Null until the chart is on the page, and where there is no water to draw.
+ */
+export function useStillWater(
+  on: RefObject<Element>,
+  tint: string | undefined,
+  needed: boolean,
+): string | null {
+  const [colour, setColour] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const ctx =
+      needed && on.current
+        ? document.createElement("canvas").getContext("2d")
+        : null;
+    const shade = ctx && on.current && waterColour(on.current, ctx, tint);
+    setColour(shade ? `rgb(${shade.r}, ${shade.g}, ${shade.b})` : null);
+  }, [on, tint, needed]);
+  return colour;
 }
 
 /**

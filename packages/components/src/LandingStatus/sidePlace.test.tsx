@@ -136,7 +136,7 @@ const FALLS: [string, () => RigFixture, string[]][] = [
   [
     "a parachute opening over the sea",
     () => wireFixture("landing-canopy-open"),
-    ["Cross-section"],
+    ["Cross-section", "Side view"],
   ],
   [
     "a fall to the ground that ends in a crash",

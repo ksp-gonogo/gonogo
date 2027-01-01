@@ -226,7 +226,7 @@ function momentMarks(
           {
             id: "chutes-part",
             moment: chutesPart,
-            text: `CHUTES${at(chutesPart)}`,
+            text: `SEMI-DEPLOYED${at(chutesPart)}`,
           },
         ]
       : []),
@@ -253,7 +253,7 @@ function momentMarks(
           {
             id: "chutes-full",
             moment: chutesFull,
-            text: `FULL${at(chutesFull)}`,
+            text: `DEPLOYED${at(chutesFull)}`,
           },
         ]
       : []),

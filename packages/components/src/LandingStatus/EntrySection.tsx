@@ -100,13 +100,13 @@ export function EntrySection({ entry }: Readonly<{ entry: Entry }>) {
           </Whole>
         ))}
         {entry.parachutes &&
-          row("Chutes part open", chutesPart, (m) => (
+          row("Chutes semi-deployed", chutesPart, (m) => (
             <Whole>
               <Height m={m.altitude} />, <Mps v={m.speed} />
             </Whole>
           ))}
         {entry.parachutes &&
-          row("Chutes full", chutesFull, (m) => (
+          row("Chutes deployed", chutesFull, (m) => (
             <Whole>
               <Height m={m.altitude} />, <Load g={m.load} />
             </Whole>

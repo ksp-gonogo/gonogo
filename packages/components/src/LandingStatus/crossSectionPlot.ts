@@ -661,7 +661,7 @@ const BURN_STATE = CORE_UPLINK_CLIENT.registerProcessor({
 const buildSideView = sideViewBuilder();
 
 /*
- * The descent from the side: the side view wherever the ground about the site was surveyed, and the cross-section where it was not, over the sea and after a crash.
+ * The descent from the side: the side view wherever the ground about the site was surveyed, and the cross-section where it was not and after a crash.
  */
 CORE_UPLINK_CLIENT.registerContribution({
   id: "cross-section",

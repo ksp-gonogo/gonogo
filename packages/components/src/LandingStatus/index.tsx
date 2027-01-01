@@ -319,7 +319,7 @@ function LiveLandingStatus({
           subject,
           {
             ...plot,
-            layers: landedSideView(plot, kept.craftFrom.get(subject)),
+            layers: landedSideView(plot, kept.craftFrom.get(subject), splashed),
           },
         ];
       return [subject, plot];
@@ -422,6 +422,7 @@ function LiveLandingStatus({
 
   const commitLayerEl = (
     <CommitLayer
+      keepsRoom={plotsShown}
       inline={compactHeader}
       regime={clocks.regime}
       live={live}

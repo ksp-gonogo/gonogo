@@ -68004,6 +68004,10 @@
     "breaks": [],
     "additions": [
       {
+        "key": "sitrep-sdk . PlotReliefLayer#waterTint?",
+        "note": "New: the liquid colour a relief layer gives its open water, a CSS colour; the theme's water when absent"
+      },
+      {
         "key": "sitrep-sdk . RunUnits",
         "note": "New: the unit of each field of a run of records packed as bytes, null for a plain number"
       },
@@ -68022,6 +68026,10 @@
       {
         "key": "sitrep-sdk . unpackRun",
         "note": "New: reads a packed run back as records of values in their units"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlotReliefLayer#waterTint?",
+        "note": "New: the liquid colour a relief layer gives its open water, a CSS colour; the theme's water when absent"
       },
       {
         "key": "sitrep-sdk ./spine LiveRun#chuteSafe?",
@@ -68088,6 +68096,10 @@
         "note": "New: reads the subscribed answer a client holds for a Topic that declared how often it is restated, so it can be passed on to a later reader"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlotReliefLayer#waterTint?",
+        "note": "New: the liquid colour a relief layer gives its open water, a CSS colour; the theme's water when absent"
+      },
+      {
         "key": "sitrep-sdk ./testing RelayedRun#chuteSafe?",
         "note": "New: the greatest speed every parachute still closed is safe to open at, height by height, as the prediction itself opens them"
       },
@@ -68146,6 +68158,10 @@
       {
         "key": "sitrep-sdk ./testing ~LiveRunPeakHeat#ut",
         "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlotReliefLayer#waterTint?",
+        "note": "New: the liquid colour a relief layer gives its open water, a CSS colour; the theme's water when absent"
       },
       {
         "key": "ui-kit . GraphProps#plotSize?",

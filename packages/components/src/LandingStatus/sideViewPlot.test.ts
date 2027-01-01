@@ -310,6 +310,72 @@ describe("what a redraw works out again", () => {
   });
 });
 
+describe("over the sea", () => {
+  const LAND = 0;
+  const WATER = 5;
+  const sunk = (by: number) => GROUND.siteHeights.map((h) => h - SITE - by);
+  const halves = (plot: PlotEntry | null) =>
+    (plot?.layers ?? []).flatMap((l) =>
+      l.kind === "relief" && l.id.startsWith("terrain") ? [l] : [],
+    );
+  const seen = (plot: PlotEntry | null) =>
+    new Set(halves(plot).flatMap(({ veil }) => veil ?? []));
+  const said = (plot: PlotEntry | null) => halves(plot)[0]?.description;
+
+  it("draws the water the vessel sees as open water in the body's own liquid colour", () => {
+    const plot = sideViewBuilder()({
+      ...inputs(),
+      hasOcean: true,
+      liquidColor: "#AD94BE",
+      siteHeights: sunk(5000),
+    });
+    expect(seen(plot)).toContain(WATER);
+    expect(seen(plot)).not.toContain(LAND);
+    expect(halves(plot).map((l) => l.waterTint)).toEqual([
+      "#AD94BE",
+      "#AD94BE",
+    ]);
+    expect(said(plot)).toMatch(/^the sea the vessel sees/);
+  });
+
+  it("draws the same picture whatever the sea floor does", () => {
+    const over = (by: number) =>
+      sideViewBuilder()({
+        ...inputs(),
+        hasOcean: true,
+        siteHeights: sunk(by),
+        altitudeAsl: inputs().aglMeters,
+      });
+    expect(halves(over(5000)).map((l) => l.values)).toEqual(
+      halves(over(9000)).map((l) => l.values),
+    );
+  });
+
+  it("draws land and water both where the circle holds a coast", () => {
+    const size = Math.sqrt(GROUND.siteHeights.length);
+    const plot = sideViewBuilder()({
+      ...inputs(),
+      hasOcean: true,
+      siteHeights: GROUND.siteHeights.map((_, i) =>
+        i % size < size / 2 ? 40 : -300,
+      ),
+    });
+    expect(seen(plot)).toContain(WATER);
+    expect(seen(plot)).toContain(LAND);
+    expect(said(plot)).toMatch(/^the ground and the sea the vessel sees/);
+  });
+
+  it("calls ground below zero on a body with no ocean ground", () => {
+    const plot = sideViewBuilder()({
+      ...inputs(),
+      hasOcean: false,
+      siteHeights: sunk(5000),
+    });
+    expect(seen(plot)).not.toContain(WATER);
+    expect(said(plot)).toMatch(/^the ground the vessel sees/);
+  });
+});
+
 describe("when there is no side view", () => {
   it.each<[string, Partial<SideViewInputs>]>([
     ["no survey about the site", { siteHeights: null }],
@@ -319,13 +385,6 @@ describe("when there is no side view", () => {
     [
       "a craft high in an atmosphere",
       { hasAtmosphere: true, aglMeters: 60_000 },
-    ],
-    [
-      "a site on the sea",
-      {
-        hasOcean: true,
-        siteHeights: GROUND.siteHeights.map((h) => h - SITE - 50),
-      },
     ],
   ])("draws none for %s", (_, over) => {
     expect(sideViewBuilder()({ ...inputs(), ...over })).toBeNull();

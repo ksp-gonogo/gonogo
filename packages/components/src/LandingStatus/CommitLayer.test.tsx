@@ -195,7 +195,7 @@ describe("CommitLayer", () => {
           />,
         );
         expect(container.querySelector("[role=status]")?.textContent).toContain(
-          "CHUTE ARMED UNSAFE TO OPEN · FULL AT 1\u00a0km",
+          "CHUTE ARMED UNSAFE TO OPEN · DEPLOYS AT 1\u00a0km",
         );
       });
 
@@ -229,6 +229,35 @@ describe("CommitLayer", () => {
           );
           expect(rows()).toBe(1);
         }
+      });
+
+      it("keeps the room of the longest parachute lines in every state on a body with an atmosphere, unseen and unread", () => {
+        const view = (props: object) => (
+          <CommitLayer {...live} engine={false} keepsRoom {...props} />
+        );
+        const { container, rerender } = render(
+          view({ burnSolve: false, parachute: chute("semi-deployed") }),
+        );
+        const room = () =>
+          [...container.querySelectorAll("[data-word]")].map((el) =>
+            el.getAttribute("data-word"),
+          );
+        const longest = room();
+        expect(longest).toContain("CHUTE SEMI-DEPLOYED");
+        for (const props of [
+          { parachute: chute("armed", "unsafe", 1000) },
+          { parachute: chute("deployed") },
+          { parachute: chute(null), orbitImpactSeconds: 90 },
+          { parachute: chute(null), landed: true },
+        ]) {
+          rerender(view({ burnSolve: false, ...props }));
+          expect(room()).toEqual(longest);
+          expect(container.textContent).not.toContain("999");
+        }
+        rerender(view({ burnSolve: true, parachute: chute(null) }));
+        expect(room()).toEqual([]);
+        rerender(view({ burnSolve: false, landed: true, keepsRoom: false }));
+        expect(room()).toEqual([]);
       });
 
       it("says nothing of a parachute it has no reading for, and LANDED once down", () => {

@@ -287,6 +287,7 @@ export function touchdownInputsOf(
     biome: landing.predictedBiome ?? null,
     hasAtmosphere: body.hasAtmosphere ?? false,
     hasOcean: body.hasOcean,
+    liquidColor: body.liquidColor,
     bodyRadiusMeters: body.radius,
     aglMeters,
     roughnessFootprint: landing.roughnessFootprintMeters ?? null,

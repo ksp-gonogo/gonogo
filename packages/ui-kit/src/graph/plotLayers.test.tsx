@@ -606,6 +606,44 @@ describe("the relief layer's empty cells", () => {
   });
 });
 
+describe("the relief layer's open water", () => {
+  const relief = (values: number[], veil: number[], waterTint?: string) => {
+    const { container } = chart([
+      {
+        kind: "relief",
+        id: "r",
+        size: 2,
+        values,
+        veil,
+        waterTint,
+        bounds: { x0: 0, y0: 0, x1: 100, y1: 1000 },
+      },
+    ]);
+    const ground = [
+      ...(drawn(container, "r")?.querySelectorAll(":scope > rect") ?? []),
+    ].map((r) => r.getAttribute("fill"));
+    return {
+      ground,
+      water: drawn(container, "r")?.querySelector("[data-open-water]"),
+    };
+  };
+
+  it("leaves a sunken cell's depth out of the land's colours", () => {
+    const land = (floor: number) =>
+      relief([0, floor, 10, floor], [0, 5, 0, 5]).ground;
+    expect(land(-5000)).toEqual(land(5000));
+    expect(land(-5000).length).toBeGreaterThan(0);
+  });
+
+  it("colours no cell by height where all of it is water", () => {
+    expect(relief([0, 50, 100, 150], [5, 5, 5, 5]).ground).toEqual([]);
+  });
+
+  it("draws no water on a theme with no water colour", () => {
+    expect(relief([0, 0, 0, 0], [5, 5, 5, 5], "#AD94BE").water).toBeNull();
+  });
+});
+
 describe("two reliefs drawn side by side", () => {
   it("meet on the line between them without lying over each other", () => {
     const half = (id: string, x0: number, x1: number): PlotLayer => ({

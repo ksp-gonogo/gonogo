@@ -124,6 +124,8 @@ export interface HeightField {
   at(x: number, y: number): number | null;
   /** The ground's elevation at a point, whatever the body's curve does to where it lies, or null outside the grid. */
   elevationAt(x: number, y: number): number | null;
+  /** Whether the ground at a point is under the sea, where its elevation here is the surface's; false outside the grid. */
+  wetAt(x: number, y: number): boolean;
   /** The lowest elevation in the grid. */
   lowest: number;
   /** No ground lies lower than this. */
@@ -173,6 +175,26 @@ export function heightField(
     y0: middle[1] - half,
     y1: middle[1] + half,
   };
+  const sampled = (
+    from: readonly number[],
+    x: number,
+    y: number,
+  ): number | null => {
+    const fc = (x - bounds.x0) / cell - 0.5;
+    const fr = (bounds.y1 - y) / cell - 0.5;
+    if (fc < 0 || fr < 0 || fc > size - 1 || fr > size - 1) return null;
+    const c0 = Math.floor(fc);
+    const r0 = Math.floor(fr);
+    const c1 = Math.min(size - 1, c0 + 1);
+    const upper = r0 * size;
+    const lower = Math.min(size - 1, r0 + 1) * size;
+    const tc = fc - c0;
+    const tr = fr - r0;
+    return (
+      (from[upper + c0] * (1 - tc) + from[upper + c1] * tc) * (1 - tr) +
+      (from[lower + c0] * (1 - tc) + from[lower + c1] * tc) * tr
+    );
+  };
   return {
     bounds,
     cell,
@@ -187,21 +209,10 @@ export function heightField(
       const elevation = this.elevationAt(x, y);
       return elevation == null ? null : elevation - curve.fallAt(x, y);
     },
-    elevationAt(x, y) {
-      const fc = (x - bounds.x0) / cell - 0.5;
-      const fr = (bounds.y1 - y) / cell - 0.5;
-      if (fc < 0 || fr < 0 || fc > size - 1 || fr > size - 1) return null;
-      const c0 = Math.floor(fc);
-      const r0 = Math.floor(fr);
-      const c1 = Math.min(size - 1, c0 + 1);
-      const upper = r0 * size;
-      const lower = Math.min(size - 1, r0 + 1) * size;
-      const tc = fc - c0;
-      const tr = fr - r0;
-      return (
-        (grid[upper + c0] * (1 - tc) + grid[upper + c1] * tc) * (1 - tr) +
-        (grid[lower + c0] * (1 - tc) + grid[lower + c1] * tc) * tr
-      );
+    elevationAt: (x, y) => sampled(grid, x, y),
+    wetAt(x, y) {
+      const floor = flatSea ? sampled(values, x, y) : null;
+      return floor != null && floor < 0;
     },
   };
 }
@@ -226,6 +237,7 @@ export function joinedField(a: HeightField, b: HeightField): HeightField {
     },
     at: (x, y) => fine.at(x, y) ?? wide.at(x, y),
     elevationAt: (x, y) => fine.elevationAt(x, y) ?? wide.elevationAt(x, y),
+    wetAt: (x, y) => (fine.at(x, y) == null ? wide : fine).wetAt(x, y),
     lowest: Math.min(wide.lowest, fine.lowest),
     min: Math.min(wide.min, fine.min),
     max: Math.max(wide.max, fine.max),
@@ -314,6 +326,8 @@ export const TERRAIN_BANDS = 9;
 export const VEIL_NONE = 0;
 /** A cell with nothing drawn in it: the plot's background shows. */
 export const VEIL_EMPTY = 4;
+/** The sea's surface: one flat colour. */
+export const VEIL_WATER = 5;
 
 /** Metres of height in one colour band, the same in the view and in the map: a height is one colour whatever the grid around it holds, so descending never invents new colours. */
 export const TERRAIN_BAND_METRES = 25;
@@ -505,6 +519,8 @@ export interface SceneInputs {
   horizonAngles?: readonly number[] | null;
   /** Whether the ground is held at the sea's surface, which is what is seen over an ocean. */
   hasOcean?: boolean;
+  /** The body's own liquid colour, when its registry entry has one. */
+  liquidColor?: string;
   /** Height above terrain, metres: sets the field of view. */
   aglMeters: number | null;
   /** The body's radius, metres: how soon the ground curves out of sight. Without it the ground is flat. */

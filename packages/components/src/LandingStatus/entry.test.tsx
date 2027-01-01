@@ -100,8 +100,8 @@ describe("LandingStatus through an entry", () => {
     expect(text).toContain("Entry (predicted)");
     expect(text).toMatch(/Peak heat.*Heat Shield.*of limit · in \d/s);
     expect(text).toMatch(/Entry load.*at \d+\s*km · in/s);
-    expect(text).toContain("Chutes part open");
-    expect(text).toContain("Chutes full");
+    expect(text).toContain("Chutes semi-deployed");
+    expect(text).toContain("Chutes deployed");
     await expectNoA11yViolations(container);
   });
 
@@ -116,7 +116,7 @@ describe("LandingStatus through an entry", () => {
   it("drops the word predicted from the heading once a row has been received, and marks the rest", async () => {
     const { text, container } = await show(KERBIN, { at: PART + 5 });
     expect(text).not.toContain("Entry (predicted)");
-    expect(text).toMatch(/Chutes part open.*ago/s);
+    expect(text).toMatch(/Chutes semi-deployed.*ago/s);
     expect(
       container.querySelectorAll('[data-reckoning-mark="modelled"]').length,
     ).toBeGreaterThan(0);
@@ -152,7 +152,7 @@ describe("LandingStatus through an entry", () => {
       });
       expect(container.querySelector("[data-entry-plots]")).not.toBeNull();
       for (const title of TODAYS) expect(text).not.toContain(title);
-      expect(text).toMatch(/Chutes part open.*ago/s);
+      expect(text).toMatch(/Chutes semi-deployed.*ago/s);
       cleanup();
     }
   });

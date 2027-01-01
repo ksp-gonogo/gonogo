@@ -43,12 +43,13 @@ export function rememberGround(
 
 /**
  * The side view of a craft that is down: the last one drawn in flight, with
- * the craft standing on the ground at `at` and nothing of its fall about it. A
+ * the craft standing on the ground, or the water, at `at` and nothing of its fall about it. A
  * craft whose place is unknown, or off the picture, is not drawn.
  */
 export function landedSideView(
   { layers, held }: Pick<MergedPlot, "layers" | "held">,
   at: FromSite | undefined,
+  splashed: boolean,
 ): PlotLayer[] {
   return layers.flatMap((layer): PlotLayer[] => {
     if (IN_FLIGHT.has(layer.id) || TRACK.test(layer.id)) return [];
@@ -61,7 +62,9 @@ export function landedSideView(
             at: ground,
             markState: held ? "held" : "current",
             offsetPx: -VESSEL_REST_PX,
-            description: "vessel on the ground",
+            description: splashed
+              ? "vessel on the water"
+              : "vessel on the ground",
           },
         ]
       : [];

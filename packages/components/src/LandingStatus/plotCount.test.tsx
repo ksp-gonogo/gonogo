@@ -466,7 +466,8 @@ describe("how many plots Landing Status shows", () => {
       expect(side(on).has(["velocity", "descent-rate"])).toHaveLength(2);
       await on.settle({ ...SEA, ...down(1) });
       expect(side(on).has(IN_FLIGHT)).toEqual([]);
-      expect(side(on).has(["ground", "site"])).toHaveLength(2);
+      expect(side(on).has(["terrain", "site"])).toHaveLength(2);
+      expect(on.cell("landing-cross-section")?.textContent).toContain("270°");
       const { craft, site } = side(on).marks();
       expect(craft.x).toBeCloseTo(site.x);
       expect(craft.y).toBeCloseTo(site.y - VESSEL_REST_PX);

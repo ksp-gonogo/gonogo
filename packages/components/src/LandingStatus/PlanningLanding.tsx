@@ -128,10 +128,10 @@ function Readouts({ landing }: Readonly<{ landing: PlanningLanding }>) {
           <DataLine label="Parachutes" aligned>
             {chutes.count}
           </DataLine>
-          <DataLine label="Part open" aligned>
+          <DataLine label="Semi-deployed" aligned>
             {chutes.semiDeployed ? at(chutes.semiDeployed) : "None"}
           </DataLine>
-          <DataLine label="Full open" aligned>
+          <DataLine label="Deployed" aligned>
             {chutes.deployed ? at(chutes.deployed) : "None"}
           </DataLine>
         </>

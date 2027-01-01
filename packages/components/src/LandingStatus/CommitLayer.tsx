@@ -14,6 +14,7 @@ import {
   NULL_DISPLAY,
   Readout,
   ReadoutCaption,
+  ReservedText,
   Section,
   Stack,
   Unit,
@@ -83,7 +84,7 @@ function parachuteLine(parachute: ParachuteStatus | undefined): ReactNode {
       ? parachute.fullDeployAltitude
       : null;
   const height = opening ? writeQuantity(opening, { decimals: 0 }) : null;
-  const words = [safety?.text, height ? "FULL AT" : undefined]
+  const words = [safety?.text, height ? "DEPLOYS AT" : undefined]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -97,6 +98,42 @@ function parachuteLine(parachute: ParachuteStatus | undefined): ReactNode {
         </ReadoutCaption>
       )}
     </Readout>
+  );
+}
+
+/** The parachute lines with the most words: an opening chute, and one that is armed and unsafe to open, each at a height as wide as any it is given. */
+const WIDEST_CHUTE_LINES = [
+  [CHUTE_LINE["semi-deployed"].text, "DEPLOYS AT 999\u00a0m"],
+  [
+    CHUTE_LINE.armed.text,
+    `${CHUTE_SAFETY.unsafe.text} \u00b7 DEPLOYS AT 999\u00a0m`,
+  ],
+];
+
+/** Lays what it holds over each other, as tall as the tallest. */
+const OVERLAID = {
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
+  alignItems: "start",
+} as const;
+const SAME_PLACE = { gridArea: "1 / 1" } as const;
+
+/** A headline that keeps the room of the parachute lines with the most words, so that where one of them takes two lines every state does, and the plots below stay where they are through a descent. */
+function ChuteRoom({ children }: { children: ReactNode }) {
+  return (
+    <div style={OVERLAID}>
+      <div style={SAME_PLACE}>{children}</div>
+      {WIDEST_CHUTE_LINES.map(([line, caption]) => (
+        <div key={line} style={SAME_PLACE} aria-hidden="true">
+          <Readout style={CAPTION_UNDER}>
+            <ReservedText shown="" reserve={[line]} />{" "}
+            <ReadoutCaption>
+              <ReservedText shown="" reserve={[caption]} />
+            </ReadoutCaption>
+          </Readout>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -128,6 +165,8 @@ export interface CommitLayerProps {
   orbitImpactSeconds?: number | null;
   /** False on a body with an atmosphere: the burn solve has no drag, so the block names no burn, no best-burn impact and no missing landing vector there, and heads with the time to impact. True when omitted. */
   burnSolve?: boolean;
+  /** True while plots stand below the headline: where `burnSolve` is false it then keeps the height of its longest parachute line in every state, so the plots stay where they are. */
+  keepsRoom?: boolean;
   /** True while the flight's crash is on record: whatever the wreck still reports, the hero says the vessel was destroyed, never landed. */
   crashed?: boolean;
   /** The centre has heard nothing from the craft for longer than it expected: the hero says so in place of the last held descent, and never says the craft crashed, which the centre cannot know. */
@@ -261,12 +300,13 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
     impactSpeed = null,
     engine = true,
     burnSolve = true,
+    keepsRoom = false,
   } = props;
   // Nothing to burn means no countdown and no best burn to speak of; a touchdown is still a touchdown. The live region stays mounted either way, so the touchdown is announced.
   if (!engine) {
     // One row in every state: the parachutes on the way down, LANDED once down, a dash over the impact caption while a fall through air has no time to impact, blank where there is no air, so no change of state moves what sits below the block.
-    return (
-      <Section role="status" aria-live="polite">
+    const line = (
+      <>
         {props.crashed ? (
           <Readout tone="nogo">CRASHED</Readout>
         ) : props.landed && props.onPad ? (
@@ -313,6 +353,11 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
             </Readout>
           )))
         )}
+      </>
+    );
+    return (
+      <Section role="status" aria-live="polite">
+        {keepsRoom && !burnSolve ? <ChuteRoom>{line}</ChuteRoom> : line}
       </Section>
     );
   }

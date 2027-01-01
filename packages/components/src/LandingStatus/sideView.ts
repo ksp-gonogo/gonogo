@@ -16,6 +16,7 @@ import {
   type TouchdownScene,
   VEIL_EMPTY,
   VEIL_NONE,
+  VEIL_WATER,
   type Vec3,
 } from "./vesselView";
 
@@ -63,7 +64,7 @@ export interface SideView {
   marked(p: Vec3): boolean;
   /** Whether a point of ground is clear of the ground drawn in front of it, seen by the craft or not. */
   clear(p: Vec3): boolean;
-  /** The two square halves of the picture, left then right: the height of the ground in each cell, and whether the cell has any. */
+  /** The two square halves of the picture, left then right: the height of the ground in each cell, and whether the cell has any or is the sea's surface. */
   halves: { x0: number; x1: number; values: number[]; veil: number[] }[];
 }
 
@@ -152,12 +153,15 @@ export function sideView(
         reach.y0 = Math.min(reach.y0, q[1]);
         reach.y1 = Math.max(reach.y1, q[1]);
         // The height at the middle of the ground's own cell, as the other plots of it are coloured.
-        values.push(
-          field.elevationAt(cellCentre(q[0], pitch), cellCentre(q[1], pitch)) ??
-            field.elevationAt(q[0], q[1]) ??
-            field.lowest,
-        );
-        veil.push(VEIL_NONE);
+        const centre = [
+          cellCentre(q[0], pitch),
+          cellCentre(q[1], pitch),
+        ] as const;
+        const told = field.elevationAt(...centre);
+        values.push(told ?? field.elevationAt(q[0], q[1]) ?? field.lowest);
+        const wet =
+          told == null ? field.wetAt(q[0], q[1]) : field.wetAt(...centre);
+        veil.push(wet ? VEIL_WATER : VEIL_NONE);
       }
     }
     return { x0, x1: x0 + span, values, veil };

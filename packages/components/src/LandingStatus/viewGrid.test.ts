@@ -180,7 +180,7 @@ describe("where the second square lies", () => {
         viewHeightsLatitude: value("°", 60.5),
         viewHeightsLongitude: value("°", viewLongitude),
       },
-    }) as unknown as TouchdownReadings;
+    }) as TouchdownReadings;
   const placed = (longitude: number, viewLongitude: number) =>
     touchdownInputsOf(readings(longitude, viewLongitude), () => null);
 

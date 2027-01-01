@@ -1,9 +1,9 @@
 import type { PlotEmphasis, PlotLayer } from "@ksp-gonogo/sitrep-sdk";
-import { type ReactElement, useId, useMemo } from "react";
+import { type ReactElement, useId, useMemo, useRef } from "react";
 import { TONE_MARK, TONE_TEXT } from "../tone";
 import { VesselMarkSvg } from "../vesselMark";
 import { RELIEF_RESOLUTION, sampleGrid } from "./reliefGrid";
-import { WaterLayer } from "./waterLayer";
+import { SECTION_FILL_ALPHA, useStillWater, WaterLayer } from "./waterLayer";
 
 /**
  * Draws the `PlotLayer` vocabulary inside `LineChart`'s plot rect. Layers arrive in data space, so a
@@ -418,6 +418,12 @@ const HIDDEN_TINT = [200, 80, 70] as const;
 
 /** The state of a cell nothing is drawn in: it has no rect, no iso-line of its own, and its value sways no cell beside it. */
 const EMPTY_CELL = 4;
+/** The state of a cell of open water: one flat colour, with no iso-line, and like an empty one it sways no cell beside it. */
+const WATER_CELL = 5;
+
+/** Whether a cell in this state has ground whose height is drawn. */
+const isGround = (state: number | undefined): boolean =>
+  state !== EMPTY_CELL && state !== WATER_CELL;
 
 /** A relief colour under a state: plain, outside the view, hidden by terrain, or without data. */
 function veiled(
@@ -448,6 +454,9 @@ function cycledStep(band: number, bands: number): number {
   return k < bands ? k : period - k;
 }
 
+/** What a run of open water is filled with in place of a colour, which only the page's theme can give. */
+const WATER_FILL = "water";
+
 /** A cell's colour, or none for an empty one. Darkened where the band differs from the neighbour above or left, drawing iso-lines without a second pass. */
 function fillFor(
   bandAt: Int16Array,
@@ -460,12 +469,13 @@ function fillFor(
 ): string {
   const at = row * grid + col;
   if (veilAt[at] === EMPTY_CELL) return "";
+  if (veilAt[at] === WATER_CELL) return WATER_FILL;
   const band = bandAt[at];
   const step = absolute ? cycledStep(band, bands) : band;
   const [r, g, b] = veiled(hypso(step / (bands - 1)), veilAt[at]);
-  // An empty neighbour has no band, so the ground beside it gets no iso-line there.
+  // A neighbour that is not ground has no band, so the ground beside it gets no iso-line there.
   const bandBeside = (beside: number) =>
-    veilAt[beside] === EMPTY_CELL ? band : bandAt[beside];
+    isGround(veilAt[beside]) ? bandAt[beside] : band;
   const leftBand = col > 0 ? bandBeside(at - 1) : band;
   const upBand = row > 0 ? bandBeside(at - grid) : band;
   const edge = leftBand !== band || upBand !== band ? 0.5 : 1;
@@ -504,11 +514,11 @@ function reliefPlacement(
   };
 }
 
-/** The relief's runs of same-coloured cells as rects, or null for a grid that cannot be drawn. */
+/** The relief's runs of same-coloured cells as rects, the open water's apart and without a colour, or null for a grid that cannot be drawn. */
 function reliefCells(
   layer: Extract<PlotLayer, { kind: "relief" }>,
   placement: ReliefPlacement | null,
-): ReactElement[] | null {
+): { ground: ReactElement[]; water: ReactElement[] } | null {
   const { size, values } = layer;
   if (!placement || size < 2 || values.length < size * size) return null;
   const { left, top, cellW, cellH, flipRows } = placement;
@@ -519,7 +529,7 @@ function reliefCells(
     const v = values[i];
     // A grid with a hole draws nothing rather than a field with a wrong range.
     if (!Number.isFinite(v)) return null;
-    if (layer.veil?.[i] === EMPTY_CELL) continue;
+    if (!isGround(layer.veil?.[i])) continue;
     if (v < lo) lo = v;
     if (v > hi) hi = v;
   }
@@ -533,12 +543,12 @@ function reliefCells(
   const bandAt = new Int16Array(grid * grid);
   const veilAt = new Uint8Array(grid * grid);
   const hasVeil = veil != null && veil.length >= size * size;
-  const hasEmpty = hasVeil && veil.includes(EMPTY_CELL);
-  /** Whether any of the four values about a point belongs to an empty cell, which has no height to blend in. */
-  const besideEmpty = (gx: number, gy: number) =>
+  const hasGaps = hasVeil && !veil.every(isGround);
+  /** Whether any of the four values about a point belongs to a cell with no ground, which has no height to blend in. */
+  const besideGap = (gx: number, gy: number) =>
     [Math.floor(gy), Math.ceil(gy)].some((r) =>
       [Math.floor(gx), Math.ceil(gx)].some(
-        (c) => veil?.[r * size + c] === EMPTY_CELL,
+        (c) => !isGround(veil?.[r * size + c]),
       ),
     );
   for (let row = 0; row < grid; row++) {
@@ -551,7 +561,7 @@ function reliefCells(
           veil[Math.round(gy) * size + Math.round(gx)] ?? 0;
       }
       const v =
-        hasEmpty && besideEmpty(gx, gy)
+        hasGaps && besideGap(gx, gy)
           ? values[Math.round(gy) * size + Math.round(gx)]
           : sampleGrid(values, size, gx, gy);
       if (bandMetres != null) {
@@ -567,7 +577,8 @@ function reliefCells(
   }
 
   // One rect per run of same-coloured cells, not per cell, to keep the node count reconcilable every frame.
-  const cells: ReactElement[] = [];
+  const ground: ReactElement[] = [];
+  const water: ReactElement[] = [];
   for (let row = 0; row < grid; row++) {
     const screenRow = flipRows ? row : grid - 1 - row;
     let runStart = 0;
@@ -583,7 +594,8 @@ function reliefCells(
       }
       if (fill === runFill && col < grid) continue;
       if (runFill !== "") {
-        cells.push(
+        const wet = runFill === WATER_FILL;
+        (wet ? water : ground).push(
           <rect
             key={`${row}-${runStart}`}
             x={left + runStart * cellW}
@@ -591,7 +603,7 @@ function reliefCells(
             // A hairline overlap stops the rasteriser painting seams between runs. The last run ends on the edge, where another relief may begin: both are translucent, so an overlap would show as a line.
             width={(col - runStart) * cellW + (col < grid ? 0.5 : 0)}
             height={cellH + 0.5}
-            fill={runFill}
+            fill={wet ? undefined : runFill}
           />,
         );
       }
@@ -599,7 +611,7 @@ function reliefCells(
       runFill = fill;
     }
   }
-  return cells;
+  return { ground, water };
 }
 
 function ReliefLayer({
@@ -622,18 +634,28 @@ function ReliefLayer({
     () => reliefCells(layer, placement),
     [values, size, veil, bandMetres, bands, left, top, cellW, cellH, flipRows],
   );
+  const group = useRef<SVGGElement>(null);
+  const wet = (cells?.water.length ?? 0) > 0;
+  const liquid = useStillWater(group, layer.waterTint, wet);
   if (!cells) return null;
 
   return (
     // biome-ignore lint/a11y/noAriaHiddenOnFocusable: an SVG <g> with no tabindex and no interactive descendant is not focusable; the rule treats every <g> as one
     <g
+      ref={group}
       data-plot-layer={layer.id}
       data-plot-layer-kind="relief"
       shapeRendering="crispEdges"
       opacity={toneOpacity(layer)}
       aria-hidden="true"
     >
-      {cells}
+      {cells.ground}
+      {wet && liquid && (
+        // The group is what is see-through, not each rect, so the overlap between two runs does not show.
+        <g data-open-water="" fill={liquid} opacity={SECTION_FILL_ALPHA}>
+          {cells.water}
+        </g>
+      )}
     </g>
   );
 }

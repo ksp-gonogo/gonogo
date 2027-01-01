@@ -303,9 +303,13 @@ export interface PlotReliefLayer extends PlotLayerBase {
    */
   bandMetres?: number;
   /**
-   * A state per value, one each, in the same order as `values`, for ground that is not plainly seen, drawn without changing the height it is coloured by or darkening it: `0` plain, `1` outside the view (desaturated), `2` hidden by terrain (desaturated and tinted red), `3` no data (flat grey), `4` nothing drawn (the plot's background shows, and the cell's value, which still has to be finite, sways neither the colours nor the cells beside it). Defaults to plain everywhere.
+   * A state per value, one each, in the same order as `values`, for ground that is not plainly seen, drawn without changing the height it is coloured by or darkening it: `0` plain, `1` outside the view (desaturated), `2` hidden by terrain (desaturated and tinted red), `3` no data (flat grey), `4` nothing drawn (the plot's background shows, and the cell's value, which still has to be finite, sways neither the colours nor the cells beside it), `5` open water (one flat colour whatever the value, which sways nothing either). Defaults to plain everywhere.
    */
   veil?: readonly number[];
+  /**
+   * The colour of the body's own liquid (the `liquidColor` of its definition), a CSS colour, for the cells `veil` marks as open water: an identity colour, like a water layer's `tint`, not a status. The renderer keeps its hue and draws it at the brightness of the theme's water. Absent, those cells take the theme's own water colour.
+   */
+  waterTint?: string;
 }
 
 /**
@@ -375,7 +379,8 @@ export interface PlotWaterLayer extends PlotLayerBase {
  * {@link PlotFrame}'s axes, never in pixels (apart from a marker's
  * `offsetPx`); the widget does the scaling, the
  * clipping and the drawing order. Every layer is coloured by its `tone`, never
- * by a colour, except a field's `tint` and a water layer's `tint`. A layer's `description` is the only
+ * by a colour, except a field's `tint`, a water layer's `tint` and a relief's
+ * `waterTint`. A layer's `description` is the only
  * way it reaches the plot's accessible name.
  *
  * @category Plots

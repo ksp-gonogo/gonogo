@@ -56,24 +56,29 @@ describe("where a plot's words go", () => {
     );
     const second = placeBeside(
       { x: 203, y: 124 },
-      "CHUTES 17 km",
+      "SEMI-DEPLOYED 17 km",
       ["right", "below-right"],
       taken,
     );
     if (!first || !second) throw new Error("no room found");
     expect(
       isClear(
-        labelBox(second, "CHUTES 17 km"),
+        labelBox(second, "SEMI-DEPLOYED 17 km"),
         plot({ boxes: [labelBox(first, "2.8 g 22 km")] }),
       ),
     ).toBe(true);
   });
 
   it("holds a label inside the plot", () => {
-    const at = placeBeside({ x: 396, y: 4 }, "CHUTES 17 km", ANYWHERE, plot());
+    const at = placeBeside(
+      { x: 396, y: 4 },
+      "SEMI-DEPLOYED 17 km",
+      ANYWHERE,
+      plot(),
+    );
     if (!at) throw new Error("no room found");
-    expect(labelBox(at, "CHUTES 17 km").x1).toBeLessThanOrEqual(400);
-    expect(labelBox(at, "CHUTES 17 km").y0).toBeGreaterThanOrEqual(0);
+    expect(labelBox(at, "SEMI-DEPLOYED 17 km").x1).toBeLessThanOrEqual(400);
+    expect(labelBox(at, "SEMI-DEPLOYED 17 km").y0).toBeGreaterThanOrEqual(0);
   });
 
   it("leaves a label off where there is no room for it", () => {
