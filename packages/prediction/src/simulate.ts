@@ -19,6 +19,7 @@ import { biomeAt, biomeKnownAt } from "./biomeMap";
 import { type Air, airAt, KPA_PER_ATM, warmed } from "./body";
 import { orbitPeriod } from "./bodyTransfer";
 import { hasBounds, mergeBounds, modelsAt, modelsLinked } from "./bounded";
+import { canopyAir, chuteSafeSpeeds } from "./chuteSafe";
 import { closingRun } from "./closing";
 import {
   keepsToItsConic,
@@ -53,10 +54,10 @@ import {
 } from "./gimbal";
 import { type RollGeometry, rollGeometry } from "./ground";
 import {
-  airHeating,
   HEATING,
   HeatingModel,
   type HeatingMoment,
+  peakHeatOf,
   solarAirFactor,
 } from "./heating";
 import { changesModeForSpace, stageDvInSpace } from "./inSpaceDv";
@@ -714,6 +715,7 @@ async function flyOnce(
   /* The game reads the star's light through the air against the home world's sea-level density, which the launch body stands in for. */
   const homeDensity = heatAir ? airAt(home, 0).density : 1.225;
   if (flying) live.resumeAt(flying.stage, flying.chutes);
+  const unopened = full ? live.unopenedChutes() : [];
   /*
    * A craft at rest whose plan opens with a launch, after any waits for a
    * time, has that launch still ahead of it. Its pilot is given the plan from
@@ -2529,32 +2531,12 @@ async function flyOnce(
       break;
     }
 
-    const heats = body.atmosphere;
     for (const opened of live.updateParachutes(
       pressureAtm,
       here.altitude - floor(),
       {
-        speed: airSpeed,
-        mach,
-        density: air.density,
+        ...canopyAir(body, air, airSpeed),
         descending: verticalSpeed <= 0,
-        ...(heats &&
-        heats.shockTemperatureMultiplier !== undefined &&
-        heats.reentryHeatScale !== undefined &&
-        air.density > 0
-          ? {
-              externalTemperature: airHeating({
-                speed: airSpeed,
-                mach,
-                density: air.density,
-                temperature: air.temperature,
-                adiabaticIndex: heats.adiabaticIndex,
-                convectionMultiplier: heats.convectionMultiplier ?? 1,
-                shockTemperatureMultiplier: heats.shockTemperatureMultiplier,
-                reentryHeatScale: heats.reentryHeatScale,
-              }).externalTemperature,
-            }
-          : {}),
       },
       t,
     ))
@@ -4093,6 +4075,13 @@ async function flyOnce(
   );
   const declined = declinedCorrectionOf(run);
   const transferBurn = transferBurnOf(run);
+  /* The air is that of the body the run ends at, which is the one the craft comes down through. */
+  const chuteSafe = chuteSafeSpeeds(
+    unopened.filter((c) => live.holds(c.partId)).map((c) => c.rule),
+    body,
+    temperatureScale,
+  );
+  const peakHeat = peakHeatOf(samples, input.craft.parts);
   return {
     run: 0,
     weight: 0,
@@ -4101,6 +4090,8 @@ async function flyOnce(
     samples,
     stages,
     ...(parachutes.length > 0 ? { parachutes } : {}),
+    ...(chuteSafe ? { chuteSafe } : {}),
+    ...(peakHeat ? { peakHeat } : {}),
     apex,
     outcome: scriptStillRunning(
       outcome ??

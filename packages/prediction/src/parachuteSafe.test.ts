@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { stockAero } from "./aero/stock";
-import { type CanopyAir, LiveCraft } from "./liveCraft";
+import type { CanopyAir } from "./chuteSafe";
+import { LiveCraft } from "./liveCraft";
 import { predict } from "./predict";
 import { parachuteHopCraft, recordedCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";

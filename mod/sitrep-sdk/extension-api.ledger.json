@@ -68024,8 +68024,120 @@
         "note": "New: reads a packed run back as records of values in their units"
       },
       {
+        "key": "sitrep-sdk ./spine LiveRun#chuteSafe?",
+        "note": "New: the greatest speed every parachute still closed is safe to open at, height by height, as the prediction itself opens them"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#peakHeat?",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunChuteSafe",
+        "note": "New: the greatest speed every parachute still closed is safe to open at, height by height, as the prediction itself opens them"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunChuteSafe#altitude",
+        "note": "New: the greatest speed every parachute still closed is safe to open at, height by height, as the prediction itself opens them"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunChuteSafe#speed",
+        "note": "New: the greatest speed every parachute still closed is safe to open at, height by height, as the prediction itself opens them"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunEvent#opening?",
+        "note": "New: whether a parachute event opens it part way or fully"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunPeakHeat",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunPeakHeat#partId",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunPeakHeat#share",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunPeakHeat#temperature",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunPeakHeat#title",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunPeakHeat#ut",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#chuteSafe?",
+        "note": "New: the greatest speed every parachute still closed is safe to open at, height by height, as the prediction itself opens them"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#peakHeat?",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
         "key": "sitrep-sdk ./spine keyframeAck",
         "note": "New: reads the subscribed answer a client holds for a Topic that declared how often it is restated, so it can be passed on to a later reader"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#chuteSafe?",
+        "note": "New: the greatest speed every parachute still closed is safe to open at, height by height, as the prediction itself opens them"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#peakHeat?",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#chuteSafe?",
+        "note": "New: the greatest speed every parachute still closed is safe to open at, height by height, as the prediction itself opens them"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#peakHeat?",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunChuteSafe",
+        "note": "New: the greatest speed every parachute still closed is safe to open at, height by height, as the prediction itself opens them"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunChuteSafe#altitude",
+        "note": "New: the greatest speed every parachute still closed is safe to open at, height by height, as the prediction itself opens them"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunChuteSafe#speed",
+        "note": "New: the greatest speed every parachute still closed is safe to open at, height by height, as the prediction itself opens them"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent#opening?",
+        "note": "New: whether a parachute event opens it part way or fully"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunPeakHeat",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunPeakHeat#partId",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunPeakHeat#share",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunPeakHeat#temperature",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunPeakHeat#title",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunPeakHeat#ut",
+        "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
       }
     ],
     "recorded": [

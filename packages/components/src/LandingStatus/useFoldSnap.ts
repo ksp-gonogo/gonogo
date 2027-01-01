@@ -101,7 +101,20 @@ function startWatch(
   settle();
   if (!enabled) return { root, content, box, enabled, stop: () => {} };
 
-  const resized = new ResizeObserver(settle);
+  /*
+   * Settled on the next frame rather than inside the callback that reports the
+   * sizes: the margin changes the height of the stack, which the scroller around
+   * it watches too, and a size changed from inside that callback is an error in
+   * the browser.
+   */
+  let frame: number | undefined;
+  const settleNext = () => {
+    frame ??= requestAnimationFrame(() => {
+      frame = undefined;
+      settle();
+    });
+  };
+  const resized = new ResizeObserver(settleNext);
   /* A box newly observed is reported at once, which is what settles the stack after a box is added. */
   const changed = new MutationObserver(() => observeAll());
   const observeAll = () => {
@@ -134,6 +147,7 @@ function startWatch(
     box,
     enabled,
     stop: () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
       resized.disconnect();
       changed.disconnect();
       if (pushed) pushed.style.marginTop = "";

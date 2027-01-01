@@ -25,6 +25,7 @@ import {
   useRef,
 } from "react";
 import {
+  DrawnPlots,
   fittedBoardSize,
   PlotBoard,
   type PlotSlot,
@@ -47,6 +48,8 @@ import {
   HeightSection,
   VelocitySection,
 } from "./DescentSections";
+import { EntryPlots, entryWidth } from "./EntryPlots";
+import { EntrySection } from "./EntrySection";
 import read from "./landing-status.declarations.g";
 import { PlanningLandingStatus } from "./PlanningLanding";
 import {
@@ -57,6 +60,7 @@ import {
 } from "./SiteReadouts";
 import { SolutionReadouts } from "./SolutionReadouts";
 import { ATMOSPHERIC_SITE_GATE_M } from "./siteGate";
+import { useEntry } from "./useEntry";
 import { useFoldSnap } from "./useFoldSnap";
 import { useLandingModel } from "./useLandingModel";
 // The widget's own plots, registered into `plots` like any Uplink's; imported here so no module ordering can drop them. They draw in this order, the descent profile last: it is the one that leaves at touchdown, and a plot leaving from the end of the row moves none of the others.
@@ -154,8 +158,7 @@ type Measured = { ref: RefObject<HTMLDivElement>; size: ElementSize };
 function stackedPlots(
   windowBox: Measured,
   header: ElementSize,
-  count: number,
-  keepHeadings: boolean,
+  widthIn: (width: number, room: number) => number,
 ): { room: number; besideReadoutsPx?: number } | undefined {
   const { w, h } = windowBox.size;
   const layout = windowBox.ref.current?.firstElementChild;
@@ -166,9 +169,9 @@ function stackedPlots(
   const inset =
     Number.parseFloat(style.getPropertyValue("--inset-contributed-plots")) || 0;
   const room = h - header.h - gap - 2 * inset;
-  const board = fittedBoardSize(count, header.w, room, keepHeadings);
-  return header.w - board.width - gap >= READOUTS_MIN_PX
-    ? { room, besideReadoutsPx: board.width }
+  const board = widthIn(header.w, room);
+  return header.w - board - gap >= READOUTS_MIN_PX
+    ? { room, besideReadoutsPx: board }
     : { room };
 }
 
@@ -186,6 +189,7 @@ function LiveLandingStatus({
   w,
 }: Readonly<ComponentProps<LandingStatusConfig>>) {
   const model = useLandingModel();
+  const entry = useEntry(model);
   const windowBox = useElementSize({ w: 0, h: 0 });
   const headerBox = useElementSize({ w: 0, h: 0 });
   const readoutsStack = useRef<HTMLDivElement>(null);
@@ -273,12 +277,20 @@ function LiveLandingStatus({
   ];
 
   const plotSlots = usePlotSlots(reservedPlots);
-  const stacked = stackedPlots(
-    windowBox,
-    headerBox.size,
-    plotSlots.length,
-    plotSlots.some((slot) => slot.plot?.held !== undefined),
+  const stacked = stackedPlots(windowBox, headerBox.size, (width, room) =>
+    entry
+      ? Math.ceil(Math.min(width, entryWidth(room)))
+      : fittedBoardSize(
+          plotSlots.length,
+          width,
+          room,
+          plotSlots.some((slot) => slot.plot?.held !== undefined),
+        ).width,
   );
+  // Beside the plots the readouts flow into columns instead of one tall stack, so a short, wide tile shows them whole: each block stays in one column, the velocity and the board come first and the burn figures run across all the columns under them. In the stack the burn figures follow the velocity.
+  const readoutsBeside =
+    windowBox.size.h > 0 &&
+    windowBox.size.w / windowBox.size.h >= BESIDE_HEADER_ASPECT;
   const compactHeader =
     windowBox.size.h > 0 &&
     windowBox.size.w / windowBox.size.h < BESIDE_HEADER_ASPECT &&
@@ -302,10 +314,37 @@ function LiveLandingStatus({
     />
   );
 
+  // Another author's plots stand through the entry as they do through the rest of the descent.
+  const ownSubjects = new Set(reservedPlots.map((slot) => slot.subject));
+  const othersPlots = plotSlots.flatMap(({ plot }) =>
+    plot && !ownSubjects.has(plot.subject) ? [plot] : [],
+  );
+  const entryPlots = entry && (
+    <>
+      {showPlots && (
+        <EntryPlots
+          drawing={entry.drawing}
+          fitHeight={stacked?.room}
+          fill={readoutsBeside}
+          rows={
+            readoutsBeside || stacked?.besideReadoutsPx !== undefined
+              ? undefined
+              : entry.rows
+          }
+          held={
+            flightReading.state === "held" ? flightReading.grade : undefined
+          }
+        />
+      )}
+      <DrawnPlots plots={othersPlots} minPlotPx={MIN_LEGIBLE_PLOT_PX} />
+    </>
+  );
+
   const comDatumNote = <ComDatumNote model={model} />;
   const burnReadouts = (
     <SolutionReadouts model={model} showTrend={scopeShown} />
   );
+  const entryEl = entry && <EntrySection entry={entry} />;
   const boardEl = <DescentBoard model={model} />;
   const velocityEl = <VelocitySection model={model} />;
 
@@ -366,10 +405,6 @@ function LiveLandingStatus({
   const railShown = showRail && showBoard;
   // A crash ends the descent and takes the vessel's readings with it: the touchdown plots stay, holding what they last drew.
   const plotsShown = showBoard || (crash !== undefined && showPlots);
-  // Beside the plots the readouts flow into columns instead of one tall stack, so a short, wide tile shows them whole: each block stays in one column, the velocity and the board come first and the burn figures run across all the columns under them. In the stack the burn figures follow the velocity.
-  const readoutsBeside =
-    windowBox.size.h > 0 &&
-    windowBox.size.w / windowBox.size.h >= BESIDE_HEADER_ASPECT;
   const readoutEls = (wrapped: boolean) => {
     const block = (node: ReactNode, span = false) =>
       wrapped ? <ReadoutBlock span={span}>{node}</ReadoutBlock> : node;
@@ -381,10 +416,12 @@ function LiveLandingStatus({
         {readoutsBeside ? (
           <>
             {block(velocityEl)}
+            {entryEl && block(entryEl)}
             {block(boardEl)}
           </>
         ) : (
           <>
+            {entryEl && block(entryEl)}
             {block(boardEl)}
             {block(velocityEl)}
             {burn}
@@ -406,7 +443,8 @@ function LiveLandingStatus({
   );
   const layout = landingLayout(
     railShown,
-    plotSlots.length,
+    // Two plots one above the other take one square's width.
+    entry ? 1 + othersPlots.length : plotSlots.length,
     showPlots ? stacked?.besideReadoutsPx : undefined,
   );
 
@@ -559,7 +597,7 @@ function LiveLandingStatus({
                       } as CSSProperties
                     }
                   >
-                    {contributedPlots}
+                    {entryPlots ?? contributedPlots}
                   </ContainerBreak>
                 )}
                 {showBoard && (

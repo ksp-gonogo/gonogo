@@ -22,7 +22,12 @@ import {
   type Vec3,
 } from "./math";
 import { type AeroPartState, isShielded } from "./providers";
-import type { CraftPart, PredictedThermal } from "./types";
+import type {
+  CraftPart,
+  PeakHeat,
+  PredictedSample,
+  PredictedThermal,
+} from "./types";
 
 /**
  * The game's heating constants, as the stock `Physics.cfg` sets them. Where the
@@ -1311,3 +1316,35 @@ const lerp = (a: number, b: number, t: number): number =>
   a + (b - a) * clamp01(t);
 const lerpUnclamped = (a: number, b: number, t: number): number =>
   a + (b - a) * t;
+
+/** The moment in `samples` a part's skin or insides came nearest the temperature it survives, or nothing where no sample states a temperature. */
+export function peakHeatOf(
+  samples: readonly PredictedSample[],
+  parts: readonly CraftPart[],
+): PeakHeat | undefined {
+  let peak: PeakHeat | undefined;
+  for (const { t, thermal } of samples) {
+    if (!thermal) continue;
+    const most = Math.max(
+      thermal.maxSkinTempRatio,
+      thermal.maxInternalTempRatio,
+    );
+    if (peak && most <= peak.share) continue;
+    for (const part of parts) {
+      const at = thermal.parts[part.id];
+      if (!at || !part.thermal) continue;
+      const skin = at.skinTemperature / part.thermal.skinMaxTemp;
+      const inside = at.temperature / part.thermal.maxTemp;
+      const share = Math.max(skin, inside);
+      if (peak && share <= peak.share) continue;
+      peak = {
+        t,
+        partId: part.id,
+        title: part.title,
+        temperature: skin >= inside ? at.skinTemperature : at.temperature,
+        share,
+      };
+    }
+  }
+  return peak;
+}

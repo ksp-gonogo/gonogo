@@ -916,6 +916,25 @@ export interface ParachuteMark {
   speed: number;
 }
 
+/** The greatest speed through the air, in m/s, the game calls it safe to open every parachute still closed at, at one height in metres above the datum. */
+export interface ChuteSafeSpeed {
+  altitude: number;
+  speed: number;
+}
+
+/** The moment of a run a part came nearest a temperature it survives. */
+export interface PeakHeat {
+  /** Seconds since the run began. */
+  t: number;
+  partId: string;
+  /** The part's title. */
+  title: string;
+  /** The part's skin or its insides, in kelvin, whichever is nearer its own limit. */
+  temperature: number;
+  /** The share of that limit it is at, above 1 for a part past it. */
+  share: number;
+}
+
 /** How a run ended. */
 export type RunOutcome =
   | {
@@ -1185,6 +1204,15 @@ export interface PredictionRun {
   stages: readonly StageMark[];
   /** Each parachute opening in the order flown, whatever armed it. Absent for a run in which none opened. */
   parachutes?: readonly ParachuteMark[];
+  /**
+   * The greatest speed every parachute still closed when the run began is safe
+   * to open at, height by height up through the air of the body the run ends at, by the same rule the
+   * run opens them by. Absent for a run flown for its track alone, for a craft
+   * with no parachute left to open, and where the rule of one is not known.
+   */
+  chuteSafe?: readonly ChuteSafeSpeed[];
+  /** The moment a part came nearest its limit. Absent for a run with no temperatures. */
+  peakHeat?: PeakHeat;
   /** The highest point of the run. */
   apex: { t: number; altitude: number };
   outcome: RunOutcome;

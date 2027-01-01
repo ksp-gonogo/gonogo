@@ -241,7 +241,11 @@ function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
       }),
     ),
     ...(run.parachutes ?? []).map(
-      (mark): LiveRunEvent => ({ kind: "parachute", ut: baseUt + mark.t }),
+      (mark): LiveRunEvent => ({
+        kind: "parachute",
+        ut: baseUt + mark.t,
+        opening: mark.state,
+      }),
     ),
     ...(run.apex.t > 0
       ? [
@@ -303,6 +307,29 @@ function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
     .sort((a, b) => a.ut - b.ut);
 }
 
+/** What the run states of its way down through air as a whole: its hottest moment, where the run is known that far, and the speeds its parachutes are safe to open at. */
+function entryFactsOf(
+  { run, baseUt }: RunMade,
+  span: number,
+): Pick<LiveRun, "peakHeat" | "chuteSafe"> {
+  const { peakHeat, chuteSafe } = run;
+  const hottest = peakHeat && peakHeat.t <= span ? peakHeat : undefined;
+  return {
+    ...(hottest
+      ? {
+          peakHeat: {
+            ut: baseUt + hottest.t,
+            partId: hottest.partId,
+            title: hottest.title,
+            temperature: hottest.temperature,
+            share: hottest.share,
+          },
+        }
+      : {}),
+    ...(chuteSafe ? { chuteSafe } : {}),
+  };
+}
+
 /** The run the reckonings of flight and orbit read, from the prediction's main run. */
 export function liveRunOf(made: RunMade): LiveRunFlown {
   const { run, baseUt, envelope, regime } = made;
@@ -321,6 +348,7 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
   const span = made.cut ? Math.min(run.outcome.t, made.cut.t) : run.outcome.t;
   const outcome = outcomeOf(made, span);
   const events = eventsOf(made, span);
+  const entry = entryFactsOf(made, span);
   const terminal = made.cut
     ? !made.cut.forWantOfTime
     : !made.spanBound ||
@@ -360,6 +388,7 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     },
     ...(outcome ? { outcome } : {}),
     ...(events.length > 0 ? { events } : {}),
+    ...entry,
     unsureAt: (ut) => {
       const state = stateAt(ut);
       const height = straightAt(columns.t, columns.altitudeAsl, ut - baseUt);
@@ -422,6 +451,7 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
       columns,
       ...(outcome ? { outcome } : {}),
       ...(events.length > 0 ? { events } : {}),
+      ...entry,
       regime,
       steps: envelope.export(),
     }),

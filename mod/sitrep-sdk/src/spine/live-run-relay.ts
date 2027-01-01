@@ -1,11 +1,13 @@
 import {
   LIVE_RUN_FIGURES,
   type LiveRun,
+  type LiveRunChuteSafe,
   type LiveRunDelay,
   type LiveRunEvent,
   type LiveRunFigure,
   type LiveRunFigures,
   type LiveRunOutcome,
+  type LiveRunPeakHeat,
   type LiveRunSpread,
   type LiveRunState,
   type LiveRunTarget,
@@ -587,6 +589,10 @@ export interface RelayedRun {
   outcome?: LiveRunOutcome;
   /** What the run predicts happens to the craft, in the order it happens. */
   events?: readonly LiveRunEvent[];
+  /** The moment a part comes nearest the temperature it survives. */
+  peakHeat?: LiveRunPeakHeat;
+  /** The greatest speed the parachutes still closed are safe to open at, height by height. */
+  chuteSafe?: readonly LiveRunChuteSafe[];
   /** What tells the regime the craft is in at a height. */
   regime: RegimeInputs;
   /** The measured differences between the run and the readings, by regime and figure. */
@@ -631,6 +637,8 @@ export function joinRuns(first: LiveRun, next: LiveRun): LiveRun {
     figuresAt: (ut) => on(ut).figuresAt?.(ut),
     ...(first.outcome ? { outcome: first.outcome } : {}),
     ...(events.length > 0 ? { events } : {}),
+    ...(first.peakHeat ? { peakHeat: first.peakHeat } : {}),
+    ...(first.chuteSafe ? { chuteSafe: first.chuteSafe } : {}),
     ...(first.storeAt || next.storeAt
       ? {
           storeAt: (ut: number, resource: string) =>
@@ -680,6 +688,8 @@ function oneFromRelay(relayed: RelayedRun): LiveRun {
         : figuresAtColumns(columns, ut - startUt),
     ...(relayed.outcome ? { outcome: relayed.outcome } : {}),
     ...(relayed.events ? { events: relayed.events } : {}),
+    ...(relayed.peakHeat ? { peakHeat: relayed.peakHeat } : {}),
+    ...(relayed.chuteSafe ? { chuteSafe: relayed.chuteSafe } : {}),
     ...(relayed.stores
       ? {
           storeAt: (ut: number, resource: string) =>

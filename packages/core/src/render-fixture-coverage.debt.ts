@@ -28,8 +28,14 @@
  * the comment claims.
  */
 export const COINCIDENTAL: readonly string[] = [
-  // `reading.state`, the SDK Reading discriminant, not a payload field
-  "packages/components/src/LandingStatus#state",
+  // `Math.max(run.startUt, fromUt)` and `run.outcome?.ut ?? run.endUt`, the live run's own span, not a Topic's
+  "packages/components/src/LandingStatus#startUt",
+  "packages/components/src/LandingStatus#endUt",
+  // `heat.temperature` and `heat.share`, a part's heat against its limit as the widget works it out, not payload fields
+  "packages/components/src/LandingStatus#temperature",
+  "packages/components/src/LandingStatus#share",
+  // `prediction?.bounds?.hi`, how far a carried altitude may be out, not a part's box in `vessel.parts`
+  "packages/components/src/LandingStatus#bounds",
   /*
    * `payload.kind === "button"` in the widget's `useActionInput` handler: a
    * SERIAL INPUT discriminant, not a telemetry field. It had no payload field

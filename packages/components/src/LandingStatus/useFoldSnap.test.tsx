@@ -1,4 +1,4 @@
-import { act, render } from "@ksp-gonogo/test-utils";
+import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useFoldSnap } from "./useFoldSnap";
@@ -102,11 +102,14 @@ describe("useFoldSnap", () => {
     expect(measured.mock.calls.length).toBe(before);
   });
 
-  it("settles again when a readout above changes height", () => {
+  it("settles again on the next frame when a readout above changes height, never inside the report of the change", async () => {
     const { getByTestId } = render(<Stack tick={0} />);
     geometry.firstHeight = 60;
     resize();
-    expect(getByTestId("second").style.marginTop).toBe("30px");
+    expect(getByTestId("second").style.marginTop).toBe("40px");
+    await waitFor(() =>
+      expect(getByTestId("second").style.marginTop).toBe("30px"),
+    );
   });
 
   it("watches what is laid out above the stack, which moves the stack without resizing it", () => {

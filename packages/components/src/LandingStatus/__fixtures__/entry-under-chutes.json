@@ -1,0 +1,2193 @@
+{
+  "_meta": {
+    "shows": "Coming down through the air with the parachutes part open, measured behind the craft and predicted ahead of it",
+    "scenario": "A command pod on its heat shield 17 km over Kerbin. A flight made by the app's own prediction, not recorded from a game",
+    "synthetic": true
+  },
+  "_stream": {
+    "pinnedUt": 1540.161,
+    "emits": [
+      {
+        "channel": "trackingStation.bodies",
+        "value": {
+          "bodies": [
+            {
+              "name": "Kerbin",
+              "index": 1,
+              "parentIndex": 0,
+              "radius": 600000,
+              "gravParameter": 3531600000000,
+              "rotationPeriod": 21549.4,
+              "atmosphere": { "depth": 70000 },
+              "hasOcean": true,
+              "orbit": null
+            }
+          ]
+        },
+        "meta": { "validAt": 1000 }
+      },
+      {
+        "channel": "vessel.identity",
+        "value": {
+          "vesselId": "entry-capsule",
+          "name": "Capsule 4",
+          "vesselType": 0,
+          "situation": 4,
+          "parentBodyIndex": 1,
+          "launchUt": null
+        },
+        "meta": { "validAt": 1000 }
+      },
+      {
+        "channel": "comms.delay",
+        "value": { "source": 0, "oneWaySeconds": 0 },
+        "meta": { "validAt": 1000 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": 0,
+          "longitude": 0,
+          "altitudeAsl": 77100,
+          "altitudeTerrain": 77100,
+          "verticalSpeed": -4.78,
+          "surfaceSpeed": 2027.01,
+          "orbitalSpeed": 2224.43,
+          "gForce": 0,
+          "atmDensity": 0,
+          "mach": 0
+        },
+        "meta": { "validAt": 1000 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 300,
+              "currentTemp": 300,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 300,
+              "currentTemp": 300,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 300,
+              "currentTemp": 300,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1000 }
+      },
+      {
+        "channel": "vessel.surface",
+        "value": {
+          "biome": "Water",
+          "landedAt": null,
+          "heightFromTerrain": 77100
+        },
+        "meta": { "validAt": 1000 }
+      },
+      {
+        "channel": "vessel.propulsion",
+        "value": {
+          "totalMass": 4,
+          "dryMass": 4,
+          "currentThrust": 0,
+          "availableThrust": 0
+        },
+        "meta": { "validAt": 1000 }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 644045,
+          "ecc": 0.0513688,
+          "inc": 0,
+          "lan": 0,
+          "argPe": 177.726,
+          "meanAnomalyAtEpoch": 3.18553,
+          "epoch": 1000,
+          "mu": 3531600000000,
+          "horizon": { "kind": 1, "trajectoryKind": 1 }
+        },
+        "meta": { "validAt": 1000 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": 0,
+          "longitude": 1.4864,
+          "altitudeAsl": 77043.7,
+          "altitudeTerrain": 77043.7,
+          "verticalSpeed": -8.20557,
+          "surfaceSpeed": 2027.22,
+          "orbitalSpeed": 2224.62,
+          "gForce": 0,
+          "atmDensity": 0,
+          "mach": 0
+        },
+        "meta": { "validAt": 1008.66515 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": 0,
+          "longitude": 26.2326,
+          "altitudeAsl": 71916.7,
+          "altitudeTerrain": 71916.7,
+          "verticalSpeed": -62.1168,
+          "surfaceSpeed": 2046.61,
+          "orbitalSpeed": 2242.44,
+          "gForce": 0,
+          "atmDensity": 0,
+          "mach": 0
+        },
+        "meta": { "validAt": 1152.0149999999999 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": 0,
+          "longitude": 27.6324,
+          "altitudeAsl": 71407.7,
+          "altitudeTerrain": 71407.7,
+          "verticalSpeed": -64.8591,
+          "surfaceSpeed": 2048.55,
+          "orbitalSpeed": 2244.22,
+          "gForce": 0,
+          "atmDensity": 0,
+          "mach": 0
+        },
+        "meta": { "validAt": 1160.033 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 300,
+              "currentTemp": 300,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 300,
+              "currentTemp": 300,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 300,
+              "currentTemp": 300,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1160.033 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -3.49799e-17,
+          "longitude": 31.9439,
+          "altitudeAsl": 69710.3,
+          "altitudeTerrain": 69710.3,
+          "verticalSpeed": -72.996,
+          "surfaceSpeed": 2054.97,
+          "orbitalSpeed": 2250.13,
+          "gForce": 0.000839978,
+          "atmDensity": 4.07927e-7,
+          "mach": 6.8499
+        },
+        "meta": { "validAt": 1184.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -3.30819e-16,
+          "longitude": 33.3508,
+          "altitudeAsl": 69115.5,
+          "altitudeTerrain": 69115.5,
+          "verticalSpeed": -75.5459,
+          "surfaceSpeed": 2057.17,
+          "orbitalSpeed": 2252.14,
+          "gForce": 0.000876863,
+          "atmDensity": 5.40261e-7,
+          "mach": 6.85723
+        },
+        "meta": { "validAt": 1192.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.02159e-15,
+          "longitude": 34.7605,
+          "altitudeAsl": 68500.4,
+          "altitudeTerrain": 68500.4,
+          "verticalSpeed": -78.0488,
+          "surfaceSpeed": 2059.42,
+          "orbitalSpeed": 2254.21,
+          "gForce": 0.00155784,
+          "atmDensity": 0.00000107345,
+          "mach": 6.86473
+        },
+        "meta": { "validAt": 1200.641 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 323,
+              "currentTemp": 300,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 314,
+              "currentTemp": 300,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 523,
+              "currentTemp": 301,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1200.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.51848e-15,
+          "longitude": 36.173,
+          "altitudeAsl": 67865.5,
+          "altitudeTerrain": 67865.5,
+          "verticalSpeed": -80.503,
+          "surfaceSpeed": 2061.67,
+          "orbitalSpeed": 2256.26,
+          "gForce": 0.00294466,
+          "atmDensity": 0.00000232163,
+          "mach": 6.87223
+        },
+        "meta": { "validAt": 1208.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -5.70794e-15,
+          "longitude": 37.5882,
+          "altitudeAsl": 67211.2,
+          "altitudeTerrain": 67211.2,
+          "verticalSpeed": -82.9109,
+          "surfaceSpeed": 2063.88,
+          "orbitalSpeed": 2258.27,
+          "gForce": 0.00444953,
+          "atmDensity": 0.00000381596,
+          "mach": 6.8796
+        },
+        "meta": { "validAt": 1216.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.17937e-14,
+          "longitude": 39.0064,
+          "altitudeAsl": 66537.8,
+          "altitudeTerrain": 66537.8,
+          "verticalSpeed": -85.2759,
+          "surfaceSpeed": 2066.02,
+          "orbitalSpeed": 2260.21,
+          "gForce": 0.00637381,
+          "atmDensity": 0.00000570751,
+          "mach": 6.88673
+        },
+        "meta": { "validAt": 1224.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.23351e-14,
+          "longitude": 40.4274,
+          "altitudeAsl": 65845.6,
+          "altitudeTerrain": 65845.6,
+          "verticalSpeed": -87.6032,
+          "surfaceSpeed": 2068.08,
+          "orbitalSpeed": 2262.06,
+          "gForce": 0.00858361,
+          "atmDensity": 0.00000804165,
+          "mach": 6.8936
+        },
+        "meta": { "validAt": 1232.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -3.92717e-14,
+          "longitude": 41.8511,
+          "altitudeAsl": 65135,
+          "altitudeTerrain": 65135,
+          "verticalSpeed": -89.8991,
+          "surfaceSpeed": 2070.04,
+          "orbitalSpeed": 2263.81,
+          "gForce": 0.0108289,
+          "atmDensity": 0.0000106512,
+          "mach": 6.90013
+        },
+        "meta": { "validAt": 1240.641 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 375,
+              "currentTemp": 304,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 348,
+              "currentTemp": 304,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 921,
+              "currentTemp": 305,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1240.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -6.49131e-14,
+          "longitude": 43.2777,
+          "altitudeAsl": 64406,
+          "altitudeTerrain": 64406,
+          "verticalSpeed": -92.171,
+          "surfaceSpeed": 2071.9,
+          "orbitalSpeed": 2265.44,
+          "gForce": 0.0130827,
+          "atmDensity": 0.0000135449,
+          "mach": 6.90633
+        },
+        "meta": { "validAt": 1248.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.01957e-13,
+          "longitude": 44.7071,
+          "altitudeAsl": 63659,
+          "altitudeTerrain": 63659,
+          "verticalSpeed": -94.4263,
+          "surfaceSpeed": 2073.64,
+          "orbitalSpeed": 2266.96,
+          "gForce": 0.0153876,
+          "atmDensity": 0.0000168204,
+          "mach": 6.91213
+        },
+        "meta": { "validAt": 1256.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.53512e-13,
+          "longitude": 46.1391,
+          "altitudeAsl": 62894,
+          "altitudeTerrain": 62894,
+          "verticalSpeed": -96.6729,
+          "surfaceSpeed": 2075.29,
+          "orbitalSpeed": 2268.37,
+          "gForce": 0.017704,
+          "atmDensity": 0.0000204427,
+          "mach": 6.91763
+        },
+        "meta": { "validAt": 1264.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.23111e-13,
+          "longitude": 47.5739,
+          "altitudeAsl": 62110.9,
+          "altitudeTerrain": 62110.9,
+          "verticalSpeed": -98.9185,
+          "surfaceSpeed": 2076.82,
+          "orbitalSpeed": 2269.67,
+          "gForce": 0.0199973,
+          "atmDensity": 0.0000243152,
+          "mach": 6.92273
+        },
+        "meta": { "validAt": 1272.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -3.1476e-13,
+          "longitude": 49.0113,
+          "altitudeAsl": 61310,
+          "altitudeTerrain": 61310,
+          "verticalSpeed": -101.171,
+          "surfaceSpeed": 2078.24,
+          "orbitalSpeed": 2270.85,
+          "gForce": 0.0225141,
+          "atmDensity": 0.0000288157,
+          "mach": 6.92747
+        },
+        "meta": { "validAt": 1280.641 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 402,
+              "currentTemp": 310,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 368,
+              "currentTemp": 311,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 1090,
+              "currentTemp": 313,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1280.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -4.33211e-13,
+          "longitude": 50.4514,
+          "altitudeAsl": 60490.9,
+          "altitudeTerrain": 60490.9,
+          "verticalSpeed": -103.437,
+          "surfaceSpeed": 2079.53,
+          "orbitalSpeed": 2271.89,
+          "gForce": 0.0254504,
+          "atmDensity": 0.0000341915,
+          "mach": 6.93177
+        },
+        "meta": { "validAt": 1288.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -5.84245e-13,
+          "longitude": 51.894,
+          "altitudeAsl": 59653.6,
+          "altitudeTerrain": 59653.6,
+          "verticalSpeed": -105.726,
+          "surfaceSpeed": 2080.64,
+          "orbitalSpeed": 2272.74,
+          "gForce": 0.0290781,
+          "atmDensity": 0.0000406278,
+          "mach": 6.93547
+        },
+        "meta": { "validAt": 1296.641 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -7.75459e-13,
+          "longitude": 53.3427,
+          "altitudeAsl": 58795.7,
+          "altitudeTerrain": 58795.7,
+          "verticalSpeed": -108.054,
+          "surfaceSpeed": 2081.5,
+          "orbitalSpeed": 2273.35,
+          "gForce": 0.0338413,
+          "atmDensity": 0.0000482966,
+          "mach": 6.93833
+        },
+        "meta": { "validAt": 1304.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.01449e-12,
+          "longitude": 54.7901,
+          "altitudeAsl": 57921.2,
+          "altitudeTerrain": 57921.2,
+          "verticalSpeed": -110.423,
+          "surfaceSpeed": 2082.02,
+          "orbitalSpeed": 2273.6,
+          "gForce": 0.0396476,
+          "atmDensity": 0.0000572595,
+          "mach": 6.94007
+        },
+        "meta": { "validAt": 1312.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.31204e-12,
+          "longitude": 56.2396,
+          "altitudeAsl": 57027.5,
+          "altitudeTerrain": 57027.5,
+          "verticalSpeed": -112.857,
+          "surfaceSpeed": 2082.15,
+          "orbitalSpeed": 2273.46,
+          "gForce": 0.0459768,
+          "atmDensity": 0.000067474,
+          "mach": 6.9405
+        },
+        "meta": { "validAt": 1320.661 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 424,
+              "currentTemp": 318,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 385,
+              "currentTemp": 319,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 1224,
+              "currentTemp": 321,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1320.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.68032e-12,
+          "longitude": 57.6909,
+          "altitudeAsl": 56114,
+          "altitudeTerrain": 56114,
+          "verticalSpeed": -115.378,
+          "surfaceSpeed": 2081.85,
+          "orbitalSpeed": 2272.88,
+          "gForce": 0.052973,
+          "atmDensity": 0.0000792281,
+          "mach": 6.9395
+        },
+        "meta": { "validAt": 1328.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.13383e-12,
+          "longitude": 59.1438,
+          "altitudeAsl": 55179.8,
+          "altitudeTerrain": 55179.8,
+          "verticalSpeed": -118.012,
+          "surfaceSpeed": 2081.05,
+          "orbitalSpeed": 2271.8,
+          "gForce": 0.0608978,
+          "atmDensity": 0.0000930149,
+          "mach": 6.93683
+        },
+        "meta": { "validAt": 1336.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.6901e-12,
+          "longitude": 60.5979,
+          "altitudeAsl": 54224.1,
+          "altitudeTerrain": 54224.1,
+          "verticalSpeed": -120.783,
+          "surfaceSpeed": 2079.68,
+          "orbitalSpeed": 2270.14,
+          "gForce": 0.0699838,
+          "atmDensity": 0.000109407,
+          "mach": 6.93227
+        },
+        "meta": { "validAt": 1344.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -3.37059e-12,
+          "longitude": 62.0529,
+          "altitudeAsl": 53245.5,
+          "altitudeTerrain": 53245.5,
+          "verticalSpeed": -123.724,
+          "surfaceSpeed": 2077.66,
+          "orbitalSpeed": 2267.81,
+          "gForce": 0.0804797,
+          "atmDensity": 0.000129061,
+          "mach": 6.92553
+        },
+        "meta": { "validAt": 1352.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -4.20183e-12,
+          "longitude": 63.5083,
+          "altitudeAsl": 52242.7,
+          "altitudeTerrain": 52242.7,
+          "verticalSpeed": -126.867,
+          "surfaceSpeed": 2074.85,
+          "orbitalSpeed": 2264.7,
+          "gForce": 0.0926545,
+          "atmDensity": 0.000152712,
+          "mach": 6.91617
+        },
+        "meta": { "validAt": 1360.661 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 446,
+              "currentTemp": 327,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 402,
+              "currentTemp": 328,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 1350,
+              "currentTemp": 331,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1360.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -5.21686e-12,
+          "longitude": 64.9635,
+          "altitudeAsl": 51213.7,
+          "altitudeTerrain": 51213.7,
+          "verticalSpeed": -130.252,
+          "surfaceSpeed": 2071.14,
+          "orbitalSpeed": 2260.68,
+          "gForce": 0.106826,
+          "atmDensity": 0.000181176,
+          "mach": 6.9038
+        },
+        "meta": { "validAt": 1368.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -6.4569e-12,
+          "longitude": 66.4178,
+          "altitudeAsl": 50156.5,
+          "altitudeTerrain": 50156.5,
+          "verticalSpeed": -133.923,
+          "surfaceSpeed": 2066.37,
+          "orbitalSpeed": 2255.57,
+          "gForce": 0.123405,
+          "atmDensity": 0.000215368,
+          "mach": 6.8879
+        },
+        "meta": { "validAt": 1376.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -7.97351e-12,
+          "longitude": 67.8706,
+          "altitudeAsl": 49068.7,
+          "altitudeTerrain": 49068.7,
+          "verticalSpeed": -137.931,
+          "surfaceSpeed": 2060.33,
+          "orbitalSpeed": 2249.19,
+          "gForce": 0.14295,
+          "atmDensity": 0.000256319,
+          "mach": 6.86777
+        },
+        "meta": { "validAt": 1384.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -9.83114e-12,
+          "longitude": 69.3209,
+          "altitudeAsl": 47947.3,
+          "altitudeTerrain": 47947.3,
+          "verticalSpeed": -142.333,
+          "surfaceSpeed": 2052.78,
+          "orbitalSpeed": 2241.29,
+          "gForce": 0.166234,
+          "atmDensity": 0.000305273,
+          "mach": 6.8426
+        },
+        "meta": { "validAt": 1392.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.21106e-11,
+          "longitude": 70.7675,
+          "altitudeAsl": 46788.8,
+          "altitudeTerrain": 46788.8,
+          "verticalSpeed": -147.193,
+          "surfaceSpeed": 2043.4,
+          "orbitalSpeed": 2231.54,
+          "gForce": 0.194685,
+          "atmDensity": 0.000364675,
+          "mach": 6.81133
+        },
+        "meta": { "validAt": 1400.661 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 469,
+              "currentTemp": 337,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 420,
+              "currentTemp": 338,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 1474,
+              "currentTemp": 342,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1400.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.49146e-11,
+          "longitude": 72.2091,
+          "altitudeAsl": 45589.4,
+          "altitudeTerrain": 45589.4,
+          "verticalSpeed": -152.581,
+          "surfaceSpeed": 2031.74,
+          "orbitalSpeed": 2219.49,
+          "gForce": 0.229813,
+          "atmDensity": 0.000437717,
+          "mach": 6.77247
+        },
+        "meta": { "validAt": 1408.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.83756e-11,
+          "longitude": 73.6438,
+          "altitudeAsl": 44344.6,
+          "altitudeTerrain": 44344.6,
+          "verticalSpeed": -158.583,
+          "surfaceSpeed": 2017.29,
+          "orbitalSpeed": 2204.63,
+          "gForce": 0.271969,
+          "atmDensity": 0.0005281,
+          "mach": 6.7243
+        },
+        "meta": { "validAt": 1416.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.26671e-11,
+          "longitude": 75.0694,
+          "altitudeAsl": 43048.9,
+          "altitudeTerrain": 43048.9,
+          "verticalSpeed": -165.297,
+          "surfaceSpeed": 1999.52,
+          "orbitalSpeed": 2186.43,
+          "gForce": 0.321932,
+          "atmDensity": 0.000640304,
+          "mach": 6.66507
+        },
+        "meta": { "validAt": 1424.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.80184e-11,
+          "longitude": 76.4835,
+          "altitudeAsl": 41696.3,
+          "altitudeTerrain": 41696.3,
+          "verticalSpeed": -172.831,
+          "surfaceSpeed": 1977.81,
+          "orbitalSpeed": 2164.25,
+          "gForce": 0.380641,
+          "atmDensity": 0.000778757,
+          "mach": 6.5927
+        },
+        "meta": { "validAt": 1432.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -3.47333e-11,
+          "longitude": 77.883,
+          "altitudeAsl": 40279.8,
+          "altitudeTerrain": 40279.8,
+          "verticalSpeed": -181.293,
+          "surfaceSpeed": 1951.42,
+          "orbitalSpeed": 2137.37,
+          "gForce": 0.453068,
+          "atmDensity": 0.000956774,
+          "mach": 6.50473
+        },
+        "meta": { "validAt": 1440.661 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 491,
+              "currentTemp": 347,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 438,
+              "currentTemp": 349,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 1576,
+              "currentTemp": 353,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1440.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -4.3221e-11,
+          "longitude": 79.2639,
+          "altitudeAsl": 38791.6,
+          "altitudeTerrain": 38791.6,
+          "verticalSpeed": -190.75,
+          "surfaceSpeed": 1918.96,
+          "orbitalSpeed": 2104.37,
+          "gForce": 0.546643,
+          "atmDensity": 0.00119848,
+          "mach": 6.39653
+        },
+        "meta": { "validAt": 1448.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -5.40596e-11,
+          "longitude": 80.6213,
+          "altitudeAsl": 37223.7,
+          "altitudeTerrain": 37223.7,
+          "verticalSpeed": -201.24,
+          "surfaceSpeed": 1878.55,
+          "orbitalSpeed": 2063.37,
+          "gForce": 0.673951,
+          "atmDensity": 0.00154691,
+          "mach": 6.26183
+        },
+        "meta": { "validAt": 1456.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -6.80785e-11,
+          "longitude": 81.948,
+          "altitudeAsl": 35568,
+          "altitudeTerrain": 35568,
+          "verticalSpeed": -212.662,
+          "surfaceSpeed": 1826.81,
+          "orbitalSpeed": 2010.98,
+          "gForce": 0.851175,
+          "atmDensity": 0.00207115,
+          "mach": 6.08937
+        },
+        "meta": { "validAt": 1464.661 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 503,
+              "currentTemp": 355,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 448,
+              "currentTemp": 357,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 1614,
+              "currentTemp": 362,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1468.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -8.65313e-11,
+          "longitude": 83.2344,
+          "altitudeAsl": 33817.8,
+          "altitudeTerrain": 33817.8,
+          "verticalSpeed": -224.853,
+          "surfaceSpeed": 1759.96,
+          "orbitalSpeed": 1943.39,
+          "gForce": 1.0788,
+          "atmDensity": 0.00283763,
+          "mach": 5.86653
+        },
+        "meta": { "validAt": 1472.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.10584e-10,
+          "longitude": 84.4678,
+          "altitudeAsl": 31967.9,
+          "altitudeTerrain": 31967.9,
+          "verticalSpeed": -237.513,
+          "surfaceSpeed": 1674.24,
+          "orbitalSpeed": 1856.82,
+          "gForce": 1.35611,
+          "atmDensity": 0.00395646,
+          "mach": 5.5808
+        },
+        "meta": { "validAt": 1480.661 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 504,
+              "currentTemp": 359,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 451,
+              "currentTemp": 360,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 1597,
+              "currentTemp": 366,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1480.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.35967e-10,
+          "longitude": 85.6325,
+          "altitudeAsl": 30017,
+          "altitudeTerrain": 30017,
+          "verticalSpeed": -249.949,
+          "surfaceSpeed": 1565.38,
+          "orbitalSpeed": 1746.97,
+          "gForce": 1.70311,
+          "atmDensity": 0.00568995,
+          "mach": 5.21793
+        },
+        "meta": { "validAt": 1488.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.60542e-10,
+          "longitude": 86.7089,
+          "altitudeAsl": 27972.2,
+          "altitudeTerrain": 27972.2,
+          "verticalSpeed": -260.714,
+          "surfaceSpeed": 1428.05,
+          "orbitalSpeed": 1608.42,
+          "gForce": 2.11141,
+          "atmDensity": 0.00847955,
+          "mach": 4.76017
+        },
+        "meta": { "validAt": 1496.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -1.8395e-10,
+          "longitude": 87.6742,
+          "altitudeAsl": 25854,
+          "altitudeTerrain": 25854,
+          "verticalSpeed": -268.044,
+          "surfaceSpeed": 1261.15,
+          "orbitalSpeed": 1439.99,
+          "gForce": 2.48531,
+          "atmDensity": 0.0128566,
+          "mach": 4.20383
+        },
+        "meta": { "validAt": 1504.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.06358e-10,
+          "longitude": 88.508,
+          "altitudeAsl": 23695.2,
+          "altitudeTerrain": 23695.2,
+          "verticalSpeed": -270.735,
+          "surfaceSpeed": 1073.3,
+          "orbitalSpeed": 1250.11,
+          "gForce": 2.70498,
+          "atmDensity": 0.0194383,
+          "mach": 3.57767
+        },
+        "meta": { "validAt": 1512.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.28797e-10,
+          "longitude": 89.1978,
+          "altitudeAsl": 21537.3,
+          "altitudeTerrain": 21537.3,
+          "verticalSpeed": -267.682,
+          "surfaceSpeed": 877.771,
+          "orbitalSpeed": 1051.81,
+          "gForce": 2.75879,
+          "atmDensity": 0.0296468,
+          "mach": 2.9259
+        },
+        "meta": { "validAt": 1520.661 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 401,
+              "currentTemp": 367,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 391,
+              "currentTemp": 369,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 582,
+              "currentTemp": 373,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1520.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.53759e-10,
+          "longitude": 89.742,
+          "altitudeAsl": 19428.2,
+          "altitudeTerrain": 19428.2,
+          "verticalSpeed": -258.681,
+          "surfaceSpeed": 690.779,
+          "orbitalSpeed": 860.905,
+          "gForce": 2.60526,
+          "atmDensity": 0.0448047,
+          "mach": 2.3026
+        },
+        "meta": { "validAt": 1528.661 }
+      },
+      {
+        "channel": "vessel.landing",
+        "value": {
+          "outcome": "atmosphere-modelled",
+          "sampleSource": "predicted",
+          "predictedLatitude": -1.30574e-9,
+          "predictedLongitude": 91.0773,
+          "predictedTerrainElevation": 0,
+          "predictedSlopeAngle": 0,
+          "predictedSlopeHeading": 120,
+          "predictedRoughness": 0,
+          "predictedBiome": "Water",
+          "parachuteState": "armed",
+          "parachuteDeployment": "armed",
+          "parachuteDeploySafety": "unsafe",
+          "terminalVelocity": 374.068,
+          "projectedTouchdownSpeed": 8.52482,
+          "atmosphericTimeToImpact": 159.46,
+          "dragToWeightRatio": 2.62143,
+          "descentRegime": "decelerating",
+          "touchdownLimit": 14
+        },
+        "meta": { "validAt": 1532.661 }
+      },
+      {
+        "channel": "vessel.landing",
+        "value": {
+          "outcome": "atmosphere-modelled",
+          "sampleSource": "predicted",
+          "predictedLatitude": -1.30574e-9,
+          "predictedLongitude": 91.0773,
+          "predictedTerrainElevation": 0,
+          "predictedSlopeAngle": 0,
+          "predictedSlopeHeading": 120,
+          "predictedRoughness": 0,
+          "predictedBiome": "Water",
+          "parachuteState": "armed",
+          "parachuteDeployment": "armed",
+          "parachuteDeploySafety": "unsafe",
+          "terminalVelocity": 351.718,
+          "projectedTouchdownSpeed": 8.52482,
+          "atmosphericTimeToImpact": 157.46,
+          "dragToWeightRatio": 2.5862,
+          "descentRegime": "decelerating",
+          "touchdownLimit": 14
+        },
+        "meta": { "validAt": 1534.661 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.8358e-10,
+          "longitude": 90.1287,
+          "altitudeAsl": 17534.2,
+          "altitudeTerrain": 17534.2,
+          "verticalSpeed": -245.199,
+          "surfaceSpeed": 535.52,
+          "orbitalSpeed": 700.461,
+          "gForce": 2.50508,
+          "atmDensity": 0.0653309,
+          "mach": 1.78507
+        },
+        "meta": { "validAt": 1536.161 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 372,
+              "currentTemp": 368,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 371,
+              "currentTemp": 369,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 387,
+              "currentTemp": 373,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1536.161 }
+      },
+      {
+        "channel": "vessel.surface",
+        "value": {
+          "biome": "Water",
+          "landedAt": null,
+          "heightFromTerrain": 17534.2
+        },
+        "meta": { "validAt": 1536.161 }
+      },
+      {
+        "channel": "vessel.propulsion",
+        "value": {
+          "totalMass": 4,
+          "dryMass": 4,
+          "currentThrust": 0,
+          "availableThrust": 0
+        },
+        "meta": { "validAt": 1536.161 }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 322606,
+          "ecc": 0.925147,
+          "inc": 0,
+          "lan": 0,
+          "argPe": 277.343,
+          "meanAnomalyAtEpoch": 3.4374,
+          "epoch": 1536.16,
+          "mu": 3531600000000,
+          "horizon": { "kind": 1, "trajectoryKind": 1 }
+        },
+        "meta": { "validAt": 1536.161 }
+      },
+      {
+        "channel": "vessel.landing",
+        "value": {
+          "outcome": "atmosphere-modelled",
+          "sampleSource": "predicted",
+          "predictedLatitude": -1.30574e-9,
+          "predictedLongitude": 91.0773,
+          "predictedTerrainElevation": 0,
+          "predictedSlopeAngle": 0,
+          "predictedSlopeHeading": 120,
+          "predictedRoughness": 0,
+          "predictedBiome": "Water",
+          "parachuteState": "armed",
+          "parachuteDeployment": "armed",
+          "parachuteDeploySafety": "unsafe",
+          "terminalVelocity": 328.798,
+          "projectedTouchdownSpeed": 8.52482,
+          "atmosphericTimeToImpact": 155.96,
+          "dragToWeightRatio": 2.65273,
+          "descentRegime": "decelerating",
+          "touchdownLimit": 14
+        },
+        "meta": { "validAt": 1536.161 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.88193e-10,
+          "longitude": 90.1719,
+          "altitudeAsl": 17290.4,
+          "altitudeTerrain": 17290.4,
+          "verticalSpeed": -242.251,
+          "surfaceSpeed": 514.932,
+          "orbitalSpeed": 679.054,
+          "gForce": 2.56816,
+          "atmDensity": 0.0686079,
+          "mach": 1.71644
+        },
+        "meta": { "validAt": 1537.161 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 371,
+              "currentTemp": 368,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 370,
+              "currentTemp": 369,
+              "moduleStates": [{ "type": "parachute", "state": "armed" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 378,
+              "currentTemp": 373,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1537.161 }
+      },
+      {
+        "channel": "vessel.surface",
+        "value": {
+          "biome": "Water",
+          "landedAt": null,
+          "heightFromTerrain": 17290.4
+        },
+        "meta": { "validAt": 1537.161 }
+      },
+      {
+        "channel": "vessel.propulsion",
+        "value": {
+          "totalMass": 4,
+          "dryMass": 4,
+          "currentThrust": 0,
+          "availableThrust": 0
+        },
+        "meta": { "validAt": 1537.161 }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 321606,
+          "ecc": 0.930047,
+          "inc": 0,
+          "lan": 0,
+          "argPe": 277.491,
+          "meanAnomalyAtEpoch": 3.43336,
+          "epoch": 1537.16,
+          "mu": 3531600000000,
+          "horizon": { "kind": 1, "trajectoryKind": 1 }
+        },
+        "meta": { "validAt": 1537.161 }
+      },
+      {
+        "channel": "vessel.landing",
+        "value": {
+          "outcome": "atmosphere-modelled",
+          "sampleSource": "predicted",
+          "predictedLatitude": -1.30574e-9,
+          "predictedLongitude": 91.0773,
+          "predictedTerrainElevation": 0,
+          "predictedSlopeAngle": 0,
+          "predictedSlopeHeading": 120,
+          "predictedRoughness": 0,
+          "predictedBiome": "Water",
+          "parachuteState": "armed",
+          "parachuteDeployment": "armed",
+          "parachuteDeploySafety": "unsafe",
+          "terminalVelocity": 312.374,
+          "projectedTouchdownSpeed": 8.52482,
+          "atmosphericTimeToImpact": 154.96,
+          "dragToWeightRatio": 2.71738,
+          "descentRegime": "decelerating",
+          "touchdownLimit": 14
+        },
+        "meta": { "validAt": 1537.161 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.92903e-10,
+          "longitude": 90.213,
+          "altitudeAsl": 17049.9,
+          "altitudeTerrain": 17049.9,
+          "verticalSpeed": -238.727,
+          "surfaceSpeed": 493.811,
+          "orbitalSpeed": 657.086,
+          "gForce": 2.64938,
+          "atmDensity": 0.0720027,
+          "mach": 1.64604
+        },
+        "meta": { "validAt": 1538.161 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 370,
+              "currentTemp": 368,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 369,
+              "currentTemp": 369,
+              "moduleStates": [{ "type": "parachute", "state": "extended" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 370,
+              "currentTemp": 373,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1538.161 }
+      },
+      {
+        "channel": "vessel.surface",
+        "value": {
+          "biome": "Water",
+          "landedAt": null,
+          "heightFromTerrain": 17049.9
+        },
+        "meta": { "validAt": 1538.161 }
+      },
+      {
+        "channel": "vessel.propulsion",
+        "value": {
+          "totalMass": 4,
+          "dryMass": 4,
+          "currentThrust": 0,
+          "availableThrust": 0
+        },
+        "meta": { "validAt": 1538.161 }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 320618,
+          "ecc": 0.934868,
+          "inc": 0,
+          "lan": 0,
+          "argPe": 277.638,
+          "meanAnomalyAtEpoch": 3.42865,
+          "epoch": 1538.16,
+          "mu": 3531600000000,
+          "horizon": { "kind": 1, "trajectoryKind": 1 }
+        },
+        "meta": { "validAt": 1538.161 }
+      },
+      {
+        "channel": "vessel.landing",
+        "value": {
+          "outcome": "atmosphere-modelled",
+          "sampleSource": "predicted",
+          "predictedLatitude": -1.30574e-9,
+          "predictedLongitude": 91.0773,
+          "predictedTerrainElevation": 0,
+          "predictedSlopeAngle": 0,
+          "predictedSlopeHeading": 120,
+          "predictedRoughness": 0,
+          "predictedBiome": "Water",
+          "parachuteState": "semi-deployed",
+          "parachuteDeployment": "semi-deployed",
+          "parachuteDeploySafety": null,
+          "terminalVelocity": 295.049,
+          "projectedTouchdownSpeed": 8.52482,
+          "atmosphericTimeToImpact": 153.96,
+          "dragToWeightRatio": 2.80113,
+          "descentRegime": "decelerating",
+          "touchdownLimit": 14
+        },
+        "meta": { "validAt": 1538.161 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -2.97678e-10,
+          "longitude": 90.2521,
+          "altitudeAsl": 16813.3,
+          "altitudeTerrain": 16813.3,
+          "verticalSpeed": -234.447,
+          "surfaceSpeed": 471.858,
+          "orbitalSpeed": 634.259,
+          "gForce": 2.70004,
+          "atmDensity": 0.0755026,
+          "mach": 1.57286
+        },
+        "meta": { "validAt": 1539.161 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 369,
+              "currentTemp": 368,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 369,
+              "currentTemp": 369,
+              "moduleStates": [{ "type": "parachute", "state": "extended" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 360,
+              "currentTemp": 373,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1539.161 }
+      },
+      {
+        "channel": "vessel.surface",
+        "value": {
+          "biome": "Water",
+          "landedAt": null,
+          "heightFromTerrain": 16813.3
+        },
+        "meta": { "validAt": 1539.161 }
+      },
+      {
+        "channel": "vessel.propulsion",
+        "value": {
+          "totalMass": 4,
+          "dryMass": 4,
+          "currentThrust": 0,
+          "availableThrust": 0
+        },
+        "meta": { "validAt": 1539.161 }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 319636,
+          "ecc": 0.939649,
+          "inc": 0,
+          "lan": 0,
+          "argPe": 277.788,
+          "meanAnomalyAtEpoch": 3.42306,
+          "epoch": 1539.16,
+          "mu": 3531600000000,
+          "horizon": { "kind": 1, "trajectoryKind": 1 }
+        },
+        "meta": { "validAt": 1539.161 }
+      },
+      {
+        "channel": "vessel.landing",
+        "value": {
+          "outcome": "atmosphere-modelled",
+          "sampleSource": "predicted",
+          "predictedLatitude": -1.30574e-9,
+          "predictedLongitude": 91.0773,
+          "predictedTerrainElevation": 0,
+          "predictedSlopeAngle": 0,
+          "predictedSlopeHeading": 120,
+          "predictedRoughness": 0,
+          "predictedBiome": "Water",
+          "parachuteState": "semi-deployed",
+          "parachuteDeployment": "semi-deployed",
+          "parachuteDeploySafety": null,
+          "terminalVelocity": 279.382,
+          "projectedTouchdownSpeed": 8.52482,
+          "atmosphericTimeToImpact": 152.96,
+          "dragToWeightRatio": 2.85251,
+          "descentRegime": "decelerating",
+          "touchdownLimit": 14
+        },
+        "meta": { "validAt": 1539.161 }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -3.02496e-10,
+          "longitude": 90.2891,
+          "altitudeAsl": 16581.2,
+          "altitudeTerrain": 16581.2,
+          "verticalSpeed": -229.856,
+          "surfaceSpeed": 450.032,
+          "orbitalSpeed": 611.524,
+          "gForce": 2.70949,
+          "atmDensity": 0.0791009,
+          "mach": 1.50011
+        },
+        "meta": { "validAt": 1540.161 }
+      },
+      {
+        "channel": "vessel.parts",
+        "value": {
+          "parts": [
+            {
+              "id": "3040534445",
+              "title": "Mk1-3 Command Pod",
+              "maxTemp": 1400,
+              "skinMaxTemp": 2400,
+              "name": "Mk1-3 Command Pod",
+              "skinTemp": 368,
+              "currentTemp": 368,
+              "moduleStates": []
+            },
+            {
+              "id": "1986746117",
+              "title": "Mk16-XL Parachute",
+              "maxTemp": 2500,
+              "skinMaxTemp": 2500,
+              "name": "Mk16-XL Parachute",
+              "skinTemp": 368,
+              "currentTemp": 369,
+              "moduleStates": [{ "type": "parachute", "state": "extended" }]
+            },
+            {
+              "id": "56417390",
+              "title": "Heat Shield (2.5m)",
+              "maxTemp": 3300,
+              "skinMaxTemp": 3300,
+              "name": "Heat Shield (2.5m)",
+              "skinTemp": 351,
+              "currentTemp": 373,
+              "moduleStates": []
+            }
+          ]
+        },
+        "meta": { "validAt": 1540.161 }
+      },
+      {
+        "channel": "vessel.surface",
+        "value": {
+          "biome": "Water",
+          "landedAt": null,
+          "heightFromTerrain": 16581.2
+        },
+        "meta": { "validAt": 1540.161 }
+      },
+      {
+        "channel": "vessel.propulsion",
+        "value": {
+          "totalMass": 4,
+          "dryMass": 4,
+          "currentThrust": 0,
+          "availableThrust": 0
+        },
+        "meta": { "validAt": 1540.161 }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 318694,
+          "ecc": 0.944208,
+          "inc": 0,
+          "lan": 0,
+          "argPe": 277.933,
+          "meanAnomalyAtEpoch": 3.41714,
+          "epoch": 1540.16,
+          "mu": 3531600000000,
+          "horizon": { "kind": 1, "trajectoryKind": 1 }
+        },
+        "meta": { "validAt": 1540.161 }
+      },
+      {
+        "channel": "vessel.landing",
+        "value": {
+          "outcome": "atmosphere-modelled",
+          "sampleSource": "predicted",
+          "predictedLatitude": -1.30574e-9,
+          "predictedLongitude": 91.0773,
+          "predictedTerrainElevation": 0,
+          "predictedSlopeAngle": 0,
+          "predictedSlopeHeading": 120,
+          "predictedRoughness": 0,
+          "predictedBiome": "Water",
+          "parachuteState": "semi-deployed",
+          "parachuteDeployment": "semi-deployed",
+          "parachuteDeploySafety": null,
+          "terminalVelocity": 266.094,
+          "projectedTouchdownSpeed": 8.52482,
+          "atmosphericTimeToImpact": 151.96,
+          "dragToWeightRatio": 2.86034,
+          "descentRegime": "decelerating",
+          "touchdownLimit": 14
+        },
+        "meta": { "validAt": 1540.161 }
+      }
+    ]
+  },
+  "_liveRun": {
+    "generation": 1,
+    "startUt": 1540.16,
+    "endUt": 1692.12,
+    "endReason": "the craft reaches the ground",
+    "gaps": [],
+    "terminal": true,
+    "columns": {
+      "t": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29,
+        31, 33, 35, 37, 39, 41, 43, 45, 47, 49, 51, 53, 55, 57, 59, 61, 63, 65,
+        67, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 85, 87,
+        89, 91, 93, 95, 97, 99, 101, 103, 105, 107, 109, 111, 113, 115, 117,
+        119, 121, 123, 125, 127, 129, 131, 133, 135, 137, 139, 141, 143, 145,
+        147, 149, 151, 151.5
+      ],
+      "body": [
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      ],
+      "altitudeAsl": [
+        16581.2, 16353.8, 16131.5, 15914.4, 15702.5, 15495.3, 15292.6, 15093.9,
+        14898.1, 14703.4, 14311.2, 13910, 13497.4, 13073, 12637.2, 12191.2,
+        11736, 11272.9, 10803.2, 10328.2, 9849.16, 9367.43, 8884.35, 8401.17,
+        7919.37, 7440.95, 6967.51, 6500.33, 6040.33, 5588.19, 5144.31, 4708.96,
+        4282.2, 3864.01, 3454.26, 3052.75, 2659.27, 2273.53, 1895.29, 1524.27,
+        1341.39, 1160.23, 980.763, 806.599, 699.795, 669.99, 659.428, 650.542,
+        641.804, 633.073, 624.335, 615.586, 606.828, 598.062, 580.512, 562.947,
+        545.376, 527.806, 510.244, 492.692, 475.153, 457.629, 440.12, 422.628,
+        405.154, 387.696, 370.257, 352.835, 335.43, 318.044, 300.676, 283.326,
+        265.993, 248.678, 231.382, 214.103, 196.842, 179.598, 162.372, 145.164,
+        127.974, 110.801, 93.6464, 76.5088, 59.3888, 42.2863, 25.2013, 8.13367,
+        3.86949
+      ],
+      "orbitalSpeed": [
+        611.524, 588.806, 566.448, 544.812, 524.231, 504.945, 487.092, 470.83,
+        457.619, 447.841, 434.742, 425.949, 419.103, 413.194, 407.747, 402.529,
+        397.41, 392.332, 387.251, 382.143, 376.97, 371.68, 366.208, 360.675,
+        354.658, 348.194, 341.455, 334.588, 327.711, 320.917, 314.29, 307.878,
+        301.731, 295.869, 290.312, 285.063, 280.119, 275.474, 271.11, 267.012,
+        265.055, 263.156, 261.311, 246.053, 188.211, 176.415, 175.534, 175.392,
+        175.358, 175.349, 175.346, 175.343, 175.341, 175.339, 175.335, 175.331,
+        175.326, 175.321, 175.315, 175.31, 175.305, 175.299, 175.294, 175.288,
+        175.283, 175.277, 175.271, 175.266, 175.26, 175.255, 175.249, 175.244,
+        175.238, 175.233, 175.227, 175.222, 175.216, 175.211, 175.206, 175.2,
+        175.195, 175.189, 175.184, 175.178, 175.173, 175.167, 175.162, 175.157,
+        175.155
+      ],
+      "sma": [
+        318694, 317791, 316937, 316140, 315407, 314741, 314139, 313601, 313158,
+        312812, 312289, 311873, 311501, 311147, 310801, 310456, 310110, 309763,
+        309414, 309064, 308712, 308359, 308003, 307648, 307286, 306921, 306555,
+        306194, 305838, 305492, 305155, 304828, 304513, 304209, 303916, 303633,
+        303361, 303098, 302844, 302599, 302480, 302362, 302246, 301958, 301257,
+        301132, 301119, 301113, 301108, 301104, 301099, 301095, 301091, 301086,
+        301077, 301068, 301060, 301051, 301042, 301033, 301024, 301015, 301006,
+        300997, 300989, 300980, 300971, 300962, 300953, 300945, 300936, 300927,
+        300918, 300910, 300901, 300892, 300883, 300875, 300866, 300857, 300849,
+        300840, 300831, 300823, 300814, 300805, 300797, 300788, 300786
+      ],
+      "ecc": [
+        0.944208, 0.948561, 0.952655, 0.956446, 0.959904, 0.96302, 0.965803,
+        0.968261, 0.970255, 0.971789, 0.974034, 0.975737, 0.977182, 0.978481,
+        0.979682, 0.980806, 0.981864, 0.98286, 0.983797, 0.984678, 0.985505,
+        0.986282, 0.987012, 0.987693, 0.98834, 0.988952, 0.989525, 0.990055,
+        0.990542, 0.990987, 0.991392, 0.991758, 0.992089, 0.992386, 0.992654,
+        0.992893, 0.993108, 0.9933, 0.993473, 0.993627, 0.993697, 0.993765,
+        0.993828, 0.993984, 0.994526, 0.994741, 0.994774, 0.994781, 0.994783,
+        0.994784, 0.994784, 0.994784, 0.994784, 0.994785, 0.994785, 0.994786,
+        0.994786, 0.994786, 0.994787, 0.994787, 0.994788, 0.994788, 0.994789,
+        0.994789, 0.99479, 0.99479, 0.994791, 0.994791, 0.994791, 0.994792,
+        0.994792, 0.994793, 0.994793, 0.994794, 0.994794, 0.994795, 0.994795,
+        0.994796, 0.994796, 0.994796, 0.994797, 0.994797, 0.994798, 0.994798,
+        0.994799, 0.994799, 0.9948, 0.9948, 0.9948
+      ],
+      "inc": [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "lan": [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "argPe": [
+        277.933, 278.074, 278.21, 278.339, 278.459, 278.57, 278.673, 278.765,
+        278.843, 278.905, 279, 279.079, 279.15, 279.22, 279.289, 279.358,
+        279.428, 279.498, 279.569, 279.64, 279.711, 279.781, 279.852, 279.922,
+        279.993, 280.064, 280.135, 280.205, 280.273, 280.339, 280.404, 280.466,
+        280.526, 280.584, 280.641, 280.695, 280.748, 280.799, 280.849, 280.897,
+        280.921, 280.944, 280.967, 281.027, 281.237, 281.33, 281.355, 281.372,
+        281.389, 281.406, 281.423, 281.439, 281.456, 281.473, 281.506, 281.539,
+        281.573, 281.606, 281.64, 281.673, 281.707, 281.74, 281.773, 281.807,
+        281.84, 281.874, 281.907, 281.941, 281.974, 282.007, 282.041, 282.074,
+        282.108, 282.141, 282.175, 282.208, 282.241, 282.275, 282.308, 282.342,
+        282.375, 282.409, 282.442, 282.475, 282.509, 282.542, 282.576, 282.609,
+        282.617
+      ],
+      "meanAnomalyAtEpoch": [
+        3.41714, 3.41082, 3.40429, 3.39779, 3.39154, 3.38573, 3.38048, 3.37594,
+        3.3733, 3.37297, 3.37659, 3.38273, 3.38956, 3.39629, 3.40255, 3.40815,
+        3.413, 3.4171, 3.42043, 3.42301, 3.42483, 3.42587, 3.42609, 3.42566,
+        3.42409, 3.42145, 3.41797, 3.41386, 3.4093, 3.40442, 3.39937, 3.39423,
+        3.38909, 3.384, 3.37902, 3.37417, 3.36947, 3.36494, 3.36056, 3.35634,
+        3.35428, 3.35226, 3.35026, 3.32665, 3.20801, 3.15811, 3.15229, 3.15183,
+        3.15179, 3.15179, 3.1518, 3.15182, 3.15183, 3.15183, 3.15185, 3.15185,
+        3.15185, 3.15185, 3.15184, 3.15184, 3.15183, 3.15182, 3.15181, 3.1518,
+        3.15179, 3.15178, 3.15177, 3.15176, 3.15175, 3.15174, 3.15173, 3.15172,
+        3.15171, 3.1517, 3.15168, 3.15167, 3.15166, 3.15165, 3.15164, 3.15163,
+        3.15162, 3.15161, 3.1516, 3.15159, 3.15158, 3.15157, 3.15156, 3.15155,
+        3.15155
+      ],
+      "mu": [
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000, 3531600000000, 3531600000000, 3531600000000,
+        3531600000000
+      ],
+      "figures": {
+        "latitude": [
+          -3.02496e-10, -3.07363e-10, -3.12288e-10, -3.17294e-10, -3.22422e-10,
+          -3.27725e-10, -3.33271e-10, -3.39132e-10, -3.45475e-10, -3.5269e-10,
+          -3.71092e-10, -3.95193e-10, -4.23854e-10, -4.55672e-10, -4.89601e-10,
+          -5.24952e-10, -5.61265e-10, -5.98226e-10, -6.35606e-10, -6.73227e-10,
+          -7.10936e-10, -7.48593e-10, -7.86056e-10, -8.2321e-10, -8.59908e-10,
+          -8.95918e-10, -9.31102e-10, -9.6532e-10, -9.98426e-10, -1.03031e-9,
+          -1.06088e-9, -1.09006e-9, -1.11781e-9, -1.14409e-9, -1.16886e-9,
+          -1.19214e-9, -1.21391e-9, -1.23419e-9, -1.25301e-9, -1.2704e-9,
+          -1.27858e-9, -1.28641e-9, -1.29391e-9, -1.30093e-9, -1.30475e-9,
+          -1.30439e-9, -1.30173e-9, -1.3004e-9, -1.30071e-9, -1.30144e-9,
+          -1.30217e-9, -1.3028e-9, -1.30333e-9, -1.30376e-9, -1.30441e-9,
+          -1.30485e-9, -1.30514e-9, -1.30534e-9, -1.30547e-9, -1.30556e-9,
+          -1.30562e-9, -1.30566e-9, -1.30569e-9, -1.30571e-9, -1.30572e-9,
+          -1.30573e-9, -1.30573e-9, -1.30574e-9, -1.30574e-9, -1.30574e-9,
+          -1.30574e-9, -1.30574e-9, -1.30574e-9, -1.30574e-9, -1.30574e-9,
+          -1.30574e-9, -1.30574e-9, -1.30574e-9, -1.30574e-9, -1.30574e-9,
+          -1.30574e-9, -1.30574e-9, -1.30574e-9, -1.30574e-9, -1.30574e-9,
+          -1.30574e-9, -1.30574e-9, -1.30574e-9, -1.30574e-9
+        ],
+        "longitude": [
+          90.2891, 90.324, 90.3568, 90.3876, 90.4166, 90.4437, 90.4691, 90.4929,
+          90.5154, 90.5367, 90.5769, 90.6145, 90.6499, 90.6834, 90.715, 90.7448,
+          90.773, 90.7995, 90.8244, 90.8478, 90.8697, 90.8902, 90.9092, 90.9269,
+          90.9433, 90.9585, 90.9724, 90.9851, 90.9967, 91.0073, 91.0168,
+          91.0255, 91.0333, 91.0404, 91.0468, 91.0525, 91.0576, 91.0622,
+          91.0664, 91.07, 91.0717, 91.0733, 91.0749, 91.0763, 91.0771, 91.0773,
+          91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773,
+          91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773,
+          91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773,
+          91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773,
+          91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773,
+          91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773, 91.0773
+        ],
+        "verticalSpeed": [
+          -229.856, -224.896, -219.733, -214.555, -209.554, -204.886, -200.659,
+          -197.006, -194.92, -194.757, -197.991, -203.322, -209.241, -215.078,
+          -220.515, -225.403, -229.665, -233.287, -236.261, -238.596, -240.289,
+          -241.317, -241.642, -241.416, -240.216, -238.098, -235.259, -231.877,
+          -228.1, -224.05, -219.841, -215.549, -211.252, -206.992, -202.816,
+          -198.747, -194.802, -190.991, -187.311, -183.761, -182.03, -180.327,
+          -178.646, -158.443, -56.8579, -14.1451, -9.15588, -8.76268, -8.72845,
+          -8.73323, -8.74296, -8.7528, -8.7616, -8.76898, -8.77927, -8.78423,
+          -8.78503, -8.78278, -8.77835, -8.77242, -8.76546, -8.75781, -8.74968,
+          -8.74124, -8.7326, -8.72382, -8.71496, -8.70605, -8.69712, -8.68816,
+          -8.67921, -8.67026, -8.66132, -8.65238, -8.64346, -8.63456, -8.62567,
+          -8.6168, -8.60794, -8.5991, -8.59028, -8.58147, -8.57269, -8.56391,
+          -8.55516, -8.54642, -8.5377, -8.52899, -8.52682
+        ],
+        "surfaceSpeed": [
+          450.032, 428.257, 406.881, 386.271, 366.766, 348.611, 331.952,
+          316.952, 305.12, 296.861, 287.112, 281.919, 278.804, 276.68, 275.021,
+          273.556, 272.124, 270.646, 269.058, 267.322, 265.383, 263.177,
+          260.621, 257.847, 254.369, 250.224, 245.596, 240.647, 235.505,
+          230.277, 225.055, 219.898, 214.867, 209.987, 205.289, 200.783,
+          196.473, 192.36, 188.43, 184.673, 182.854, 181.069, 179.316, 158.981,
+          57.018, 14.1628, 9.15728, 8.76277, 8.72846, 8.73323, 8.74296, 8.7528,
+          8.7616, 8.76898, 8.77927, 8.78424, 8.78504, 8.78278, 8.77835, 8.77242,
+          8.76546, 8.75781, 8.74968, 8.74124, 8.7326, 8.72382, 8.71496, 8.70605,
+          8.69712, 8.68817, 8.67921, 8.67026, 8.66132, 8.65238, 8.64347,
+          8.63456, 8.62567, 8.6168, 8.60794, 8.5991, 8.59028, 8.58148, 8.57269,
+          8.56391, 8.55516, 8.54642, 8.5377, 8.52899, 8.52682
+        ],
+        "gForce": [
+          2.70949, 2.70115, 2.65557, 2.57382, 2.4619, 2.33079, 2.19035, 1.98644,
+          1.61157, 1.3133, 1.00291, 0.88399, 0.841334, 0.834284, 0.842957,
+          0.860407, 0.881348, 0.904023, 0.927446, 0.951489, 0.977084, 1.00538,
+          1.03084, 1.06199, 1.11229, 1.14857, 1.17732, 1.19637, 1.21018,
+          1.21719, 1.22066, 1.2202, 1.21732, 1.21267, 1.20643, 1.19984, 1.19251,
+          1.18543, 1.17879, 1.17258, 1.16987, 1.16744, 1.17292, 8.87142,
+          9.13351, 2.58311, 1.09502, 1.00268, 0.993264, 0.992128, 0.992027,
+          0.992126, 0.992288, 0.99247, 0.992824, 0.993125, 0.993366, 0.993555,
+          0.993706, 0.993827, 0.993929, 0.994016, 0.994094, 0.994165, 0.994232,
+          0.994295, 0.994357, 0.994417, 0.994476, 0.994534, 0.994592, 0.99465,
+          0.994707, 0.994764, 0.994821, 0.994878, 0.994935, 0.994992, 0.995049,
+          0.995105, 0.995162, 0.995218, 0.995275, 0.995331, 0.995388, 0.995444,
+          0.9955, 0.995556, 0.99557
+        ],
+        "atmDensity": [
+          0.0791009, 0.0827913, 0.0865657, 0.0903716, 0.0941765, 0.0980491,
+          0.101993, 0.106013, 0.110117, 0.114343, 0.123358, 0.133294, 0.144272,
+          0.15651, 0.17008, 0.185176, 0.201925, 0.220489, 0.241041, 0.263741,
+          0.288803, 0.316413, 0.345447, 0.372728, 0.4017, 0.430214, 0.460503,
+          0.491015, 0.523241, 0.555689, 0.589554, 0.624001, 0.659417, 0.695857,
+          0.732823, 0.771126, 0.809853, 0.849714, 0.890632, 0.932209, 0.95346,
+          0.97502, 0.996861, 1.0183, 1.03169, 1.03545, 1.03679, 1.03792,
+          1.03903, 1.04014, 1.04126, 1.04237, 1.04349, 1.04461, 1.04686,
+          1.04911, 1.05137, 1.05363, 1.0559, 1.05817, 1.06045, 1.06273, 1.06501,
+          1.0673, 1.06958, 1.07188, 1.07417, 1.07647, 1.07877, 1.08107, 1.08337,
+          1.08568, 1.08799, 1.0903, 1.09262, 1.09494, 1.09726, 1.09958, 1.10191,
+          1.10424, 1.10657, 1.10891, 1.11125, 1.11359, 1.11593, 1.11828,
+          1.12063, 1.12298, 1.12357
+        ],
+        "currentThrust": [0],
+        "maxSkinTempRatio": [
+          0.15319, 0.15276, 0.152359, 0.151984, 0.151641, 0.151329, 0.151045,
+          0.150789, 0.15056, 0.150362, 0.150048, 0.149821, 0.149654, 0.149527,
+          0.149424, 0.149338, 0.149261, 0.14919, 0.149123, 0.149058, 0.148993,
+          0.148928, 0.148862, 0.148806, 0.148766, 0.148736, 0.148711, 0.148675,
+          0.148696, 0.14877, 0.148869, 0.148977, 0.14909, 0.149204, 0.149318,
+          0.14943, 0.149542, 0.14965, 0.149757, 0.14986, 0.14991, 0.14996,
+          0.150009, 0.150065, 0.150145, 0.150205, 0.150189, 0.150145, 0.150101,
+          0.150062, 0.150029, 0.150001, 0.149977, 0.149955, 0.149917, 0.14988,
+          0.149843, 0.149805, 0.149766, 0.149725, 0.149683, 0.14964, 0.149597,
+          0.149553, 0.149508, 0.149464, 0.149419, 0.149375, 0.14933, 0.149286,
+          0.149242, 0.149198, 0.149154, 0.149111, 0.149068, 0.149025, 0.148983,
+          0.14894, 0.148898, 0.148856, 0.148815, 0.148774, 0.148733, 0.148692,
+          0.148652, 0.148611, 0.148571, 0.148532, 0.148522
+        ]
+      }
+    },
+    "outcome": {
+      "kind": "impact",
+      "ut": 1692.12,
+      "latitude": -1.30574e-9,
+      "longitude": 91.0773,
+      "speed": 8.52482,
+      "bodyIndex": 1
+    },
+    "events": [{ "kind": "parachute", "ut": 1612.06, "opening": "deployed" }],
+    "peakHeat": {
+      "ut": 1540.16,
+      "partId": "3040534445",
+      "title": "Mk1-3 Command Pod",
+      "temperature": 368,
+      "share": 0.262857
+    },
+    "regime": { "depth": 70000, "throttle": 0, "resting": false },
+    "steps": {}
+  }
+}

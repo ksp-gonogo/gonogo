@@ -125,13 +125,13 @@ const CURVE_STEPS = 28;
 const ALTITUDE_HEADROOM = 1.12;
 const SPEED_HEADROOM = 1.12;
 /** Bold like the terrain plots' key strokes. */
-const CURVE_WEIGHT = 2.7;
-const TRACE_WEIGHT = 1.5;
+export const CURVE_WEIGHT = 2.7;
+export const TRACE_WEIGHT = 1.5;
 /** The drag chevron's size carries the drag-to-weight ratio, clamped so a huge reading cannot run away. */
 const DRAG_MAX_RATIO = 3;
 const DRAG_MIN_SCALE = 0.2;
 const DRAG_MAX_SCALE = 1.4;
-const DECEL_WASH_OPACITY = 0.1;
+export const DECEL_WASH_OPACITY = 0.1;
 
 export interface DescentProfileInputs {
   /** The craft is on the ground or the water: the plot states no urgency and no touchdown speed of its own. */
@@ -274,7 +274,10 @@ function plain(reading: Value | null | undefined): number | null {
 }
 
 /** The "TOUCHDOWN SPEED" corner of the descent profile. */
-export function touchdownCaption(speed: number, tone: Tone): PlotLayer {
+export function touchdownCaption(
+  speed: number,
+  tone: Tone,
+): PlotLayer & { kind: "caption" } {
   return {
     kind: "caption",
     id: "touchdown",
@@ -283,6 +286,68 @@ export function touchdownCaption(speed: number, tone: Tone): PlotLayer {
     text: fmtSpeed(speed),
     tone,
   };
+}
+
+/** The word for how urgent a touchdown at `speed` m/s is, in the corner of the descent profile. */
+export function urgencyCaption(
+  speed: number,
+  altitude: number,
+  limit?: Value<"m/s"> | null,
+): PlotLayer & { kind: "caption" } {
+  const urgency = classifyUrgency(speed, altitude, false, limit);
+  return {
+    kind: "caption",
+    id: "urgency",
+    anchor: "bottom-right",
+    text: URGENCY_WORD[urgency],
+    tone: URGENCY_TONE[urgency],
+  };
+}
+
+/**
+ * The body's sky up to `top` metres: a flat wash of its colour under bands
+ * that halve with the air's density, which `densityAt` gives against the
+ * ground's. Over a body whose air ends below `top`, the wash ends with it.
+ */
+export function skyLayers(
+  colour: string | null | undefined,
+  top: number,
+  densityAt: (altitudeM: number) => number,
+  airDepth = top,
+): PlotLayer[] {
+  const tint = colour != null && colour.length > 0 ? colour : HAZE_DEFAULT_TINT;
+  const ends = airDepth < top;
+  return [
+    {
+      kind: "field",
+      id: "atmosphere-base",
+      along: "y",
+      tint,
+      maxOpacity: HAZE_BASE_OPACITY,
+      stops: [
+        { at: 0, intensity: 1 },
+        { at: ends ? airDepth : top, intensity: 1 },
+        ...(ends
+          ? [
+              { at: airDepth * 1.0001, intensity: 0 },
+              { at: top, intensity: 0 },
+            ]
+          : []),
+      ],
+    },
+    {
+      kind: "field",
+      id: "atmosphere-bands",
+      along: "y",
+      tint,
+      maxOpacity: HAZE_MAX_OPACITY,
+      blur: HAZE_BAND_BLUR,
+      stops: Array.from({ length: HAZE_STOPS + 1 }, (_, i) => {
+        const at = (top * i) / HAZE_STOPS;
+        return { at, intensity: bandLevel(densityAt(at)) };
+      }),
+    },
+  ];
 }
 
 /** Every mark the descent profile draws in the plot's data space; empty when the plot cannot be drawn, never a substituted zero. */
@@ -308,37 +373,8 @@ export function buildDescentLayers(
   const tone = inputs.landed ? "neutral" : URGENCY_TONE[urgency];
   const layers: PlotLayer[] = [];
 
-  const tint =
-    inputs.atmosphereColor != null && inputs.atmosphereColor.length > 0
-      ? inputs.atmosphereColor
-      : HAZE_DEFAULT_TINT;
-
-  // A flat base wash of the body's sky under the banded one.
-  layers.push({
-    kind: "field",
-    id: "atmosphere-base",
-    along: "y",
-    tint,
-    maxOpacity: HAZE_BASE_OPACITY,
-    stops: [
-      { at: 0, intensity: 1 },
-      { at: altTop, intensity: 1 },
-    ],
-  });
-
   // Drawn from the same model as the curve (v_t proportional to 1/sqrt(rho)), so the haze and the curve cannot disagree.
-  layers.push({
-    kind: "field",
-    id: "atmosphere-bands",
-    along: "y",
-    tint,
-    maxOpacity: HAZE_MAX_OPACITY,
-    blur: HAZE_BAND_BLUR,
-    stops: Array.from({ length: HAZE_STOPS + 1 }, (_, i) => {
-      const at = (altTop * i) / HAZE_STOPS;
-      return { at, intensity: bandLevel(relativeDensity(at)) };
-    }),
-  });
+  layers.push(...skyLayers(inputs.atmosphereColor, altTop, relativeDensity));
 
   const curvePoints = Array.from({ length: CURVE_STEPS + 1 }, (_, i) => {
     const y = (altTop * i) / CURVE_STEPS;

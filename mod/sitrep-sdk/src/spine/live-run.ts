@@ -222,6 +222,40 @@ export interface LiveRunEvent {
   condition?: string;
   /** What the condition is about, for one about a single thing on the craft: its name as the game gives it, such as the title of the part that overheats. */
   subject?: string;
+  /** How far the parachute opens, for a parachute: part way, or fully. Absent where the run does not say. */
+  opening?: "semi-deployed" | "deployed";
+}
+
+/**
+ * The moment of a live run a part of the craft comes nearest the temperature
+ * it survives. Returned by {@link LiveRun.peakHeat}.
+ *
+ * @category Reckoners
+ */
+export interface LiveRunPeakHeat {
+  /** Game time, in seconds. */
+  ut: number;
+  /** The part, by the id `vessel.parts` lists it under. */
+  partId: string;
+  /** The part's title, as the game gives it. */
+  title: string;
+  /** Kelvin: the temperature of its skin or its insides, whichever is nearer its own limit. */
+  temperature: number;
+  /** The share of that limit it reaches, above 1 for a part past it. */
+  share: number;
+}
+
+/**
+ * The greatest speed every parachute still closed is safe to open at, at one
+ * height. Returned by {@link LiveRun.chuteSafe}.
+ *
+ * @category Reckoners
+ */
+export interface LiveRunChuteSafe {
+  /** Metres above sea level. */
+  altitude: number;
+  /** Metres a second through the air. */
+  speed: number;
 }
 
 /**
@@ -284,6 +318,18 @@ export interface LiveRun {
   readonly outcome?: LiveRunOutcome;
   /** What the run predicts happens to the craft, in the order it happens. Absent where the run carries none. */
   readonly events?: readonly LiveRunEvent[];
+  /**
+   * The moment a part comes nearest the temperature it survives, over the
+   * whole run. Absent where the run carries no temperatures.
+   */
+  readonly peakHeat?: LiveRunPeakHeat;
+  /**
+   * The greatest speed every parachute still closed when the run begins is safe
+   * to open at, height by height up through the air the run comes down in,
+   * lowest first. Absent for a craft with no parachute left to open, and where
+   * the game does not say what holds one of them shut.
+   */
+  readonly chuteSafe?: readonly LiveRunChuteSafe[];
   /**
    * The amount a store the prediction models keep, such as the science a lab
    * holds, has at `ut`, or `undefined` where the run holds no such store or

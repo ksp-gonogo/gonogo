@@ -35,7 +35,12 @@ import {
 import { BufferedDataSource, MemoryStore } from "@ksp-gonogo/data";
 import type { PathSource } from "@ksp-gonogo/prediction";
 import { type Meta, splitRawFieldSubtopic } from "@ksp-gonogo/sitrep-sdk";
-import type { SpanFlyer } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  type RelayedRun,
+  runFromRelay,
+  type SpanFlyer,
+  setLiveRun,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { MockDataSource, makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { WidgetAtTileSize } from "@ksp-gonogo/ui";
 import {
@@ -332,6 +337,16 @@ function seriesEmits(
   return [...byInstant.values()].sort((a, b) => a.validAt - b.validAt);
 }
 
+/**
+ * A fixture's `_liveRun`, the live run in the form a station is sent it, stood
+ * up as the run every widget reads. Cleared for a fixture without one, so no
+ * scene draws the run of the scene before.
+ */
+function seedLiveRun(fixture: Record<string, unknown>): void {
+  const relayed = fixture._liveRun as RelayedRun | undefined;
+  setLiveRun(relayed ? runFromRelay(relayed) : undefined);
+}
+
 function setFieldPath(
   record: Record<string, unknown>,
   path: readonly string[],
@@ -590,6 +605,7 @@ async function mountInto(
   state.stream = streamFixture;
   asks.firstAt = null;
   seedFlightPlan(payload.fixture);
+  seedLiveRun(payload.fixture);
   const scene = buildProbeScene(payload.fixture, streamFixture);
   if (streamFixture && streamBlock?.answers) {
     state.cancelAnswers = installCommandAnswers(

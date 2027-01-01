@@ -587,8 +587,9 @@ describe("LandingStatusComponent", () => {
     expect(
       await screen.findByText("Atmospheric descent (estimate)"),
     ).toBeInTheDocument();
-    // The slot is kept as an empty frame, with no site drawn in it.
-    expect(screen.getByText("Touchdown site")).toBeInTheDocument();
+    // The way down through the air is drawn in the terrain plots' place.
+    expect(document.querySelector("[data-entry-plots]")).not.toBeNull();
+    expect(screen.queryByText("Touchdown site")).toBeNull();
     expect(screen.queryByText(/slope/)).toBeNull();
   });
 

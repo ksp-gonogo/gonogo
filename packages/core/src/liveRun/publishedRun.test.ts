@@ -143,6 +143,8 @@ const RUN: Record<keyof PredictionRun, Published> = {
   samples: { part: "columns" },
   stages: { part: "events" },
   parachutes: { part: "events" },
+  chuteSafe: { part: "chuteSafe" },
+  peakHeat: { part: "peakHeat" },
   apex: { part: "events" },
   outcome: { part: "outcome" },
   steps: { not: "the live run flies no plan, so it has no steps of one" },
@@ -293,7 +295,15 @@ describe("what the live run sends of the run the engine flew", () => {
       Object.values(RUN).flatMap((to) => ("part" in to ? [to.part] : [])),
     );
     expect([...parts].sort()).toEqual(
-      ["columns", "endReason", "events", "outcome", "stores"].sort(),
+      [
+        "chuteSafe",
+        "columns",
+        "endReason",
+        "events",
+        "outcome",
+        "peakHeat",
+        "stores",
+      ].sort(),
     );
     for (const [member, to] of Object.entries(RUN))
       if ("not" in to) expect(to.not, member).toMatch(/\S/);
