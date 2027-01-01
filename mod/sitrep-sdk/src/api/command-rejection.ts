@@ -192,6 +192,11 @@ function firstStringArg(args: unknown): string | undefined {
   return undefined;
 }
 
+/** Commands whose only string argument is an id the mod made up for the session, so nothing in them names what was pressed. */
+const UNNAMED_COMMANDS: ReadonlySet<string> = new Set([
+  "vessel.gameWindow.press",
+]);
+
 /**
  * A short name for a refused command, to start the sentence the operator
  * reads: `"Hire Valentina Kerman"`, `"Upgrade Launch Pad"`. Useful for saying
@@ -203,7 +208,8 @@ function firstStringArg(args: unknown): string | undefined {
  * string argument. A building is named as the game names it, where the
  * refusal's `breach` gives that name.
  *
- * Returns `""` when there is nothing to name it by.
+ * Returns `""` when there is nothing to name it by, as for a press in a
+ * mirrored game window, whose ids are internal.
  *
  * @category Commands
  */
@@ -214,7 +220,7 @@ export function commandRefusalSubject(refusal: {
   breach?: LimitBreach;
 }): string {
   if (refusal.label) return refusal.label;
-  if (!refusal.command) return "";
+  if (!refusal.command || UNNAMED_COMMANDS.has(refusal.command)) return "";
   const segments = refusal.command.split(".").filter(Boolean);
   const verb = titleCaseSegment(segments[segments.length - 1] ?? "");
   const arg = firstStringArg(refusal.args);

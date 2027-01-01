@@ -56,6 +56,6 @@ export interface RailLoss extends CommandLossEntry {
  */
 export function commandLossSentence(loss: CommandLossLike): string {
   const subject = commandRefusalSubject(loss);
-  const what = subject || loss.command || "The command";
+  const what = subject || "The command";
   return `${what}: no reply. May have run.`;
 }

@@ -48,6 +48,6 @@ export function commandUndeliveredSentence(
   undelivered: CommandUndeliveredLike,
 ): string {
   const subject = commandRefusalSubject(undelivered);
-  const what = subject || undelivered.command || "The command";
+  const what = subject || "The command";
   return `${what}: never sent. Safe to re-send.`;
 }

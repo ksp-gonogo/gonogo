@@ -51,6 +51,6 @@ export interface RailWarning extends CommandWarningEntry {
  */
 export function commandWarningSentence(warned: CommandWarningLike): string {
   const subject = commandRefusalSubject(warned);
-  const what = subject || warned.command || "The command";
+  const what = subject || "The command";
   return `${what}: ${warned.warning}`;
 }

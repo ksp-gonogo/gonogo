@@ -162,7 +162,7 @@ function boxesOf(props: CommandListProps): CommandListBox[] {
     const subject = commandRefusalSubject(entry);
     return {
       id: entry.id,
-      subject: subject || entry.command || "",
+      subject: subject || "Command",
       sentence: sentenceOf(props, index),
       dismissLabel: `Dismiss ${subject || FALLBACK_DISMISS[props.kind]}`,
       tags: entry.tags,

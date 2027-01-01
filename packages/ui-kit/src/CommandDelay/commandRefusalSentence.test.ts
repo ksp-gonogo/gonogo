@@ -4,6 +4,7 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
+import { commandLossSentence } from "./commandLossSentence";
 import { commandRefusalSentence } from "./commandRefusalSentence";
 
 // Asserted as whole sentences: `toContain("16")` would pass with the cap and the count the wrong way round.
@@ -88,6 +89,29 @@ describe("what an operator reads when the game says no", () => {
     ).toBe(
       "Upgrade Launch Pad refused: it costs 45,999f and funds are 45,834f.",
     );
+  });
+
+  it("leaves the internal window id out of a refused press in a mirrored game window", () => {
+    expect(
+      commandRefusalSentence({
+        command: "vessel.gameWindow.press",
+        args: { windowId: "ugui:1", controlId: "3", value: "Kerbal X" },
+        errorCode: CommandErrorCode.ModeUnavailable,
+        detail:
+          "typing into this box does not work on this version of the game",
+      }),
+    ).toBe(
+      "Refused: typing into this box does not work on this version of the game.",
+    );
+  });
+
+  it("never shows the command's own id in place of a name it does not have", () => {
+    expect(
+      commandLossSentence({
+        command: "vessel.gameWindow.press",
+        args: { windowId: "ugui:1", controlId: "3" },
+      }),
+    ).toBe("The command: no reply. May have run.");
   });
 
   it("uses a dispatch's own label over anything it could derive", () => {

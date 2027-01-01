@@ -85,7 +85,7 @@ export interface RailFound extends CommandFoundEntry {
  */
 export function commandFoundSentence(found: CommandFoundLike): string {
   const subject = commandRefusalSubject(found);
-  const what = subject || found.command || "The command";
+  const what = subject || "The command";
   if (found.outcome === "refused") {
     // The refusal composer, not a second table of reasons.
     const reason =

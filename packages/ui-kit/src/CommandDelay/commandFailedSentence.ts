@@ -59,7 +59,7 @@ export interface RailFailed extends CommandFailedEntry {
  */
 export function commandFailedSentence(failed: CommandFailedLike): string {
   const subject = commandRefusalSubject(failed);
-  const what = subject || failed.command || "The command";
+  const what = subject || "The command";
   const said =
     failed.code === undefined ? undefined : describeErrorCode(failed.code);
   return said?.kind === "fault"
