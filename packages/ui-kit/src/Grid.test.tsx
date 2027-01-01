@@ -134,6 +134,28 @@ describe("Grid", () => {
     });
   });
 
+  it("is not measured again for a figure that only changed digits, and is once the figure is longer or drawn another way", async () => {
+    const row = (value: string, width?: number) => (
+      <Grid cols="auto 1fr">
+        <span>Height</span>
+        <span style={{ minWidth: width }}>{value}</span>
+      </Grid>
+    );
+    await withStatedWidths(60, 80, async (steps) => {
+      const { rerender } = render(row("724 m", 10));
+      const readsFor = async (next: ReturnType<typeof row>) => {
+        const from = steps.length;
+        rerender(next);
+        await measured();
+        return steps.slice(from).includes("read");
+      };
+      await measured();
+      expect(await readsFor(row("698 m", 10))).toBe(false);
+      expect(await readsFor(row("1698 m", 10))).toBe(true);
+      expect(await readsFor(row("1698 m", 90))).toBe(true);
+    });
+  });
+
   it("keeps each cell at its own width at its column's start with justify start, and stretches by default", () => {
     const { rerender } = render(
       <Grid data-testid="grid" cols="1fr 1fr">

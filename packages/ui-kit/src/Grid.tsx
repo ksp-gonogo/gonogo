@@ -332,6 +332,18 @@ function measureAwaiting(): void {
   });
 }
 
+/** A digit in the text of some markup, never one inside a tag. */
+const TEXT_DIGIT = /\d(?=[^<>]*(?:<|$))/g;
+
+/**
+ * What decides the width a grid's columns need, as a key. Figures are set in a
+ * font whose digits are all one width, so a figure that only changed digits
+ * needs the width it had.
+ */
+function widthKey(grid: HTMLElement): string {
+  return `${grid.className}\n${grid.innerHTML.replace(TEXT_DIGIT, "0")}`;
+}
+
 /** Measures `grid` with every other grid that asks before the page is next drawn. */
 function measureSoon(grid: HTMLElement): void {
   if (awaitingMeasure.size === 0) queueMicrotask(measureAwaiting);
@@ -349,8 +361,8 @@ function LabelValueGrid(props: ComponentPropsWithoutRef<typeof Grid__Root>) {
   useLayoutEffect(() => {
     const grid = ref.current;
     if (!grid) return;
-    /* The width the columns need follows from what is drawn in them, so a pass that drew the same thing again has nothing to measure. */
-    const now = `${grid.className}\n${grid.innerHTML}`;
+    /* The width the columns need follows from what is drawn in them, so a pass that drew as wide a thing again has nothing to measure. */
+    const now = widthKey(grid);
     if (now === drawn.current) return;
     drawn.current = now;
     measureSoon(grid);

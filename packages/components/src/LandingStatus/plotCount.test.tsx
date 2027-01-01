@@ -228,6 +228,16 @@ describe("how many plots Landing Status shows", () => {
     });
   });
 
+  it("reads the layout's own spacing when the window is measured, never for a reading", async () => {
+    const board = await open({});
+    const layout = board.container.querySelector("[data-plot-subject]");
+    const styles = vi.spyOn(window, "getComputedStyle");
+    await board.send(at(900));
+    await board.send(at(800));
+    const around = styles.mock.calls.filter(([el]) => el.contains(layout));
+    expect(around).toHaveLength(0);
+  });
+
   it("draws the three plots of a landing with no air, and no more", async () => {
     const on = await open({});
     expect(on.plots()).toEqual(OURS);

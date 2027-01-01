@@ -22,6 +22,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useMemo,
   useRef,
 } from "react";
 import {
@@ -173,6 +174,32 @@ const COMPACT_HEADER_BELOW_PX = 280;
 
 type Measured = { ref: RefObject<HTMLDivElement>; size: ElementSize };
 
+/** The space between two rows of the layout, and the space kept above and below the plots, both in px. */
+interface StackSpacing {
+  gap: number;
+  inset: number;
+}
+
+/**
+ * The layout's spacing. Reading it makes the browser lay the page out, so it is
+ * read when the window is measured and not on every render.
+ */
+function useStackSpacing({ ref, size: { w, h } }: Measured): StackSpacing {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another size is what makes the layout take another spacing
+  return useMemo(() => {
+    const layout = ref.current?.firstElementChild;
+    if (!layout) return { gap: 0, inset: 0 };
+    const style = getComputedStyle(layout);
+    return {
+      gap: Number.parseFloat(style.rowGap) || 0,
+      inset:
+        Number.parseFloat(
+          style.getPropertyValue("--inset-contributed-plots"),
+        ) || 0,
+    };
+  }, [ref, w, h]);
+}
+
 /**
  * Where the plots go in a window that stacks them under the header: the
  * height they have, so a regular tile shows them whole before the readouts,
@@ -181,18 +208,13 @@ type Measured = { ref: RefObject<HTMLDivElement>; size: ElementSize };
  * has been measured.
  */
 function stackedPlots(
-  windowBox: Measured,
+  { w, h }: ElementSize,
   header: ElementSize,
+  { gap, inset }: StackSpacing,
   widthIn: (width: number, room: number) => number,
 ): { room: number; besideReadoutsPx?: number } | undefined {
-  const { w, h } = windowBox.size;
-  const layout = windowBox.ref.current?.firstElementChild;
-  if (w === 0 || header.h === 0 || !layout) return undefined;
+  if (w === 0 || header.h === 0) return undefined;
   if (w / h >= BESIDE_HEADER_ASPECT) return undefined;
-  const style = getComputedStyle(layout);
-  const gap = Number.parseFloat(style.rowGap) || 0;
-  const inset =
-    Number.parseFloat(style.getPropertyValue("--inset-contributed-plots")) || 0;
   const room = h - header.h - gap - 2 * inset;
   const board = widthIn(header.w, room);
   return header.w - board - gap >= READOUTS_MIN_PX
@@ -218,6 +240,7 @@ function LiveLandingStatus({
   const wanted = useEntry(model, entryOnScreen(onScreen[0]));
   const windowBox = useElementSize({ w: 0, h: 0 });
   const headerBox = useElementSize({ w: 0, h: 0 });
+  const spacing = useStackSpacing(windowBox);
   const readoutsStack = useRef<HTMLDivElement>(null);
   const {
     flight,
@@ -325,7 +348,7 @@ function LiveLandingStatus({
     crash !== undefined && showBoard && bodyName !== undefined;
   const bodyLine = `${bodyName} · ${inAtmosphere ? "atmospheric" : "vacuum"}`;
   const stacked = plotsShown
-    ? stackedPlots(windowBox, headerBox.size, (width, room) =>
+    ? stackedPlots(windowBox.size, headerBox.size, spacing, (width, room) =>
         entry
           ? Math.ceil(Math.min(width, entryWidth(room)))
           : fittedBoardSize(
