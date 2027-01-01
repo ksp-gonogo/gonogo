@@ -48,6 +48,7 @@
     </Reference>
     <Compile Include="..\Gonogo.KSP\GameWindows\CapturedNode.cs" />
     <Compile Include="..\Gonogo.KSP\GameWindows\ImguiCapture.cs" />
+    <Compile Include="..\Gonogo.KSP\GameWindows\NamedTextField.cs" />
     <Compile Include="..\Gonogo.KSP\GameWindows\OpenerWatch.cs" />
     <Compile Include="..\Gonogo.KSP\GameWindows\UguiCapture.cs" />
     <Compile Include="..\Gonogo.KSP\GameWindows\WindowOwnership.cs" />
@@ -56,11 +57,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Remove="GameHookTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
+    <Compile Remove="GameHookTests.cs;NamedTextFieldTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
   </ItemGroup>
 
   <Target Name="WarnIfKspMissing" BeforeTargets="Build" Condition="'$(KspManagedAvailable)' != 'true'">
-    <Warning Text="KSP reference assemblies not found at $(KspManaged): GameHookTests SKIPPED, so nothing is checking the game window hooks against the game's own Unity." />
+    <Warning Text="KSP reference assemblies not found at $(KspManaged): GameHookTests and NamedTextFieldTests SKIPPED, so nothing is checking the game window code against the game's own Unity." />
   </Target>
 
 </Project>

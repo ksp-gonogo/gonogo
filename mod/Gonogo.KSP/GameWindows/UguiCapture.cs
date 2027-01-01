@@ -3,7 +3,6 @@ using System.Linq;
 using KSP.UI;
 using Sitrep.Host;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace Gonogo.KSP.GameWindows
@@ -321,12 +320,7 @@ namespace Gonogo.KSP.GameWindows
                     f.onEndEdit.Invoke(f.text);
                     return null;
             }
-            if (c.GetType().Name == "TMP_InputField")
-            {
-                c.GetType().GetProperty("text")?.SetValue(c, press.Text ?? "", null);
-                (c.GetType().GetField("onEndEdit")?.GetValue(c) as UnityEvent<string>)?.Invoke(press.Text ?? "");
-                return null;
-            }
+            if (c.GetType().Name == "TMP_InputField") return NamedTextField.Type(c, press.Text ?? "");
             return "control type is not driveable";
         }
     }
