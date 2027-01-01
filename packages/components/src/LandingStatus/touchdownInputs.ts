@@ -180,34 +180,30 @@ export interface TouchdownReadings {
 /** The ground inside the craft's circle of view, its middle in metres from the site at a latitude and longitude; nothing where any part of it is missing. */
 function viewSurveyOf(
   landing: TopicPayload<"vessel.landing">,
-  siteLatitude: number,
-  siteLongitude: number,
+  site: { latitude: number; longitude: number },
   bodyRadius: number,
 ): Partial<SceneInputs> {
   const viewHeights = finiteMagnitudes(landing.viewHeights);
   const viewHeightsSize = gridSideOf(viewHeights, landing.viewHeightsSize);
-  const extent = magnitudeOf(landing.viewHeightsExtentMeters);
-  const latitude = magnitudeOf(landing.viewHeightsLatitude);
-  const longitude = magnitudeOf(landing.viewHeightsLongitude);
-  if (
-    viewHeights === null ||
-    viewHeightsSize === null ||
-    extent == null ||
-    latitude == null ||
-    longitude == null
-  ) {
+  const square = finiteMagnitudes([
+    landing.viewHeightsExtentMeters,
+    landing.viewHeightsLatitude,
+    landing.viewHeightsLongitude,
+  ]);
+  if (viewHeights === null || viewHeightsSize === null || square === null) {
     return {};
   }
+  const [extent, latitude, longitude] = square;
   const rad = Math.PI / 180;
-  const turn = longitude - siteLongitude;
+  const turn = longitude - site.longitude;
   const shortest = turn - 360 * Math.round(turn / 360);
   return {
     viewHeights,
     viewHeightsSize,
     viewHeightsExtentMeters: extent,
     viewHeightsEastMeters:
-      shortest * rad * bodyRadius * Math.cos(siteLatitude * rad),
-    viewHeightsNorthMeters: (latitude - siteLatitude) * rad * bodyRadius,
+      shortest * rad * bodyRadius * Math.cos(site.latitude * rad),
+    viewHeightsNorthMeters: (latitude - site.latitude) * rad * bodyRadius,
   };
 }
 
@@ -233,11 +229,15 @@ export function touchdownInputsOf(
     latitude: flight.latitude.magnitude,
     longitude: flight.longitude.magnitude,
   };
+  const site = {
+    latitude: landing.predictedLatitude.magnitude,
+    longitude: landing.predictedLongitude.magnitude,
+  };
   const drift = greatCircle(
     from.latitude,
     from.longitude,
-    landing.predictedLatitude.magnitude,
-    landing.predictedLongitude.magnitude,
+    site.latitude,
+    site.longitude,
     body.radius,
   );
   // Read once: the zone's timing and the plot's own gate both need the height.
@@ -276,12 +276,7 @@ export function touchdownInputsOf(
     siteHeightsSize,
     // The grid's world scale for the camera's ray march, in plain metres.
     siteHeightsExtentMeters: magnitudeOf(landing.siteHeightsExtentMeters),
-    ...viewSurveyOf(
-      landing,
-      landing.predictedLatitude.magnitude,
-      landing.predictedLongitude.magnitude,
-      body.radius,
-    ),
+    ...viewSurveyOf(landing, site, body.radius),
     horizonAngles: finiteMagnitudes(landing.horizonAngles),
     trackBehindMeters: track?.at(0) ?? null,
     trackAheadMeters: track?.at(-1) ?? null,
