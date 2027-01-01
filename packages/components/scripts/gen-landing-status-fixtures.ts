@@ -191,7 +191,7 @@ const MUN: Array<{
     scenario: "landed-mun",
     oneWay: 4,
     notes:
-      "Touched down on the Mun: situation Landed, motion nulled. The touchdown-confirmed view: LANDED hero, plots showing the vessel on the site, SAFE verdict, TWR + fuel, no live countdowns.",
+      "Touched down on the Mun: situation Landed, motion nulled. The touchdown-confirmed view: LANDED hero, TWR + fuel, no plots and no live countdowns, since the game predicts no landing for a craft already down.",
     frame: munFrame({
       aglMeters: 0,
       vDown: 0,
@@ -215,6 +215,19 @@ function munScenes(): GeneratedScene[] {
     return { path: `__fixtures__/${scenario}.json`, fixture };
   });
 }
+
+/** A scene of a craft already down, for which the game predicts no landing. */
+function withNoLanding(scene: GeneratedScene): GeneratedScene {
+  emitOf(scene.fixture, "vessel.landing").value = null;
+  return scene;
+}
+
+/** The scenes of a craft already down. */
+const DOWN = [
+  "__fixtures__/landed-mun.json",
+  "__fixtures__/splashed-ocean.json",
+  "__render__/descent-landed.json",
+];
 
 /** The approaching descent with its stream gone quiet: the same readings, flagged as no longer arriving. */
 function linkLostScene(approaching: Json): GeneratedScene {
@@ -659,7 +672,7 @@ function splashedScene(): GeneratedScene {
       4,
       { ocean: true },
       "splashed-ocean",
-      "A capsule down in Kerbin's ocean: situation Splashed, motion nulled; the ground strip and site grid read the sea floor.",
+      "A capsule down in Kerbin's ocean: situation Splashed, motion nulled, with no plots since the game predicts no landing for a craft already down.",
     ),
   };
 }
@@ -705,7 +718,7 @@ export function generatedScenes(): GeneratedScene[] {
     ...descents,
     ...showcaseScenes(),
     ...currencyScenes(approach.fixture),
-  ];
+  ].map((scene) => (DOWN.includes(scene.path) ? withNoLanding(scene) : scene));
 }
 
 if (process.argv[1]?.includes("gen-landing-status-fixtures")) {

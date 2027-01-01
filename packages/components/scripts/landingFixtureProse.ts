@@ -16,7 +16,7 @@ export const SHOWS: Readonly<Record<string, string>> = {
   "kerbin-powered-descent":
     "A craft 100 m above flat ground on Kerbin coming down at a steady 10 m/s on its engine, so touchdown reads 10 m/s in 10 seconds, not the 253 m/s its drag alone would let it reach.",
   "landed-mun":
-    "A lander sitting on the Mun after touchdown, with the board showing LANDED, the vessel on its site, a safe verdict, thrust-to-weight and fuel, and no countdowns.",
+    "A lander sitting on the Mun after touchdown, with the board showing LANDED, thrust-to-weight and fuel, and no plots or countdowns.",
   "pre-burn-cruise":
     "A lander coasting about 45 km above the Mun toward a landing site 27 km downrange, well before the burn.",
   "suicide-burn-approaching-link-lost":
@@ -56,7 +56,7 @@ export const SHOWS: Readonly<Record<string, string>> = {
   "deorbit-through-air":
     "A capsule with no engine 8.7 km above Kerbin's ocean, falling from orbit at 331 m/s through air that is still slowing it. Its parachute is armed and rated risky to open, and the touchdown is on water.",
   "splashed-ocean":
-    "A capsule with no engine, down in Kerbin's ocean: the board reads SPLASHED with its touchdown figures, and no countdown.",
+    "A capsule with no engine, down in Kerbin's ocean: the board reads SPLASHED, with no plots and no countdown.",
   "ocean-splashdown":
     "A capsule with no engine, about 300 m over Kerbin's ocean under an open parachute: the sea is the surface it lands on, drawn as water in both plots, the ground strip and the site grid being the floor beneath it.",
 };
