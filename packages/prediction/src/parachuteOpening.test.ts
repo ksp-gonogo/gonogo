@@ -158,6 +158,21 @@ describe("a canopy that takes its time to open", () => {
     expect(Math.abs(t - 83.9)).toBeLessThan(2);
   });
 
+  it("loads the craft by the same most however its samples fall across the opening", async () => {
+    const most = [];
+    for (const from of [6_000, 6_026, 6_052]) {
+      const { run } = await drop(podUnderChute(1.2), from);
+      const full = run.parachutes?.find((p) => p.state === "deployed");
+      const sampled = run.samples
+        .filter((s) => full && s.t >= full.t)
+        .map((s) => s.flight.gForce);
+      expect(full?.peakLoad?.t).toBeGreaterThan(full?.t ?? Number.NaN);
+      expect(full?.peakLoad?.load).toBeGreaterThanOrEqual(Math.max(...sampled));
+      most.push(full?.peakLoad?.load ?? Number.NaN);
+    }
+    expect(Math.max(...most) - Math.min(...most)).toBeLessThan(0.05);
+  });
+
   it("does not slow a heavy pod, or one opening low, before the ground", async () => {
     const heavy = await drop(podUnderChute(3));
     expect(Math.abs(heavy.speed - 170.8)).toBeLessThan(9);

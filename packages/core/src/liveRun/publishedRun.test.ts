@@ -199,14 +199,14 @@ const steps: PlanStep[] = [
   },
 ];
 
-async function sent() {
+async function sent(over: Partial<PredictionRun> = {}) {
   const { craft, parts, physics, launch, body } =
     editorReadings("editor-two-stage");
   const input = predictionInput(craft, parts, physics, launch, body, steps);
   if (typeof input === "string") throw new Error(input);
   const prediction = await predict(input, { paths: keplerSource, batches: 0 });
   if (!prediction) throw new Error("cancelled");
-  const run = prediction.runs[prediction.centre];
+  const run = { ...prediction.runs[prediction.centre], ...over };
   const relayed = liveRunOf({
     run,
     baseUt: 0,
@@ -323,5 +323,27 @@ describe("what the live run sends of the run the engine flew", () => {
     expect(apex).toMatchObject({ ut: run.apex.t, altitude: run.apex.altitude });
     expect(held.outcome?.kind).toBe(run.outcome.kind);
     expect(held.outcome?.ut).toBe(run.outcome.t);
+  });
+
+  it("sends the most a parachute loads the craft by with its opening, and nothing where the run does not say", async () => {
+    const mark = { partId: "9", altitude: 1_000, speed: 190 };
+    const { relayed } = await sent({
+      parachutes: [
+        { ...mark, t: 20, state: "semi-deployed" },
+        {
+          ...mark,
+          t: 30,
+          state: "deployed",
+          peakLoad: { t: 31.2, load: 11.5 },
+        },
+      ],
+    });
+    const opened = runFromRelay(relayed).events?.filter(
+      (e) => e.kind === "parachute",
+    );
+    expect(opened).toEqual([
+      { kind: "parachute", ut: 20, opening: "semi-deployed" },
+      { kind: "parachute", ut: 30, opening: "deployed", peakLoad: 11.5 },
+    ]);
   });
 });

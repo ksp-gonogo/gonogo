@@ -1698,9 +1698,9 @@ async function flyOnce(
       encounters.length,
       groundEvents.length,
       profile.length,
-      parachutes.length,
       dvHistory.length,
     ],
+    parachutes: [...parachutes],
     /* Copied together so the burn under way stays the same object as its entry in the list of burns. */
     state: deepCopy(
       {
@@ -1761,9 +1761,9 @@ async function flyOnce(
     ({ scriptHold, swings } = saved.state);
     coastSeeds.splice(0, coastSeeds.length, ...saved.state.coastSeeds);
     burnSeeds.splice(0, burnSeeds.length, ...saved.state.burnSeeds);
-    const [tracked, sampled, staged, met, grounded, profiled, opened, dvKept] =
+    const [tracked, sampled, staged, met, grounded, profiled, dvKept] =
       saved.lengths;
-    parachutes.length = opened;
+    parachutes.splice(0, parachutes.length, ...saved.parachutes);
     dvHistory.length = dvKept;
     track.length = tracked;
     samples.length = sampled;
@@ -2830,6 +2830,18 @@ async function flyOnce(
     const felt = scale(pushedWorld, 1 / mass.mass);
     lastFelt = length(felt);
     lastFeltBody = scale(force, 1 / mass.mass);
+    /* Read at every step: a canopy opening fast loads the craft and lets go again between two samples. */
+    const lastOpening = parachutes.at(-1);
+    const load = lastFelt / STANDARD_GRAVITY;
+    if (
+      lastOpening &&
+      burns.length === 0 &&
+      load > (lastOpening.peakLoad?.load ?? 0)
+    )
+      parachutes.forEach((mark, i) => {
+        if (mark.t === lastOpening.t)
+          parachutes[i] = { ...mark, peakLoad: { t, load } };
+      });
     lastTurn = coasting ? ZERO : rate;
 
     /* A coast handed over by the pilot is sampled less often, the more so the higher the craft. */

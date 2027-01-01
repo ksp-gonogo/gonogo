@@ -245,6 +245,9 @@ function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
         kind: "parachute",
         ut: baseUt + mark.t,
         opening: mark.state,
+        ...(mark.peakLoad && mark.peakLoad.t <= span
+          ? { peakLoad: mark.peakLoad.load }
+          : {}),
       }),
     ),
     ...(run.apex.t > 0

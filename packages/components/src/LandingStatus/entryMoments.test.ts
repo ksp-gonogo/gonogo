@@ -40,6 +40,22 @@ describe("what happens on the way down", () => {
     expect(moments.chutesFull?.load).toBeGreaterThan(0);
   });
 
+  it("gives the load of the parachutes opening as the prediction states it, the same from one reading to the next", () => {
+    const stated: FlownEntry = {
+      ...KERBIN,
+      run: {
+        ...KERBIN.run,
+        events: KERBIN.run.events?.map((e) =>
+          e.opening === "deployed" ? { ...e, peakLoad: 11.5 } : e,
+        ),
+      },
+    };
+    const loads = [30, 20.3, 10.6].map(
+      (left) => seenAt(stated, { at: FULL - left }).moments.chutesFull?.load,
+    );
+    expect(loads).toEqual([11.5, 11.5, 11.5]);
+  });
+
   it("gives a row the received figures once its moment has come, and leaves the rest predicted", () => {
     const before = seenAt(KERBIN, { at: HOTTEST - 30 });
     const after = seenAt(

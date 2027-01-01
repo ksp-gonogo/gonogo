@@ -914,6 +914,16 @@ export interface ParachuteMark {
   altitude: number;
   /** Speed through the air, in m/s. */
   speed: number;
+  /**
+   * The most the air loads the craft by from this opening until the next one,
+   * or until the run ends, and when. Absent where an engine burns throughout.
+   */
+  peakLoad?: {
+    /** Seconds since the run began. */
+    t: number;
+    /** In g. */
+    load: number;
+  };
 }
 
 /** The greatest speed through the air, in m/s, the game calls it safe to open every parachute still closed at, at one height in metres above the datum. */

@@ -224,6 +224,8 @@ export interface LiveRunEvent {
   subject?: string;
   /** How far the parachute opens, for a parachute: part way, or fully. Absent where the run does not say. */
   opening?: "semi-deployed" | "deployed";
+  /** The most the air loads the craft by from this opening until the next one or the ground, in g, for a parachute. Absent where the run does not say. */
+  peakLoad?: number;
 }
 
 /**

@@ -68048,6 +68048,10 @@
         "note": "New: whether a parachute event opens it part way or fully"
       },
       {
+        "key": "sitrep-sdk ./spine LiveRunEvent#peakLoad?",
+        "note": "New: the most the air loads the craft by after a parachute opens, in g"
+      },
+      {
         "key": "sitrep-sdk ./spine LiveRunPeakHeat",
         "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
       },
@@ -68114,6 +68118,10 @@
       {
         "key": "sitrep-sdk ./testing ~LiveRunEvent#opening?",
         "note": "New: whether a parachute event opens it part way or fully"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent#peakLoad?",
+        "note": "New: the most the air loads the craft by after a parachute opens, in g"
       },
       {
         "key": "sitrep-sdk ./testing ~LiveRunPeakHeat",

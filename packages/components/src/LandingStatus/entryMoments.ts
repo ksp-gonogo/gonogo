@@ -323,16 +323,18 @@ export function momentsOf(
     closed,
   );
 
-  const jolt =
-    full &&
-    [
-      loadPeak(path.flown, true, full.ut, groundAt),
-      loadPeak(path.ahead.slice(1), false, full.ut, groundAt),
-    ].reduce((a, b) => (b && (!a || b.value > a.value) ? b : a));
-  const chutesFull = full && {
-    ...full,
-    load: jolt?.value ?? full.load,
-  };
+  /* The run states the load of an opening still to come. The path is drawn a second apart, and an opening is over in less. */
+  const stated = openings.flatMap((e) =>
+    full && e.ut >= full.ut && e.ut > lastHeard ? (e.peakLoad ?? []) : [],
+  );
+  const loads = full && [
+    loadPeak(path.flown, true, full.ut, groundAt)?.value ?? [],
+    stated.length > 0
+      ? stated
+      : (loadPeak(path.ahead.slice(1), false, full.ut, groundAt)?.value ?? []),
+  ];
+  const jolt = loads?.flat().reduce((a, b) => Math.max(a, b), 0);
+  const chutesFull = full && { ...full, load: jolt || full.load };
   return {
     ...(peakHeat ? { peakHeat } : {}),
     ...(load ? { load } : {}),
