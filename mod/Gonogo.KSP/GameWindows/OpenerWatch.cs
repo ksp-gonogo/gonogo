@@ -26,9 +26,9 @@ namespace Gonogo.KSP.GameWindows
             Hook Invoke(string name, params Type[] arguments) => new Hook(
                 name,
                 "windows opened by some part menu buttons are not mirrored",
-                HookReach.SomeOpeners,
                 () => AccessTools.Method(typeof(BaseEvent), "Invoke", arguments),
-                prefix: prefix);
+                prefix: prefix,
+                reach: HookReach.SomeOpeners);
 
             var leftOut = new List<Hook>(HookSet.Apply(harmony, warn, Invoke("BaseEvent.Invoke()")));
             leftOut.AddRange(HookSet.Apply(harmony, warn, Invoke("BaseEvent.Invoke(BaseEventDetails)", typeof(BaseEventDetails))));

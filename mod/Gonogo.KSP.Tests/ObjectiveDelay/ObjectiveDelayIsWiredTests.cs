@@ -59,6 +59,21 @@ namespace Gonogo.KSP.Tests.ObjectiveDelay
             }
         }
 
+        /// <summary>One objective's three setters stay together, or a held change could land after the craft had undone it.</summary>
+        [Fact]
+        public void TheThreeSettersArePatchedTogetherAndNothingElseWithThem()
+        {
+            var hooks = CurrencyDelaySourceText.ReadRelative(System.IO.Path.Combine("ObjectiveDelay", "StockObjectiveHooks.cs"));
+            var install = CurrencyDelaySourceText.MethodBody(hooks, "public static void Install()");
+
+            Assert.Equal(3, install.Split(new[] { "HookSet.Apply(" }, StringSplitOptions.None).Length - 1);
+            var setters = install.Substring(install.IndexOf("HookSet.Apply(", StringComparison.Ordinal));
+            setters = setters.Substring(0, setters.IndexOf(';'));
+            Assert.Contains("SetCompletePrefix", setters, StringComparison.Ordinal);
+            Assert.Contains("SetIncompletePrefix", setters, StringComparison.Ordinal);
+            Assert.Contains("SetFailedPrefix", setters, StringComparison.Ordinal);
+        }
+
         /// <summary>A held change replayed through the game's own method must not be caught and held again.</summary>
         [Fact]
         public void TheReplayRunsBehindTheGuardTheHooksCheck()

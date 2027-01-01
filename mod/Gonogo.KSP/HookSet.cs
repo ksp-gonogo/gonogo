@@ -4,7 +4,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 
-namespace Gonogo.KSP.GameWindows
+namespace Gonogo.KSP
 {
     /// <summary>How much of the window mirror is lost when a hook is left out.</summary>
     internal enum HookReach
@@ -22,7 +22,7 @@ namespace Gonogo.KSP.GameWindows
     /// <summary>One patch on a method of the game or of Unity.</summary>
     internal sealed class Hook
     {
-        public Hook(string name, string loses, HookReach reach, Func<MethodBase?> target, MethodInfo? prefix = null, MethodInfo? postfix = null)
+        public Hook(string name, string loses, Func<MethodBase?> target, MethodInfo? prefix = null, MethodInfo? postfix = null, HookReach reach = HookReach.Control)
         {
             Name = name;
             Loses = loses;
@@ -106,8 +106,9 @@ namespace Gonogo.KSP.GameWindows
                 {
                     var returns = target is MethodInfo method ? method.ReturnType : typeof(void);
                     if (!Fits(returns, wanted.ParameterType)) return "it returns " + returns.Name + ", not " + Plain(wanted.ParameterType).Name;
+                    continue;
                 }
-                else if (name.StartsWith("__", StringComparison.Ordinal) && int.TryParse(name.Substring(2), out var at))
+                if (name.StartsWith("__", StringComparison.Ordinal) && int.TryParse(name.Substring(2), out var at))
                 {
                     if (at >= parameters.Length) return "it takes " + parameters.Length + " arguments";
                     if (!Fits(parameters[at].ParameterType, wanted.ParameterType))

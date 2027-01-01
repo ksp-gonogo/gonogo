@@ -95,7 +95,7 @@ namespace Gonogo.KSP
             ObjectiveDelay.ObjectiveDelayHealth.Of(
                 ContractConfiguratorLoaded(),
                 ObjectiveDelay.ObjectiveDelayLine.IsBound(ObjectiveDelayCapability.ContractConfiguratorOwner),
-                ObjectiveDelay.StockObjectiveHooks.PatchFailure);
+                ObjectiveDelay.StockObjectiveHooks.Missing);
 
         private static bool? _contractConfiguratorLoaded;
 

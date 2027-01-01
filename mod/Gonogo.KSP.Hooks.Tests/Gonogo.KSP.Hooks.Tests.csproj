@@ -23,7 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Sitrep.Host\Sitrep.Host.csproj" />
-    <Compile Include="..\Gonogo.KSP\GameWindows\HookSet.cs" />
+    <Compile Include="..\Gonogo.KSP\HookSet.cs" />
     <Compile Include="..\Gonogo.KSP\GameWindows\GameWindowHealth.cs" />
   </ItemGroup>
 

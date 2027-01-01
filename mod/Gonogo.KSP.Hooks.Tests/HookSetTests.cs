@@ -57,7 +57,7 @@ namespace Gonogo.KSP.Tests
             typeof(HookSetTests).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!;
 
         private static Hook Postfix(string name, Type type, string method, string patch = nameof(AddOne)) =>
-            new Hook(name, "a control is missing", HookReach.Control, () => AccessTools.Method(type, method), postfix: Own(patch));
+            new Hook(name, "a control is missing", () => AccessTools.Method(type, method), postfix: Own(patch));
 
         private static IReadOnlyList<Hook> Apply(List<string> warnings, params Hook[] together) =>
             HookSet.Apply(new Harmony("gonogo.tests"), warnings.Add, together);
@@ -110,7 +110,7 @@ namespace Gonogo.KSP.Tests
         public void A_lookup_that_throws_is_left_out_like_a_missing_method()
         {
             var warnings = new List<string>();
-            var hook = new Hook("GUI.Two", "a control is missing", HookReach.Control, () => throw new AmbiguousMatchException("two\nmatches"), postfix: Own(nameof(AddOne)));
+            var hook = new Hook("GUI.Two", "a control is missing", () => throw new AmbiguousMatchException("two\nmatches"), postfix: Own(nameof(AddOne)));
 
             Assert.Single(Apply(warnings, hook));
             Assert.DoesNotContain('\n', Assert.Single(warnings));
@@ -130,7 +130,7 @@ namespace Gonogo.KSP.Tests
             Assert.Contains("GUI.Second", line);
         }
 
-        private static Hook Lost(HookReach reach, string name) => new Hook(name, name + " lost", reach, () => null);
+        private static Hook Lost(HookReach reach, string name) => new Hook(name, name + " lost", () => null, reach: reach);
 
         [Fact]
         public void Nothing_left_out_is_healthy() =>

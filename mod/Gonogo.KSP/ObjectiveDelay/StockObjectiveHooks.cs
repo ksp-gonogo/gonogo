@@ -23,26 +23,38 @@ namespace Gonogo.KSP.ObjectiveDelay
     {
         private const string HarmonyId = "gonogo.objectivedelay";
 
-        private static readonly MethodInfo? SetCompleteMethod = AccessTools.Method(typeof(ContractParameter), "SetComplete");
-        private static readonly MethodInfo? SetIncompleteMethod = AccessTools.Method(typeof(ContractParameter), "SetIncomplete");
-        private static readonly MethodInfo? SetFailedMethod = AccessTools.Method(typeof(ContractParameter), "SetFailed");
-        private static readonly MethodInfo? FailMethod = AccessTools.Method(typeof(Contract), nameof(Contract.Fail));
-        private static readonly MethodInfo? UpdateMethod = AccessTools.Method(typeof(Contract), nameof(Contract.Update));
+        /* Reflection only: a static initialiser that throws would stop the whole currency events Uplink from registering. */
+        private static readonly AccessTools.FieldRef<Contract, Contract.DeadlineType>? DeadlineTypeOf = FindDeadlineType();
 
-        private static readonly AccessTools.FieldRef<Contract, Contract.DeadlineType> DeadlineTypeOf =
-            AccessTools.FieldRefAccess<Contract, Contract.DeadlineType>("deadlineType");
+        private static AccessTools.FieldRef<Contract, Contract.DeadlineType>? FindDeadlineType()
+        {
+            try
+            {
+                return AccessTools.FieldRefAccess<Contract, Contract.DeadlineType>("deadlineType");
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.Warn("contract-objectives", "Contract.deadlineType was not found, so a deadline is read from its date: " + ex.Message);
+                return null;
+            }
+        }
+
+        private static bool HasDeadline(Contract contract) =>
+            DeadlineTypeOf != null ? DeadlineTypeOf(contract) != Contract.DeadlineType.None : contract.DateDeadline != 0.0;
 
         /// <summary>The path a failure of the contract itself is held under, which no objective has.</summary>
         internal const string WholeContract = "";
 
         private static bool _patched;
 
-        /// <summary>Why the hooks could not be installed, or null when they were (or have not been tried).</summary>
-        public static string? PatchFailure { get; private set; }
+        /// <summary>The hooks not in place because this game's methods did not fit them.</summary>
+        public static ObjectiveHooksMissing Missing { get; private set; }
 
         /// <summary>
         /// Installs the hooks once per process and binds the stock owner, so a
-        /// stock change a save restores can be made again.
+        /// stock change a save restores can be made again. One objective's three
+        /// setters go in together or not at all: with one missing, a held change
+        /// could land after the craft had undone it.
         /// </summary>
         public static void Install()
         {
@@ -54,28 +66,33 @@ namespace Gonogo.KSP.ObjectiveDelay
 
             ObjectiveDelayLine.ContractViewOf = ViewOf;
             ObjectiveDelayLine.Rebind(ObjectiveDelayCapability.StockOwner, change => () => Apply(change));
-            try
+
+            var harmony = new Harmony(HarmonyId);
+            Action<string> warn = message => GonogoLog.Warn("contract-objectives", message);
+            const string states = "contract objectives reach home without signal delay";
+
+            if (HookSet.Apply(harmony, warn,
+                    Patch(typeof(ContractParameter), "SetComplete", states, nameof(SetCompletePrefix)),
+                    Patch(typeof(ContractParameter), "SetIncomplete", states, nameof(SetIncompletePrefix)),
+                    Patch(typeof(ContractParameter), "SetFailed", states, nameof(SetFailedPrefix))).Count > 0)
             {
-                if (SetCompleteMethod == null || SetIncompleteMethod == null || SetFailedMethod == null || FailMethod == null || UpdateMethod == null)
-                {
-                    throw new MissingMethodException("a stock contract method the objective hooks patch was not found");
-                }
-                var harmony = new Harmony(HarmonyId);
-                harmony.Patch(SetCompleteMethod, prefix: Prefix(nameof(SetCompletePrefix)));
-                harmony.Patch(SetIncompleteMethod, prefix: Prefix(nameof(SetIncompletePrefix)));
-                harmony.Patch(SetFailedMethod, prefix: Prefix(nameof(SetFailedPrefix)));
-                harmony.Patch(FailMethod, prefix: Prefix(nameof(FailPrefix)));
-                harmony.Patch(UpdateMethod, prefix: Prefix(nameof(DeadlinePrefix)));
+                Missing |= ObjectiveHooksMissing.StateChanges;
             }
-            catch (Exception ex)
+            if (HookSet.Apply(harmony, warn, Patch(typeof(Contract), nameof(Contract.Fail), "a failed contract reaches home without signal delay", nameof(FailPrefix))).Count > 0)
             {
-                PatchFailure = ex.Message;
-                GonogoLog.Error("installing the contract objective hooks failed; objectives reach home without signal delay", ex);
+                Missing |= ObjectiveHooksMissing.ContractFailure;
+            }
+            if (HookSet.Apply(harmony, warn, Patch(typeof(Contract), nameof(Contract.Update), "contracts with a deadline are not delayed", nameof(DeadlinePrefix))).Count > 0)
+            {
+                Missing |= ObjectiveHooksMissing.Deadline;
             }
         }
 
-        private static HarmonyMethod Prefix(string name) =>
-            new HarmonyMethod(typeof(StockObjectiveHooks).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic));
+        private static Hook Patch(Type type, string method, string loses, string prefix) => new Hook(
+            type.Name + "." + method,
+            loses,
+            () => AccessTools.Method(type, method),
+            prefix: typeof(StockObjectiveHooks).GetMethod(prefix, BindingFlags.Static | BindingFlags.NonPublic));
 
         private static bool SetCompletePrefix(ContractParameter __instance) => Intercept(__instance, ObjectiveState.Met);
 
@@ -125,7 +142,7 @@ namespace Gonogo.KSP.ObjectiveDelay
             {
                 if (__instance == null
                     || __instance.ContractState != Contract.State.Active
-                    || DeadlineTypeOf(__instance) == Contract.DeadlineType.None
+                    || !HasDeadline(__instance)
                     || Planetarium.fetch == null
                     || Planetarium.fetch.time < __instance.DateDeadline)
                 {
@@ -180,7 +197,7 @@ namespace Gonogo.KSP.ObjectiveDelay
         /// <returns>True to let the game make the change now.</returns>
         private static bool Offer(Contract contract, string path, ObjectiveState target, string? description, string craft)
         {
-            if (craft.Length == 0)
+            if (craft.Length == 0 || !ObjectiveDelayHealth.MayHold(Missing, contract.DateDeadline))
             {
                 return true;
             }
@@ -213,12 +230,14 @@ namespace Gonogo.KSP.ObjectiveDelay
             }
             var objective = Find(contract, change.ObjectivePath)
                 ?? throw new InvalidOperationException("objective " + change.ObjectivePath + " of contract " + change.ContractId + " is gone");
-            var method = change.Target switch
+            var name = change.Target switch
             {
-                ObjectiveState.Met => SetCompleteMethod,
-                ObjectiveState.Unmet => SetIncompleteMethod,
-                _ => SetFailedMethod,
-            } ?? throw new MissingMethodException("ContractParameter", change.Target.ToString());
+                ObjectiveState.Met => "SetComplete",
+                ObjectiveState.Unmet => "SetIncomplete",
+                _ => "SetFailed",
+            };
+            var method = AccessTools.Method(typeof(ContractParameter), name)
+                ?? throw new MissingMethodException("ContractParameter", name);
             ObjectiveDelayLine.Replaying.RunGuarded(() => method.Invoke(objective, null));
         }
 
@@ -241,7 +260,7 @@ namespace Gonogo.KSP.ObjectiveDelay
                 readable: true,
                 found: true,
                 active: contract.ContractState == Contract.State.Active,
-                deadlineUt: DeadlineTypeOf(contract) == Contract.DeadlineType.None ? (double?)null : contract.DateDeadline,
+                deadlineUt: HasDeadline(contract) ? contract.DateDeadline : (double?)null,
                 objectiveFound: wholeContract || objective != null,
                 objectiveState: objective != null ? StateOf(objective.State) : null);
         }
