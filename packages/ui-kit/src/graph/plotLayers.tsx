@@ -148,15 +148,26 @@ function placeLabel(
     gap: number;
     text: string;
     frame: PlotLayerFrame;
+    /** The strips taken by words up each edge of the plot, which a label keeps clear of. */
+    edges: { left: number; right: number };
   },
 ): { x: number; y: number; anchor: "start" | "end" } {
   const width = opts.text.length * LABEL_CHAR_PX;
-  const { frame } = opts;
+  const { frame, edges } = opts;
+  const least = frame.plotX0 + 4 + edges.left * EDGE_STRIP_PX;
+  const most = frame.plotX1 - 4 - edges.right * EDGE_STRIP_PX;
   // Flip to the left when the whole label would not fit, not merely when the mark is near the edge.
   const rightX = opts.anchorX + opts.gap;
-  const anchor: "start" | "end" =
-    rightX + width <= frame.plotX1 - 4 ? "start" : "end";
-  const x = anchor === "start" ? rightX : opts.anchorX - opts.gap;
+  const leftX = opts.anchorX - opts.gap;
+  const fitsRight = rightX + width <= most;
+  // With room on neither side the label lies across its mark, off the mark's own line.
+  const lies = !fitsRight && leftX - width < least;
+  const anchor: "start" | "end" = fitsRight || lies ? "start" : "end";
+  const x = lies
+    ? Math.max(least, Math.min(opts.anchorX - width / 2, most - width))
+    : fitsRight
+      ? rightX
+      : leftX;
   const x0 = anchor === "start" ? x : x - width;
   const x1 = x0 + width;
 
@@ -172,7 +183,9 @@ function placeLabel(
     );
   const beside = inside(opts.anchorY + 3);
   const spot = (lines: number) => inside(beside + lines * LABEL_LINE_PX);
-  const down = Array.from({ length: LABEL_NUDGES + 1 }, (_, i) => spot(i));
+  const down = Array.from({ length: LABEL_NUDGES + 1 }, (_, i) =>
+    spot(i),
+  ).slice(lies ? 1 : 0);
   const up = Array.from({ length: LABEL_NUDGES }, (_, i) => spot(-i - 1));
   const y = [...down, ...up].find((at) => !overlaps(at)) ?? spot(-LABEL_NUDGES);
   placed.push({ x0, x1, y0: y - LABEL_LINE_PX, y1: y + 2 });
@@ -836,10 +849,12 @@ function AnnotationLayer({
   layer,
   frame,
   placed,
+  edges,
 }: {
   layer: Extract<PlotLayer, { kind: "annotation" }>;
   frame: PlotLayerFrame;
   placed: PlacedLabel[];
+  edges: { left: number; right: number };
 }) {
   const scaleY = scaleYOf(frame, layer);
   const x = frame.scaleX(layer.at.x);
@@ -854,6 +869,7 @@ function AnnotationLayer({
           gap: ANNOTATION_HALF + 3,
           text: layer.label,
           frame,
+          edges,
         })
       : null;
   return (
@@ -1311,6 +1327,7 @@ export function PlotLayers({
                 layer={layer}
                 frame={frame}
                 placed={placedLabels}
+                edges={edges}
               />
             );
           case "marker":

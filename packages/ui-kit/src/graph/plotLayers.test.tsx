@@ -810,6 +810,89 @@ describe("the heading of a corner readout", () => {
   });
 });
 
+describe("the label of an annotation on a plot too narrow for it beside its mark", () => {
+  const WORDS = "SETTLES 2 km";
+  const narrow = (at: number, side?: "left" | "right") =>
+    render(
+      <LineChart
+        series={[]}
+        spatial
+        yDomainPrimary={[0, 1000]}
+        xDomain={[0, 100]}
+        layers={[
+          ...(side
+            ? [
+                {
+                  kind: "region" as const,
+                  id: "r",
+                  boundary: [
+                    { x: 50, y: 0 },
+                    { x: 50, y: 1000 },
+                  ],
+                  side,
+                  label: "OVER",
+                },
+              ]
+            : []),
+          {
+            kind: "annotation",
+            id: "settle",
+            at: { x: at, y: 500 },
+            label: WORDS,
+          },
+        ]}
+        aria-label="Narrow plot"
+        width={150}
+        height={150}
+      />,
+    ).container;
+  /** Where the label runs from and to, and its height, by the width of its letters. */
+  const label = (container: HTMLElement) => {
+    const el = [...container.querySelectorAll("text")].find(
+      (t) => t.textContent === WORDS,
+    );
+    const x = Number(el?.getAttribute("x"));
+    const width = WORDS.length * 5.8;
+    const from = el?.getAttribute("text-anchor") === "end" ? x - width : x;
+    return { from, to: from + width, y: Number(el?.getAttribute("y")) };
+  };
+  const plot = (container: HTMLElement) => {
+    const clip = container.querySelector("clipPath rect");
+    const x = Number(clip?.getAttribute("x"));
+    return { from: x, to: x + Number(clip?.getAttribute("width")) };
+  };
+  const mark = (container: HTMLElement) =>
+    Number(drawn(container, "settle")?.getAttribute("y1"));
+
+  it.each([
+    30, 45, 55, 70,
+  ])("stays inside the plot with its mark at %d of 100 across", (at) => {
+    const container = narrow(at);
+    expect(label(container).from).toBeGreaterThanOrEqual(plot(container).from);
+    expect(label(container).to).toBeLessThanOrEqual(plot(container).to);
+  });
+
+  it.each([
+    "left",
+    "right",
+  ] as const)("keeps clear of a region worded up the %s edge", (side) => {
+    const container = narrow(50, side);
+    const { from, to } = label(container);
+    if (side === "left") {
+      expect(from).toBeGreaterThanOrEqual(plot(container).from + 13);
+    } else {
+      expect(to).toBeLessThanOrEqual(plot(container).to - 13);
+    }
+  });
+
+  it("stands off its mark's line when it has to lie across it", () => {
+    const container = narrow(50, "left");
+    expect(Math.abs(label(container).y - 3 - mark(container))).toBeGreaterThan(
+      8,
+    );
+  });
+});
+
 describe("a plot whose range is given highest first", () => {
   /** x falls from 100 at the left edge to 0 at the right. */
   const turned = (layers: PlotLayer[]) =>
