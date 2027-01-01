@@ -130,11 +130,22 @@ namespace Gonogo.KSP.Tests
             Assert.Contains("GUI.Second", line);
         }
 
-        private static Hook Lost(HookReach reach, string name) => new Hook(name, name + " lost", () => null, reach: reach);
+        private static Hook Lost(HookReach reach, string name) => new Hook(name, name + " lost", () => null, reach: reach, area: name + " area");
 
         [Fact]
         public void Nothing_left_out_is_healthy() =>
             Assert.Equal(UplinkHealthState.Healthy, GameWindowHealth.Of(new Hook[0]).State);
+
+        [Fact]
+        public void The_facts_are_plain_areas_listed_once_each()
+        {
+            Hook In(string name, string area) => new Hook(name, "lost", () => null, area: area);
+
+            var facts = GameWindowHealth.Of(new[] { In("GUI.Label", "Labels"), In("GUILayout.DoLabel", "Labels"), In("GUI.Button", "Buttons") }).Facts;
+
+            Assert.Equal(new[] { "Labels", "Buttons" }, facts.Select(f => f.Label));
+            Assert.All(facts, f => Assert.Equal("Not mirrored", f.Value));
+        }
 
         [Theory]
         [InlineData("Mirrored game windows may be incomplete on this version of the game", new[] { HookReach.Control })]

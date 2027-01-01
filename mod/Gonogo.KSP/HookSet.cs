@@ -22,11 +22,12 @@ namespace Gonogo.KSP
     /// <summary>One patch on a method of the game or of Unity.</summary>
     internal sealed class Hook
     {
-        public Hook(string name, string loses, Func<MethodBase?> target, MethodInfo? prefix = null, MethodInfo? postfix = null, HookReach reach = HookReach.Control)
+        public Hook(string name, string loses, Func<MethodBase?> target, MethodInfo? prefix = null, MethodInfo? postfix = null, HookReach reach = HookReach.Control, string area = "")
         {
             Name = name;
             Loses = loses;
             Reach = reach;
+            Area = area;
             Target = target;
             Prefix = prefix;
             Postfix = postfix;
@@ -39,6 +40,11 @@ namespace Gonogo.KSP
         public string Loses { get; }
 
         public HookReach Reach { get; }
+
+
+        /// <summary>What the operator calls the part of the windows this hook serves.</summary>
+
+        public string Area { get; }
 
         public Func<MethodBase?> Target { get; }
 

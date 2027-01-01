@@ -12,7 +12,7 @@ namespace Gonogo.KSP.GameWindows
             if (leftOut.Count == 0) return UplinkHealth.Healthy;
             return UplinkHealth.Degraded(
                 Sentence(leftOut) + " on this version of the game",
-                leftOut.Select(h => new UplinkHealthFact(h.Name, h.Loses)).ToList());
+                leftOut.Select(h => h.Area).Distinct().Select(area => new UplinkHealthFact(area, "Not mirrored")).ToList());
         }
 
         private static string Sentence(IReadOnlyList<Hook> leftOut)

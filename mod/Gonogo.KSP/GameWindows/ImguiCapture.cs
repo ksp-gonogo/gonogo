@@ -71,10 +71,10 @@ namespace Gonogo.KSP.GameWindows
                     new Hook("GUI.DoWindow", windows,
                         () => AccessTools.Method(gui, "DoWindow",
                             new[] { typeof(int), typeof(Rect), typeof(GUI.WindowFunction), typeof(GUIContent), typeof(GUIStyle), typeof(GUISkin), typeof(bool) }),
-                        prefix: Own(nameof(DoWindowPrefix)), reach: HookReach.ModWindows),
+                        prefix: Own(nameof(DoWindowPrefix)), reach: HookReach.ModWindows, area: "Mod windows"),
                     new Hook("GUI.CallWindowDelegate", windows,
                         () => AccessTools.Method(gui, "CallWindowDelegate"),
-                        Own(nameof(CallWindowPrefix)), Own(nameof(CallWindowPostfix)), reach: HookReach.ModWindows),
+                        Own(nameof(CallWindowPrefix)), Own(nameof(CallWindowPostfix)), reach: HookReach.ModWindows, area: "Mod windows"),
                 },
                 /*
                  * GUI.Label is 17 IL bytes, under Mono's inline limit, so a caller compiled
@@ -86,69 +86,69 @@ namespace Gonogo.KSP.GameWindows
                 {
                     new Hook("GUI.Label", labels,
                         () => AccessTools.Method(gui, "Label", new[] { typeof(Rect), typeof(GUIContent), typeof(GUIStyle) }),
-                        prefix: Own(nameof(LabelPrefix))),
+                        prefix: Own(nameof(LabelPrefix)), area: "Labels"),
                     new Hook("GUILayout.DoLabel", labels,
                         () => AccessTools.Method(layout, "DoLabel"),
-                        Own(nameof(DoLabelPrefix)), Own(nameof(DoLabelPostfix))),
+                        Own(nameof(DoLabelPrefix)), Own(nameof(DoLabelPostfix)), area: "Labels"),
                 },
                 new[]
                 {
                     new Hook("GUI.Box", "boxed text is missing",
                         () => AccessTools.Method(gui, "Box", new[] { typeof(Rect), typeof(GUIContent), typeof(GUIStyle) }),
-                        prefix: Own(nameof(BoxPrefix))),
+                        prefix: Own(nameof(BoxPrefix)), area: "Boxed text"),
                 },
                 new[]
                 {
                     new Hook("GUI.Button", "buttons are missing",
                         () => AccessTools.Method(gui, "Button", new[] { typeof(Rect), typeof(GUIContent), typeof(GUIStyle) }),
-                        postfix: Own(nameof(ButtonPostfix))),
+                        postfix: Own(nameof(ButtonPostfix)), area: "Buttons"),
                 },
                 new[]
                 {
                     new Hook("GUI.Toggle", "tick boxes are missing",
                         () => AccessTools.Method(gui, "Toggle", new[] { typeof(Rect), typeof(bool), typeof(GUIContent), typeof(GUIStyle) }),
-                        postfix: Own(nameof(TogglePostfix))),
+                        postfix: Own(nameof(TogglePostfix)), area: "Tick boxes"),
                 },
                 new[]
                 {
                     new Hook("GUI.DoTextField", "text fields are missing",
                         () => AccessTools.Method(gui, "DoTextField",
                             new[] { typeof(Rect), typeof(int), typeof(GUIContent), typeof(bool), typeof(int), typeof(GUIStyle), typeof(string), typeof(char) }),
-                        postfix: Own(nameof(TextFieldPostfix))),
+                        postfix: Own(nameof(TextFieldPostfix)), area: "Text fields"),
                 },
                 new[]
                 {
                     new Hook("GUI.Slider", "sliders are missing",
                         () => AccessTools.Method(gui, "Slider",
                             new[] { typeof(Rect), typeof(float), typeof(float), typeof(float), typeof(float), typeof(GUIStyle), typeof(GUIStyle), typeof(bool), typeof(int), typeof(GUIStyle) }),
-                        postfix: Own(nameof(SliderPostfix))),
+                        postfix: Own(nameof(SliderPostfix)), area: "Sliders"),
                 },
                 new[]
                 {
                     new Hook("GUI.DoButtonGrid", "button grids are missing",
                         () => AccessTools.Method(gui, "DoButtonGrid"),
-                        postfix: Own(nameof(GridPostfix))),
+                        postfix: Own(nameof(GridPostfix)), area: "Button grids"),
                 },
                 new[]
                 {
                     new Hook("GUI.DoRepeatButton", "hold-down buttons are missing",
                         () => AccessTools.Method(gui, "DoRepeatButton"),
-                        postfix: Own(nameof(ButtonPostfix))),
+                        postfix: Own(nameof(ButtonPostfix)), area: "Buttons"),
                 },
                 new[]
                 {
                     new Hook("GUILayoutUtility.BeginLayoutGroup", grouping,
                         () => AccessTools.Method(util, "BeginLayoutGroup"),
-                        prefix: Own(nameof(BeginGroupPrefix))),
+                        prefix: Own(nameof(BeginGroupPrefix)), area: "Grouping"),
                     new Hook("GUILayoutUtility.EndLayoutGroup", grouping,
                         () => AccessTools.Method(util, "EndLayoutGroup"),
-                        prefix: Own(nameof(EndGroupPrefix))),
+                        prefix: Own(nameof(EndGroupPrefix)), area: "Grouping"),
                 },
                 new[]
                 {
                     new Hook("GUILayout.BeginHorizontal", "controls in a row are listed one under another",
                         () => AccessTools.Method(layout, "BeginHorizontal", new[] { typeof(GUIContent), typeof(GUIStyle), typeof(GUILayoutOption[]) }),
-                        postfix: Own(nameof(HorizontalPostfix))),
+                        postfix: Own(nameof(HorizontalPostfix)), area: "Rows"),
                 },
             };
         }
