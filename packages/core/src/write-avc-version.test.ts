@@ -107,6 +107,22 @@ describe("the CLI", () => {
   });
 });
 
+describe("the game versions CKAN offers a mod to", () => {
+  it("run from 1.12.0 to the last 1.13 patch in the written file", () => {
+    const out = join(work, "Gonogo.version");
+    execFileSync("node", [
+      join(__dirname, "../../../scripts/write-avc-version.mjs"),
+      out,
+      "Gonogo",
+      "v0.2.0",
+    ]);
+    const file = JSON.parse(readFileSync(out, "utf8"));
+    expect(file.KSP_VERSION).toEqual(numberObject("1.12.5"));
+    expect(file.KSP_VERSION_MIN).toEqual(numberObject("1.12.0"));
+    expect(file.KSP_VERSION_MAX).toEqual(numberObject("1.13.99"));
+  });
+});
+
 describe("the SpaceDock game-version field", () => {
   it("is read out of the written .version file, never a second hardcoded copy", () => {
     const workflow = readFileSync(WORKFLOW, "utf8");

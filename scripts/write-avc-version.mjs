@@ -20,7 +20,7 @@ import { writeFileSync } from "node:fs";
 export const GAME_VERSIONS = {
   KSP_VERSION: "1.12.5",
   KSP_VERSION_MIN: "1.12.0",
-  KSP_VERSION_MAX: "1.12.99",
+  KSP_VERSION_MAX: "1.13.99",
 };
 
 /** KSP-AVC's object form of a dotted game version. */
