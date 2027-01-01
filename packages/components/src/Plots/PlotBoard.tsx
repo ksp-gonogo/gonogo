@@ -116,7 +116,7 @@ export interface DrawnPlotsProps {
   minPlotPx?: number;
   /** The height in px the board fits its plots into, as large as that room allows and no larger than they need, for a host that sets the plots under other content in a window that should show them whole. Without it the board grows into the height of its size container. */
   fitHeight?: number;
-  /** The subject of the one plot drawn twice as wide as the others. A plot whose frame is a square is drawn square in that place. */
+  /** The subject of the one plot drawn twice as wide as the others. It is always drawn twice as wide as tall, so a true-scale frame there has to be. */
   wide?: string;
 }
 
@@ -182,12 +182,7 @@ function PlotGrid({
         data-plot-board=""
       >
         {plots.map((plot, i) => (
-          <Plot
-            key={plot.key}
-            plot={plot}
-            aspect={i === wideAt ? frameAspect(plot.frame) : 1}
-            wide={i === wideAt}
-          />
+          <Plot key={plot.key} plot={plot} wide={i === wideAt} />
         ))}
       </Grid>
     </div>
@@ -211,33 +206,25 @@ export function plotConfig(frame: MergedPlot["frame"]): GraphViewConfig {
   };
 }
 
-/** How many times as wide as tall a plot is drawn in the wide place: twice, unless its frame is a true-scale one that is not. */
-function frameAspect({ kind, xDomain, yDomain }: MergedPlot["frame"]): 1 | 2 {
-  if (kind !== "spatial" || !xDomain || !yDomain) return 2;
-  const across = Math.abs(Number(xDomain[1]) - Number(xDomain[0]));
-  const up = Math.abs(Number(yDomain[1]) - Number(yDomain[0]));
-  return across > 1.5 * up ? 2 : 1;
-}
-
 /**
- * One cell of the board: the largest square the cell holds, or the largest
- * frame `aspect` times as wide as tall, centred, under a heading row every plot
- * keeps while the board gives it one.
+ * One cell of the board: the largest square the cell holds, centred, or in the
+ * wide place the largest frame twice as wide as tall, under a heading row every
+ * plot keeps while the board gives it one. The shape is the place's and never
+ * the frame's, which changes from one reading to the next.
  */
 function PlotCell({
   subject,
   heading,
-  aspect = 1,
   wide = false,
   children,
 }: {
   subject: string;
   heading: ReactNode;
-  aspect?: 1 | 2;
-  /** Whether the cell is the wide one, where a square stands at the left under the plots above it. */
+  /** Whether the cell is the wide one, whose plot stands at the left under the plots above it. */
   wide?: boolean;
   children: ReactNode;
 }) {
+  const aspect = wide ? 2 : 1;
   return (
     <div
       data-plot-cell=""
@@ -251,10 +238,9 @@ function PlotCell({
     >
       <div
         style={{
-          width:
-            aspect === 1
-              ? "min(100cqw, 100cqh - var(--grid-square-heading))"
-              : `min(100cqw, ${aspect} * (100cqh - var(--grid-square-heading)))`,
+          width: wide
+            ? `min(100cqw, ${aspect} * (100cqh - var(--grid-square-heading)))`
+            : "min(100cqw, 100cqh - var(--grid-square-heading))",
           display: "flex",
           flexDirection: "column",
           gap: "var(--gap-related)",
@@ -298,17 +284,14 @@ const ONE_LINE = {
  */
 const Plot = memo(function Plot({
   plot,
-  aspect,
   wide,
 }: {
   plot: MergedPlot;
-  aspect: 1 | 2;
   wide?: boolean;
 }) {
   return (
     <PlotCell
       subject={plot.subject}
-      aspect={aspect}
       wide={wide}
       heading={
         // One line whatever the plot's width, so a held mark arriving never pushes the plot down mid-flight. The full title is in the tooltip and the chart's own name.

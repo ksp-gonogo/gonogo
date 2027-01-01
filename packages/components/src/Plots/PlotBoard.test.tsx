@@ -347,12 +347,10 @@ describe("the board's layout", () => {
       return drawn?.style.aspectRatio;
     };
 
-    it("draws a plot whose frame is twice as wide as tall at that shape", async () => {
-      expect(await show([0, 100])).toBe("2 / 1");
-    });
-
-    it("draws a plot whose frame is square as a square", async () => {
-      expect(await show([0, 200])).toBe("1 / 1");
+    it.each([
+      100, 200,
+    ])("draws its plot twice as wide as tall whatever the frame's own shape, so a reading that changes the frame moves nothing (200 by %i)", async (tall) => {
+      expect(await show([0, tall])).toBe("2 / 1");
     });
   });
 

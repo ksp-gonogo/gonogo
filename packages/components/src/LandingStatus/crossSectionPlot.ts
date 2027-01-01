@@ -25,6 +25,7 @@ import { greatCircle } from "./geo";
 import { elevationAt, groundPoints } from "./groundStrip";
 import { rememberGround } from "./landedSideView";
 import { surfaceGravityOf, surfaceMeters } from "./seaSurface";
+import { SIDE_VIEW_ASPECT } from "./sideView";
 import { sideViewBuilder } from "./sideViewPlot";
 import { siteWorthPlotting } from "./siteGate";
 import { surveyedLanding } from "./siteSurvey";
@@ -40,17 +41,17 @@ const CRAFT_CEILING = 0.8;
 
 /** How far up the frame the ground's average sits while the craft is far above it, as a fraction of the frame's height: the ground is at the foot of the picture. */
 const GROUND_LIFT_FAR = 0.06;
-/** How far up the frame the ground's average sits once the craft is down on it. */
-const GROUND_LIFT_NEAR = 0.35;
-/** The narrowest window, metres: close to the ground the terrain stays readable rather than zooming without end. */
-const MIN_SPAN_M = 200;
-/** The widest window that still holds the craft, metres; past it the craft is held on the frame's edge instead. */
+/** How far up the frame the ground's average sits once the craft is down on it. The sampled strip under a vertical fall is about three and a half times the craft's height across, and a greater lift than this makes the window wider than that. */
+const GROUND_LIFT_NEAR = 0.2;
+/** The least height the window spans at equal scale, metres: close to the ground the terrain stays readable rather than zooming without end. */
+const MIN_SPAN_M = 100;
+/** The greatest height the window spans at equal scale, metres; past it the craft is held on the frame's edge instead. */
 const MAX_FRAME_SPAN_M = 60_000;
 /** The height at which the ground is still at the foot of the frame, metres. */
 const LIFT_FAR_HEIGHT_M = 8_500;
 /** The height at which the ground has finished rising, metres. */
-const LIFT_NEAR_HEIGHT_M = MIN_SPAN_M / 2;
-/** The most the frame stretches its height over its width, as a multiple: used only when the craft and the site are too far apart for the craft's height to read at equal scale, and always labelled. */
+const LIFT_NEAR_HEIGHT_M = 100;
+/** The most the frame draws heights taller than distances, as a multiple: used only when the craft and the site are too far apart for the craft's height to read at equal scale, and always labelled. */
 const MAX_EXAGGERATION = 6;
 /** The stretch below which the frame is called equal-scale and says nothing. */
 const EXAGGERATION_QUIET = 1.05;
@@ -74,18 +75,18 @@ function groundLift(heightMeters: number): number {
   return GROUND_LIFT_FAR + (GROUND_LIFT_NEAR - GROUND_LIFT_FAR) * t;
 }
 
-/** The window at which the dot lattice is at its widest spacing's opposite: 0.5 of its usual gap, in metres. */
+/** The window height at which the dot lattice is at its widest spacing's opposite: 0.5 of its usual gap, in metres. */
 const GRID_FAR_SPAN_M = 20_000;
-/** The window at which the lattice is spread to twice its usual gap, in metres. */
+/** The window height at which the lattice is spread to twice its usual gap, in metres. */
 const GRID_NEAR_SPAN_M = 250;
 
-/** The dot lattice's pitch as a multiple of its usual gap: 0.5 at a wide window, spreading to 2 at the narrowest. */
-function gridScaleFor(span: number): number {
+/** The dot lattice's pitch as a multiple of its usual gap: 0.5 at a large window, spreading to 2 at the smallest. */
+function gridScaleFor(height: number): number {
   const t = Math.max(
     0,
     Math.min(
       1,
-      Math.log(GRID_FAR_SPAN_M / span) /
+      Math.log(GRID_FAR_SPAN_M / height) /
         Math.log(GRID_FAR_SPAN_M / GRID_NEAR_SPAN_M),
     ),
   );
@@ -135,6 +136,11 @@ export interface CrossSectionInputs {
 
 /** How far above the still surface a side view's water reaches, as a share of the frame's height, so the crests are not cut off. */
 const WATER_HEADROOM = 0.03;
+
+/** The nearest number to `x` between two bounds, given in either order. */
+function within(x: number, a: number, b: number): number {
+  return Math.max(Math.min(a, b), Math.min(Math.max(a, b), x));
+}
 
 /** The ground's average elevation between two window positions, from evenly spread samples of the strip; `fallback` when the window holds none of it. */
 function meanElevation(
@@ -194,7 +200,8 @@ export function buildCrossSectionPlot(
 
   /*
    * The window is the craft and the site with room around them, and the ground beneath them wherever the strip covers it: the part of the cone that matters is the part the craft is about to fly over.
-   * It is centred on the craft and the site, so the cone's own reach (which a shallow descent cuts at the horizon, tens of kilometres off) never pushes the craft to an edge.
+   * It is centred on the craft and the site, so the cone's own reach (which a shallow descent cuts at the horizon, tens of kilometres off) never pushes the craft to an edge, and slid from there over the sampled ground as far as the room about them allows.
+   * The window is SIDE_VIEW_ASPECT times as wide as tall, the shape of the side view that stands in the same place.
    * Both axes share one scale while the craft's height reads at it. When the craft and the site are so far apart that the height would be a sliver, the height is stretched, at most MAX_EXAGGERATION times, and a caption says so.
    * Vertically the ground's average starts at the foot and rises with the craft's height, so the ground seems to race up into the ship.
    */
@@ -202,22 +209,32 @@ export function buildCrossSectionPlot(
   const last = points[points.length - 1];
   const reachLeft = Math.min(vesselX, 0, impactX ?? 0);
   const reachRight = Math.max(vesselX, 0, impactX ?? 0);
-  const centre = (reachLeft + reachRight) / 2;
+  /** The left edge of a window this wide. */
+  const windowFrom = (width: number): number => {
+    const room = (width * (1 - 1 / EDGE_PADDING)) / 2;
+    const overGround = within(
+      (reachLeft + reachRight - width) / 2,
+      first.x,
+      last.x - width,
+    );
+    return within(overGround, reachRight + room - width, reachLeft - room);
+  };
   const lift = groundLift(aglMeters);
   const headroom = 1 / (CRAFT_CEILING - lift);
-  const widthReach = Math.max(
+  // The window's height at equal scale that is wide enough for the craft and the site.
+  const reachHeight = Math.max(
     MIN_SPAN_M,
-    (reachRight - reachLeft) * EDGE_PADDING,
+    ((reachRight - reachLeft) * EDGE_PADDING) / SIDE_VIEW_ASPECT,
   );
-  const widthGuess = Math.min(
-    MAX_FRAME_SPAN_M,
-    Math.max(widthReach, aglMeters * headroom),
-  );
+  const widthGuess =
+    SIDE_VIEW_ASPECT *
+    Math.min(MAX_FRAME_SPAN_M, Math.max(reachHeight, aglMeters * headroom));
+  const guessFrom = windowFrom(widthGuess);
   const groundMean = meanElevation(
     strip,
     drift,
-    Math.max(first.x, centre - widthGuess / 2),
-    Math.min(last.x, centre + widthGuess / 2),
+    Math.max(first.x, guessFrom),
+    Math.min(last.x, guessFrom + widthGuess),
     elevationAt(strip, drift - vesselX),
   );
   const heightNeeded = Math.max(
@@ -225,18 +242,24 @@ export function buildCrossSectionPlot(
     Math.max(0, vesselY - groundMean) * headroom,
   );
   // Past the cap the craft is held on the frame's edge below, so the frame stays the ground's.
-  const span = Math.min(MAX_FRAME_SPAN_M, Math.max(widthReach, heightNeeded));
+  const trueHeight = Math.min(
+    MAX_FRAME_SPAN_M,
+    Math.max(reachHeight, heightNeeded),
+  );
+  const span = SIDE_VIEW_ASPECT * trueHeight;
   const stretched = Math.min(
-    span,
-    Math.max(heightNeeded, span / MAX_EXAGGERATION),
+    trueHeight,
+    Math.max(heightNeeded, trueHeight / MAX_EXAGGERATION),
   );
   // A stretch too slight to name is not one: the frame stays equal-scale, with the little extra room above the craft.
-  const heightSpan = span / stretched < EXAGGERATION_QUIET ? span : stretched;
-  const exaggeration = span / heightSpan;
+  const heightSpan =
+    trueHeight / stretched < EXAGGERATION_QUIET ? trueHeight : stretched;
+  const exaggeration = trueHeight / heightSpan;
   const floor = groundMean - lift * heightSpan;
   const offsetPx = restOffsetPx(aglMeters, heightSpan);
-  const xLo = centre - span / 2;
-  const xHi = centre + span / 2;
+  const xLo = windowFrom(span);
+  const xHi = xLo + span;
+  const centre = xLo + span / 2;
 
   // Wherever the plot's width reaches past the ground that was sampled, the plot says it has no reading there.
   const unsampled: PlotLayer[] = [
@@ -495,7 +518,7 @@ export function buildCrossSectionPlot(
     flame,
     flame,
     { x: vesselX, y: vesselY },
-    { x: span, y: heightSpan },
+    { x: trueHeight, y: heightSpan },
   );
   if (burn) layers.push(burn);
 
@@ -507,7 +530,7 @@ export function buildCrossSectionPlot(
     // Ten seconds of travel, on a curve that saturates: it is the real length while that is short, and a fast craft's line grows more and more slowly toward a share of the frame, so it stays readable. The direction is the real one.
     const dx = vHor * VELOCITY_LOOKAHEAD_S;
     const dy = -vDown * VELOCITY_LOOKAHEAD_S;
-    const seen = Math.hypot(dx / span, dy / heightSpan);
+    const seen = Math.hypot(dx / trueHeight, dy / heightSpan);
     const k =
       seen > 0
         ? (VELOCITY_MAX_SHARE * Math.tanh(seen / VELOCITY_MAX_SHARE)) / seen
@@ -554,7 +577,7 @@ export function buildCrossSectionPlot(
       xUnit: "m",
       yDomain: [floor, floor + heightSpan],
       yUnit: "m",
-      gridScale: gridScaleFor(span),
+      gridScale: gridScaleFor(trueHeight),
     },
     layers,
   };

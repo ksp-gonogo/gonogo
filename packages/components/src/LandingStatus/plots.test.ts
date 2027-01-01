@@ -132,23 +132,23 @@ describe("cross-section plot", () => {
     expect(yLo).toBeLessThan(100);
   });
 
-  it("is a SPATIAL frame, SQUARE in data units, anchored on the ground", () => {
-    // Square both ways, so the square box never stretches the slope.
+  it("is a spatial frame, twice as wide as tall in metres, anchored on the ground", () => {
+    // The shape of the place it is drawn in, so the box never stretches the slope.
     const plot = buildCrossSectionPlot(crossSection({ aglMeters: 300 }));
     expect(frameOf(plot).kind).toBe("spatial");
     const [xLo, xHi] = frameOf(plot).xDomain;
     const [yLo, yHi] = frameOf(plot).yDomain;
-    expect(xHi - xLo).toBeCloseTo(yHi - yLo, 6);
+    expect(xHi - xLo).toBeCloseTo(2 * (yHi - yLo), 6);
     // The window holds the craft and the site with headroom over the craft, not the whole cone: a craft 300 m up with the site 40 m off needs about 450 m, with the cone's 1 km of ground drawn only as far as that.
     expect(yHi - yLo).toBeGreaterThan(300 * 1.12);
     expect(yHi - yLo).toBeLessThan(600);
   });
 
-  it("opens up to hold the vessel when it fits, staying square", () => {
+  it("opens up to hold the vessel when it fits, staying twice as wide as tall", () => {
     const plot = buildCrossSectionPlot(crossSection({ aglMeters: 60 }));
     const [xLo, xHi] = frameOf(plot).xDomain;
     const [yLo, yHi] = frameOf(plot).yDomain;
-    expect(xHi - xLo).toBeCloseTo(yHi - yLo, 6);
+    expect(xHi - xLo).toBeCloseTo(2 * (yHi - yLo), 6);
     expect(yHi).toBeGreaterThan(160);
   });
 
@@ -179,7 +179,7 @@ describe("cross-section plot", () => {
 
     it.each([
       8000, 3000, 900, 300, 60,
-    ])("holds the craft and the predicted site together at %i m, square", (agl) => {
+    ])("holds the craft and the predicted site together at %i m, twice as wide as tall", (agl) => {
       const plot = fall(agl);
       const [xLo, xHi] = frameOf(plot).xDomain;
       const [yLo, yHi] = frameOf(plot).yDomain;
@@ -190,7 +190,7 @@ describe("cross-section plot", () => {
       expect(v.at.y).toBeLessThanOrEqual(yHi);
       expect(xLo).toBeLessThanOrEqual(0);
       expect(xHi).toBeGreaterThanOrEqual(0);
-      expect(xHi - xLo).toBeCloseTo(yHi - yLo, 6);
+      expect(xHi - xLo).toBeCloseTo(2 * (yHi - yLo), 6);
       expect(plot?.layers.some((l) => l.id === "vessel-edge")).toBe(false);
     });
 
@@ -227,8 +227,8 @@ describe("cross-section plot", () => {
         expect(steps[i].ground).toBeGreaterThan(steps[i - 1].ground);
         expect(steps[i].span).toBeLessThan(steps[i - 1].span);
       }
-      // Down on the ground it sits about a third of the way up.
-      expect(groundFraction(fall(2))).toBeCloseTo(0.35, 1);
+      // Down on the ground it sits about a fifth of the way up.
+      expect(groundFraction(fall(2))).toBeCloseTo(0.2, 1);
     });
 
     it("fills the frame's width with the strip, so the ground never shrinks to a sliver while the picture closes in", () => {
@@ -318,11 +318,11 @@ describe("cross-section plot", () => {
       }
       return pts[pts.length - 1].y;
     };
-    /** The frame's vertical scale against its horizontal one: 1 when equal. */
+    /** The frame's vertical scale against its horizontal one, as it is drawn twice as wide as tall: 1 when equal. */
     const exaggerationOf = (plot: PlotEntry | null) => {
       const [xLo, xHi] = frameOf(plot).xDomain;
       const [yLo, yHi] = frameOf(plot).yDomain;
-      return (xHi - xLo) / (yHi - yLo);
+      return (xHi - xLo) / 2 / (yHi - yLo);
     };
 
     it.each([
@@ -342,13 +342,13 @@ describe("cross-section plot", () => {
       expect(v.at.y - groundAt(plot, v.at.x)).toBeCloseTo(agl, 6);
     });
 
-    it("puts the craft near the middle of the frame in the 226 m safe-landing frame, not at its far left", () => {
+    it("stands the craft well in from both ends of the frame in the 226 m safe-landing frame, not at its far left", () => {
       const plot = safe();
       const [xLo, xHi] = frameOf(plot).xDomain;
+      const [yLo, yHi] = frameOf(plot).yDomain;
       const x = marker(plot, "vessel").at.x;
-      const along = (x - xLo) / (xHi - xLo);
-      expect(along).toBeGreaterThan(0.3);
-      expect(along).toBeLessThan(0.7);
+      expect((x - xLo) / (yHi - yLo)).toBeGreaterThan(0.4);
+      expect((xHi - x) / (yHi - yLo)).toBeGreaterThan(0.4);
     });
 
     it("draws the craft's height at the plot's own scale where the craft and the site are close: equal scale, no exaggeration", () => {
@@ -384,8 +384,8 @@ describe("cross-section plot", () => {
       }
       expect(fraction(8000)).toBeLessThan(0.14);
       // Already well up at 226 m, not waiting for the ground.
-      expect(fraction(226.6)).toBeGreaterThan(0.2);
-      expect(fraction(0)).toBeGreaterThan(0.3);
+      expect(fraction(226.6)).toBeGreaterThan(0.15);
+      expect(fraction(0)).toBeGreaterThan(0.18);
       // No step between close readings.
       for (let agl = 1000; agl > 20; agl -= 10) {
         expect(Math.abs(fraction(agl) - fraction(agl - 10))).toBeLessThan(0.04);
@@ -513,7 +513,7 @@ describe("cross-section plot", () => {
       expect(plot?.layers.some((l) => l.id === "unsampled-left")).toBe(false);
     });
 
-    it("keeps the frame square and holds the craft and the site whatever the footprint", () => {
+    it("keeps the frame twice as wide as tall and holds the craft and the site whatever the footprint", () => {
       for (const [descent, along] of [
         [100, 0],
         [60, 60],
@@ -530,7 +530,7 @@ describe("cross-section plot", () => {
         );
         const [xLo, xHi] = frameOf(plot).xDomain;
         const [yLo, yHi] = frameOf(plot).yDomain;
-        expect(xHi - xLo).toBeCloseTo(yHi - yLo, 6);
+        expect(xHi - xLo).toBeCloseTo(2 * (yHi - yLo), 6);
         const vessel = plot?.layers.find((l) => l.id === "vessel");
         const site = plot?.layers.find((l) => l.id === "site");
         if (vessel?.kind !== "marker" || site?.kind !== "marker") {
@@ -854,7 +854,7 @@ describe("cross-section plot", () => {
       const l = plot?.layers.find((x) => x.id === "burn");
       return l?.kind === "region" ? l : null;
     };
-    /** The flame's outline as the eye sees it: each corner as a share of the frame, the craft at the origin. */
+    /** The flame's outline as the eye sees it: each corner as a share of the frame's height, the craft at the origin. */
     const outline = (plot: PlotEntry | null) => {
       const flame = flameOf(plot);
       const vessel = plot?.layers.find((x) => x.id === "vessel");
@@ -863,7 +863,7 @@ describe("cross-section plot", () => {
       const [yLo, yHi] = frameOf(plot).yDomain;
       const high = flame.boundaryHigh ?? [];
       return [...flame.boundary, ...high].map((p) => ({
-        x: (p.x - vessel.at.x) / (xHi - xLo),
+        x: (2 * (p.x - vessel.at.x)) / (xHi - xLo),
         y: (p.y - vessel.at.y) / (yHi - yLo),
       }));
     };
@@ -929,7 +929,7 @@ describe("cross-section plot", () => {
         const [yLo, yHi] = frameOf(plot).yDomain;
         const [from, to] = velocity.points;
         const line = {
-          x: (to.x - from.x) / (xHi - xLo),
+          x: (2 * (to.x - from.x)) / (xHi - xLo),
           y: (to.y - from.y) / (yHi - yLo),
         };
         const flame = tip(plot);
