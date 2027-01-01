@@ -183,11 +183,19 @@ function placeLabel(
     );
   const beside = inside(opts.anchorY + 3);
   const spot = (lines: number) => inside(beside + lines * LABEL_LINE_PX);
-  const down = Array.from({ length: LABEL_NUDGES + 1 }, (_, i) =>
-    spot(i),
-  ).slice(lies ? 1 : 0);
-  const up = Array.from({ length: LABEL_NUDGES }, (_, i) => spot(-i - 1));
-  const y = [...down, ...up].find((at) => !overlaps(at)) ?? spot(-LABEL_NUDGES);
+  const reach = Math.ceil((frame.plotY1 - frame.plotY0) / LABEL_LINE_PX);
+  const lines = Array.from({ length: reach }, (_, i) => i + 1);
+  const near = lines.filter((n) => n <= LABEL_NUDGES);
+  const far = lines.filter((n) => n > LABEL_NUDGES);
+  // Near its mark first, and as far as the plot goes only where everything near it is taken.
+  const tries = [
+    ...(lies ? [] : [0]),
+    ...near,
+    ...near.map((n) => -n),
+    ...far,
+    ...far.map((n) => -n),
+  ];
+  const y = tries.map(spot).find((at) => !overlaps(at)) ?? spot(-LABEL_NUDGES);
   placed.push({ x0, x1, y0: y - LABEL_LINE_PX, y1: y + 2 });
   return { x, y, anchor };
 }

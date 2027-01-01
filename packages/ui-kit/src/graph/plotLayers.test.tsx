@@ -893,6 +893,46 @@ describe("the label of an annotation on a plot too narrow for it beside its mark
   });
 });
 
+describe("the label of an annotation beside readouts taller than a few lines", () => {
+  it("is moved past them rather than left underneath", () => {
+    const { container } = render(
+      <LineChart
+        series={[]}
+        spatial
+        xDomain={[0, 100]}
+        yDomainPrimary={[0, 1000]}
+        layers={[
+          {
+            kind: "annotation",
+            id: "settle",
+            at: { x: 48, y: 900 },
+            label: "SETTLES 656 m",
+          },
+          { kind: "caption", id: "word", anchor: "top-right", text: "CAUTION" },
+          {
+            kind: "caption",
+            id: "speed",
+            anchor: "top-right",
+            caption: "TOUCHDOWN SPEED",
+            text: "9 m/s",
+          },
+        ]}
+        aria-label="Narrow plot"
+        width={123}
+        height={123}
+      />,
+    );
+    const label = [...container.querySelectorAll("text")].find(
+      (t) => t.textContent === "SETTLES 656 m",
+    );
+    const backing = drawn(container, "speed")?.querySelector("rect");
+    const bottom =
+      Number(backing?.getAttribute("y")) +
+      Number(backing?.getAttribute("height"));
+    expect(Number(label?.getAttribute("y")) - 8).toBeGreaterThanOrEqual(bottom);
+  });
+});
+
 describe("a plot whose range is given highest first", () => {
   /** x falls from 100 at the left edge to 0 at the right. */
   const turned = (layers: PlotLayer[]) =>
