@@ -222,9 +222,12 @@ export function buildVesselViewPlot(
   const bandOf = (v: number) => Math.floor(v / TERRAIN_BAND_METRES);
   // Only a site the verdict itself calls safe is captioned flat: a view whose heights all fall in one colour band can still be a marginal slope.
   const slopeAllowsFlat = !slope?.isFinite() || slopeBand(slope) === "SAFE";
+  const onlySea =
+    terrain?.allSea === true &&
+    !(skyline && landOnSkyline(camera, skyline, inputs.bodyRadiusMeters));
   if (
     terrain &&
-    slopeAllowsFlat &&
+    (onlySea || slopeAllowsFlat) &&
     new Set(terrain.values.filter((_, i) => terrain.veil[i] === 0).map(bandOf))
       .size < 2
   ) {
@@ -232,7 +235,7 @@ export function buildVesselViewPlot(
       kind: "caption",
       id: "surface",
       anchor: "bottom-left",
-      text: "FLAT GROUND",
+      text: onlySea ? "WATER" : "FLAT GROUND",
       tone: "neutral",
     });
   }
@@ -341,19 +344,49 @@ function lineLayers(
   );
 }
 
+/** Where the skyline at a whole bearing falls on the screen, or null behind the craft. */
+function onSkyline(camera: Camera, angles: readonly number[], deg: number) {
+  const e = (skylineAt(angles, deg) ?? 0) * (Math.PI / 180);
+  const az = (deg * Math.PI) / 180;
+  const { eye } = camera;
+  return camera.project([
+    eye[0] + Math.sin(az) * Math.cos(e) * 1e6,
+    eye[1] + Math.cos(az) * Math.cos(e) * 1e6,
+    eye[2] + Math.sin(e) * 1e6,
+  ]);
+}
+
+/** How far the skyline may stand over the sea's own horizon and still be the sea, degrees: what the last profile sent can be out by while the craft descends. */
+const SEA_HORIZON_SLACK_DEG = 0.1;
+
+/**
+ * Whether any of the skyline inside the circle stands over the sea's own horizon, which is land beyond the surveyed ground. On a body of unknown radius the sea's horizon is not known, so all of it may be.
+ */
+function landOnSkyline(
+  camera: Camera,
+  angles: readonly number[],
+  radiusMeters: number | null | undefined,
+): boolean {
+  const up = Math.max(0, camera.eye[2]);
+  const seaHorizon = radiusMeters
+    ? -Math.acos(radiusMeters / (radiusMeters + up)) * (180 / Math.PI)
+    : Number.NEGATIVE_INFINITY;
+  return Array.from({ length: 360 }, (_, deg) => deg).some((deg) => {
+    const angle = skylineAt(angles, deg);
+    if (angle == null || angle <= seaHorizon + SEA_HORIZON_SLACK_DEG) {
+      return false;
+    }
+    const at = onSkyline(camera, angles, deg);
+    return at != null && Math.hypot(at.x, at.y) <= 1;
+  });
+}
+
 /** The skyline as a line across the circle, where the profile's bearings fall inside it. */
 function skylineLayers(camera: Camera, angles: readonly number[]): PlotLayer[] {
   // A bearing every degree, interpolated, so the line is not a polygon of the profile's own steps.
-  const line = Array.from({ length: 361 }, (_, deg) => {
-    const e = (skylineAt(angles, deg) ?? 0) * (Math.PI / 180);
-    const az = (deg * Math.PI) / 180;
-    const { eye } = camera;
-    return camera.project([
-      eye[0] + Math.sin(az) * Math.cos(e) * 1e6,
-      eye[1] + Math.cos(az) * Math.cos(e) * 1e6,
-      eye[2] + Math.sin(e) * 1e6,
-    ]);
-  });
+  const line = Array.from({ length: 361 }, (_, deg) =>
+    onSkyline(camera, angles, deg),
+  );
   return insideCircle(line).map(
     (points, n): PlotLayer => ({
       kind: "series",

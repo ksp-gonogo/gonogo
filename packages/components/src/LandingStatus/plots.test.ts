@@ -1183,6 +1183,55 @@ describe("touchdown view plot", () => {
     expect(caption(value("°", 20))).toBe(false);
   });
 
+  describe("over the sea", () => {
+    /** The sea's own horizon from 160 m up on a body of 600 km radius is 1.3 degrees below the level. */
+    const SEA_HORIZON = -1.35;
+    const sea = (over: Partial<TouchdownViewInputs> = {}) =>
+      low({
+        ...gridWith(-80, 0, 0, 1200),
+        // Far enough off that the craft looks at the site with the horizon in view.
+        driftMeters: 900,
+        siteElevation: -80,
+        slope: value("°", 0),
+        hasOcean: true,
+        bodyRadiusMeters: 600_000,
+        horizonAngles: Array.from({ length: 72 }, () => SEA_HORIZON),
+        ...over,
+      });
+    /** An island that stands over the horizon on the bearings about `bearing`. */
+    const islandAt = (bearing: number) => ({
+      horizonAngles: Array.from({ length: 72 }, (_, i) =>
+        Math.abs(i * 5 - bearing) <= 10 ? 0.5 : SEA_HORIZON,
+      ),
+    });
+    const said = (inputs: TouchdownViewInputs) => {
+      const caption = buildVesselViewPlot(inputs)?.layers.find(
+        (l) => l.id === "surface",
+      );
+      return caption?.kind === "caption" ? caption.text : undefined;
+    };
+
+    it("says water where water is all there is to see", () => {
+      expect(said(sea())).toBe("WATER");
+      expect(said(sea({ horizonAngles: null }))).toBe("WATER");
+    });
+
+    it("does not say water with any land in view, near or on the horizon", () => {
+      expect(said(sea(gridWith(-80, 82, 60, 1200)))).toBe("FLAT GROUND");
+      expect(said(sea(islandAt(90)))).toBe("FLAT GROUND");
+    });
+
+    it("says water with the land behind the craft, out of view", () => {
+      expect(said(sea(islandAt(270)))).toBe("WATER");
+    });
+
+    it("says flat ground on a dry body whose ground is as low", () => {
+      expect(said(sea({ hasOcean: false, altitudeAsl: -20 }))).toBe(
+        "FLAT GROUND",
+      );
+    });
+  });
+
   it("draws the ground, the ring, the site and the track when nothing stands in the way", () => {
     const plot = buildVesselViewPlot(low());
     expect(ids(plot)).toEqual(

@@ -364,6 +364,8 @@ export interface TerrainRaster {
   values: number[];
   veil: number[];
   size: number;
+  /** Whether every cell that shows ground shows the sea. */
+  allSea: boolean;
 }
 
 /**
@@ -379,6 +381,7 @@ export function renderTerrain(
   if (!field) return null;
   const values: number[] = [];
   const veil: number[] = [];
+  let allSea = true;
   for (let row = 0; row < size; row++) {
     // The relief layer reads its first row as the bottom of the plot, so the raster starts at the foot of the screen.
     const sy = -1 + ((row + 0.5) / size) * 2;
@@ -386,6 +389,7 @@ export function renderTerrain(
       const sx = ((col + 0.5) / size) * 2 - 1;
       const hit = Math.hypot(sx, sy) <= 1 ? meets(camera.ray(sx, sy)) : null;
       const shown = hit != null && seen(hit);
+      if (shown && !field.wetAt(hit[0], hit[1])) allSea = false;
       values.push(
         shown
           ? (field.elevationAt(
@@ -399,7 +403,7 @@ export function renderTerrain(
       veil.push(shown ? VEIL_NONE : VEIL_EMPTY);
     }
   }
-  return veil.includes(VEIL_NONE) ? { size, values, veil } : null;
+  return veil.includes(VEIL_NONE) ? { size, values, veil, allSea } : null;
 }
 
 /** Where a line enters and leaves a rectangle of ground, as multiples of `way`, or null when it misses it. */
