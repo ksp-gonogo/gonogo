@@ -1,6 +1,11 @@
 import { parachutesRerigged } from "@ksp-gonogo/core";
 import { useFrameSelect } from "@ksp-gonogo/sitrep-client";
-import { type LiveRun, liveRunForReading } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  instantOfLiveRun,
+  type LiveRun,
+  liveRunForReading,
+  type RunInstant,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { useEffect, useRef } from "react";
 
 /**
@@ -27,6 +32,24 @@ function runImpact(run: LiveRun | undefined): RunOutcome {
   if (!run || run.notKnown !== undefined) return undefined;
   if (run.outcome?.kind === "orbit") return null;
   return run.outcome?.kind === "impact" ? run.outcome : undefined;
+}
+
+/**
+ * The craft as the run has it reaching the ground, where that comes between
+ * `readUt`, the time the craft was last read at, and `ut`, the time it is shown
+ * at: nothing has said yet whether it landed. The run goes on past there with
+ * the craft at rest for the stores and the link, which is not a landing
+ * anything has reported.
+ */
+export function runLandingBetween(
+  readUt: number,
+  ut: number,
+): RunInstant | undefined {
+  const run = liveRunForReading();
+  const down = runImpact(run);
+  return run && down && readUt <= down.ut && down.ut < ut
+    ? instantOfLiveRun(run, down.ut)
+    : undefined;
 }
 
 type RunOutcome = RunLanding | null | undefined;

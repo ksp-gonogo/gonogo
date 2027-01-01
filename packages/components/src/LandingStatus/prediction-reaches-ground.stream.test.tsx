@@ -1,0 +1,391 @@
+import {
+  DashboardItemContext,
+  registerStockBodies,
+  startLiveRun,
+} from "@ksp-gonogo/core";
+import { predict } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
+import { elementsFromState } from "@ksp-gonogo/sitrep-sdk/maths";
+import {
+  liveRunNow,
+  registerCoreReckoners,
+  setLiveRun,
+  stateAtEpoch,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import { act, render } from "@ksp-gonogo/test-utils";
+import { visibleText } from "@ksp-gonogo/ui-kit/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import craft from "../../../core/src/liveRun/__fixtures__/splashdown-no-link.json";
+import rocket from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
+import { setupStreamFixture } from "../test/setupStreamFixture";
+import fall from "./__fixtures__/recorded/mun-fall-inside-delay.json";
+import { LandingStatusComponent } from "./index";
+
+/** The one-way delay of the recorded fall, in seconds: longer than the craft has left to fall. */
+const DELAY = fall.once["comms.delay"].oneWaySeconds;
+/** The ground where the recorded craft comes down, in metres above the Mun's datum. */
+const GROUND = fall.once["vessel.landing"].predictedTerrainElevation;
+/** The frames drawn to each second. */
+const FRAMES = 5;
+const MUN_RADIUS = 200_000;
+/** The share of its velocity a burn is read to have left the craft. */
+const SLOWED = 0.2;
+/** The index of the Mun among the listed bodies. */
+const MUN = 2;
+
+/** The part of the borrowed craft the recorded craft's engine is put on, by its place in the list. */
+const ENGINE_ON = 3;
+
+/**
+ * A craft to fly the recorded fall with: a recorded capsule given the engine
+ * and the fuel the falling craft reported, since its own parts were not kept.
+ */
+const TOPICS = (() => {
+  const { "vessel.parts": parts, "vessel.flightModel": model } = craft.topics;
+  const engines = rocket.physics.parts.flatMap((part) => part.engines);
+  const [stage] = fall.once["dv.stages"];
+  const fuels = (["LiquidFuel", "Oxidizer"] as const).map((name) => ({
+    name,
+    amount: stage.resources[name].current,
+    maxAmount: stage.resources[name].max,
+  }));
+  const like = parts.parts[ENGINE_ON].resources.Ablator;
+  return {
+    ...craft.topics,
+    "vessel.structure": {
+      ...craft.topics["vessel.structure"],
+      currentStage: 1,
+    },
+    "vessel.identity": {
+      ...craft.topics["vessel.identity"],
+      parentBodyIndex: MUN,
+    },
+    "vessel.parts": {
+      ...parts,
+      parts: parts.parts.map((part, n) =>
+        n === ENGINE_ON
+          ? {
+              ...part,
+              inverseStage: 1,
+              resources: Object.fromEntries(
+                fuels.map(({ name, ...held }) => [name, { ...like, ...held }]),
+              ),
+            }
+          : part,
+      ),
+    },
+    "vessel.flightModel": {
+      ...model,
+      parts: model.parts.map((part, n) =>
+        n === ENGINE_ON
+          ? {
+              ...part,
+              engines,
+              resources: fuels.map(({ name }) => ({
+                name,
+                density: 0.005,
+                displayName: name,
+                specificHeatCapacity: 2010,
+              })),
+            }
+          : part,
+      ),
+    },
+  };
+})();
+
+let stop: (() => void) | undefined;
+beforeEach(() => {
+  registerCoreReckoners();
+  registerStockBodies();
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  stop?.();
+  setLiveRun(undefined);
+  vi.useRealTimers();
+});
+
+type Orbit = (typeof fall.samples)[number]["vessel.orbit"];
+
+const DEG = Math.PI / 180;
+
+/** The elements of `orbit` in radians, as the solvers take them. */
+const radiansOf = ({ inc, lan, argPe, ...rest }: Orbit) => ({
+  ...rest,
+  inc: inc * DEG,
+  lan: lan * DEG,
+  argPe: argPe * DEG,
+});
+
+/** `orbit` as it is read at `ut`, with the craft left to coast. */
+const orbitAt = (orbit: Orbit, ut: number): Orbit => ({
+  ...orbit,
+  epoch: ut,
+  meanAnomalyAtEpoch:
+    orbit.meanAnomalyAtEpoch +
+    Math.sqrt(orbit.mu / orbit.sma ** 3) * (ut - orbit.epoch),
+});
+
+/** `orbit` once a burn has left the craft `share` of its velocity. */
+function slowed(orbit: Orbit, share: number): Orbit {
+  const before = stateAtEpoch(radiansOf(orbit));
+  if (!before) throw new Error("the orbit places the craft nowhere");
+  const [x, y, z] = before.vel;
+  const { inc, lan, argPe, ...rest } = elementsFromState(
+    { position: before.pos, velocity: [x * share, y * share, z * share] },
+    orbit.mu,
+    orbit.epoch,
+  );
+  return {
+    ...orbit,
+    ...rest,
+    inc: inc / DEG,
+    lan: lan / DEG,
+    argPe: argPe / DEG,
+  };
+}
+
+/** The height and speeds of a craft where `orbit` has it at its epoch. */
+function fallingOn(orbit: Orbit) {
+  const { pos, vel } = stateAtEpoch(radiansOf(orbit)) ?? {
+    pos: [0, 0, 0],
+    vel: [0, 0, 0],
+  };
+  const radius = Math.hypot(...pos);
+  const altitudeAsl = radius - MUN_RADIUS;
+  const speed = Math.hypot(...vel);
+  return {
+    altitudeAsl,
+    altitudeTerrain: altitudeAsl - GROUND,
+    verticalSpeed: pos.reduce((sum, x, n) => sum + x * vel[n], 0) / radius,
+    surfaceSpeed: speed,
+    orbitalSpeed: speed,
+  };
+}
+
+/** The seconds to ignition the widget counts, `0` once it is past, or `undefined` where it gives none. */
+function ignitionOf(text: string): number | undefined {
+  if (text.includes("past ignition")) return 0;
+  const counted = /ignite in (?:(\d+)min )?(\d+)s/.exec(text);
+  return counted
+    ? Number(counted[1] ?? 0) * 60 + Number(counted[2])
+    : undefined;
+}
+
+/** The seconds to the ground the widget gives, or `undefined` where it gives none. */
+function impactOf(text: string): number | undefined {
+  const given = /Impact in\s?(?:(\d+)min )?([\d.]+)\s?(ms|s)/.exec(text);
+  if (!given) return undefined;
+  const seconds = Number(given[1] ?? 0) * 60 + Number(given[2]);
+  return given[3] === "ms" ? seconds / 1_000 : seconds;
+}
+
+interface Drawn {
+  /** The game time the craft is shown at. */
+  ut: number;
+  text: string;
+  ignition: number | undefined;
+  impact: number | undefined;
+}
+
+interface Watched {
+  drawn: Drawn[];
+  /** When the prediction first had the craft reaching the ground. */
+  impactUt: number;
+  /** How far the prediction that stands at the end reaches. */
+  knownTo: number | undefined;
+}
+
+/**
+ * Landing Status over the recorded fall, drawn from `delay` seconds away.
+ * `armed` is how many readings with fly-by-wire on come before it, through
+ * which no prediction can be flown. From the game time `lit` the craft is read
+ * with its engine burning and a fifth of the velocity it fell with.
+ */
+async function watchTheFall({
+  delay,
+  armed = 0,
+  lit = Number.POSITIVE_INFINITY,
+}: {
+  delay: number;
+  armed?: number;
+  lit?: number;
+}): Promise<Watched> {
+  const fixture = setupStreamFixture({
+    delaySeconds: delay,
+    suspendFrames: true,
+  });
+  stop = startLiveRun({
+    watch: (topic, onValue) =>
+      fixture.client.subscribeFrames(topic, (payload, meta) =>
+        onValue(payload, meta?.validAt, true, meta?.deliveredAt),
+      ),
+    paths: () => keplerSource,
+    readElsewhere: () => true,
+    terrain: () => ({
+      label: "terrain",
+      heights: async (_body, points) => points.map(() => GROUND),
+    }),
+    client: {
+      predict: async (request) =>
+        predict(request.input, {
+          paths: request.paths,
+          batches: request.batches,
+          maxTime: request.maxTime,
+        }),
+    },
+  });
+  const settle = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const { container } = render(
+    <fixture.Provider>
+      <DashboardItemContext.Provider value={{ instanceId: "fall" }}>
+        <LandingStatusComponent id="fall" w={14} h={24} />
+      </DashboardItemContext.Provider>
+    </fixture.Provider>,
+  );
+  const emit = (topic: string, payload: unknown, validAt: number) =>
+    fixture.transport.emit(topic, payload, {
+      validAt,
+      deliveredAt: validAt + delay,
+    });
+  const [first] = fall.samples;
+  const {
+    "vessel.orbit": _orbit,
+    "vessel.flight": _flight,
+    ...craftTopics
+  } = TOPICS;
+  const standing = {
+    ...craftTopics,
+    ...fall.once,
+  };
+  /* Each of these is a second apart, and the last of them half a minute before the recording. */
+  for (let left = armed; left > 0; left--) {
+    const ut = first.ut - 30 - left;
+    act(() => {
+      const armedToo = {
+        ...standing,
+        "vessel.control": { ...fall.once["vessel.control"], flyByWire: true },
+      };
+      for (const [topic, payload] of Object.entries(armedToo))
+        emit(topic, payload, ut);
+      emit("vessel.flight", first["vessel.flight"], ut);
+      emit("vessel.orbit", orbitAt(first["vessel.orbit"], ut), ut);
+      fixture.emitFrame();
+    });
+    await settle(1_000);
+    act(() => fixture.wall.advanceBy(left === 1 ? 31 : 1));
+  }
+
+  const drawn: Drawn[] = [];
+  let impactUt: number | undefined;
+  let burned: Orbit | undefined;
+  let at = first.ut;
+  const end = fall.samples.at(-1)?.ut ?? at;
+  for (let next = 0; at < end; at += 1 / FRAMES) {
+    act(() => {
+      if (next === 0)
+        for (const [topic, payload] of Object.entries(standing))
+          emit(topic, payload, first.ut);
+      for (; (fall.samples[next]?.ut ?? end + 1) <= at; next++) {
+        const { ut, ...topics } = fall.samples[next];
+        if (ut >= lit) burned ??= slowed(topics["vessel.orbit"], SLOWED);
+        const orbit = burned && orbitAt(burned, ut);
+        const readings = {
+          ...topics,
+          ...(orbit && {
+            "vessel.orbit": orbit,
+            "vessel.flight": {
+              ...topics["vessel.flight"],
+              ...fallingOn(orbit),
+            },
+            "vessel.control": { ...fall.once["vessel.control"], throttle: 1 },
+            "vessel.propulsion": {
+              ...fall.once["vessel.propulsion"],
+              currentThrust: fall.once["vessel.propulsion"].availableThrust,
+            },
+          }),
+        };
+        for (const [topic, payload] of Object.entries(readings))
+          emit(topic, payload, ut);
+      }
+      fixture.emitFrame();
+    });
+    await settle(1_000 / FRAMES);
+    const run = liveRunNow();
+    if (run?.outcome?.kind === "impact") impactUt ??= run.outcome.ut;
+    const text = visibleText(container);
+    drawn.push({
+      ut: at + delay,
+      text,
+      ignition: ignitionOf(text),
+      impact: impactOf(text),
+    });
+    act(() => fixture.wall.advanceBy(1 / FRAMES));
+  }
+  if (impactUt === undefined) throw new Error("no run brought the craft down");
+  return { drawn, impactUt, knownTo: liveRunNow()?.endUt };
+}
+
+/** Every whole second of `counts` that is higher than the one drawn before it. */
+const rises = (counts: (number | undefined)[]) =>
+  counts
+    .filter((n): n is number => n !== undefined)
+    .map(Math.floor)
+    .filter((n, i, all) => i > 0 && n > all[i - 1]);
+
+describe("a fall predicted to end before the news of its end can arrive", () => {
+  it.each([
+    { before: "nothing out of the ordinary", armed: 0 },
+    { before: "a spell on fly-by-wire", armed: 20 },
+  ])("counts down once and stays at the ground, after $before", async ({
+    armed,
+  }) => {
+    const { drawn, impactUt, knownTo } = await watchTheFall({
+      delay: DELAY,
+      armed,
+    });
+
+    const down = drawn.filter((d) => d.ut > impactUt + 1);
+    expect(down.length).toBeGreaterThan(FRAMES * 5);
+    expect(drawn.filter((d) => d.ignition !== undefined)).not.toEqual([]);
+    expect(rises(drawn.map((d) => d.ignition))).toEqual([]);
+    expect(rises(drawn.map((d) => d.impact))).toEqual([]);
+    /* The stores and the link go on being predicted with the craft at rest. */
+    expect(knownTo).toBeGreaterThan(impactUt + 60);
+    for (const { text, impact } of down) {
+      expect(impact).toBeLessThan(1);
+      expect(text).toMatch(/Vertical170/);
+      expect(text).toMatch(/Prediction1\.57/);
+      expect(text).not.toMatch(/touchdown confirmed|destroyed|crash/i);
+    }
+  }, 120_000);
+
+  it("shows the burn once it is heard of, past the predicted impact", async () => {
+    const lit = fall.samples[8].ut;
+    const { drawn, impactUt } = await watchTheFall({ delay: DELAY, lit });
+
+    expect(lit + DELAY).toBeGreaterThan(impactUt + 2);
+    const before = drawn.filter((d) => d.ut < lit + DELAY);
+    expect(rises(before.map((d) => d.ignition))).toEqual([]);
+    expect(before.at(-1)?.text).toMatch(/Vertical170/);
+    expect(before.at(-1)?.text).not.toContain("burning");
+    const after = drawn.filter((d) => d.ut > lit + DELAY + 1);
+    for (const { text } of after) {
+      expect(text).toContain("burning");
+      expect(text).not.toMatch(/Vertical170/);
+    }
+  }, 120_000);
+
+  it("gives the craft's own readings where nothing is delayed", async () => {
+    const { drawn } = await watchTheFall({ delay: 0 });
+
+    expect(drawn.filter((d) => d.ignition !== undefined)).not.toEqual([]);
+    expect(rises(drawn.map((d) => d.ignition))).toEqual([]);
+    expect(drawn.every((d) => !d.text.includes("Prediction"))).toBe(true);
+    expect(drawn.at(-1)?.text).toMatch(/Altitude ASL5\.56/);
+  }, 120_000);
+});

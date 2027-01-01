@@ -46,13 +46,6 @@ export function NotPlannableNotice({
       </WaitingPanel>
     );
   }
-  if (meetsSurface) {
-    return (
-      <WaitingPanel>
-        <SectionTitle as="h4">Meets the surface</SectionTitle>
-      </WaitingPanel>
-    );
-  }
   if (forecastMetGround) {
     return (
       <WaitingPanel>
@@ -61,6 +54,13 @@ export function NotPlannableNotice({
             Meets the surface
           </HeldFigure>
         </SectionTitle>
+      </WaitingPanel>
+    );
+  }
+  if (meetsSurface) {
+    return (
+      <WaitingPanel>
+        <SectionTitle as="h4">Meets the surface</SectionTitle>
       </WaitingPanel>
     );
   }

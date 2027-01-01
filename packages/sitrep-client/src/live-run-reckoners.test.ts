@@ -237,6 +237,67 @@ describe("vessel.flight, modelled by the live run", () => {
     });
   });
 
+  describe("past the landing a run ends at", () => {
+    const landing = (ut: number): LiveRun["outcome"] => ({
+      kind: "impact",
+      ut,
+      latitude: 0,
+      longitude: 0,
+      speed: 237,
+    });
+
+    it("holds the run's last state, still as the run's and not as read", () => {
+      setLiveRun(run({ endUt: 20, outcome: landing(20) }));
+      const reading = read("vessel.flight");
+      const { reckoning } = reading;
+      if (reckoning.status !== "available") throw new Error("not available");
+      expect(reckoning.basis).toBe("live-run");
+      expect(reckoning.beyondReceived).toBe(true);
+      expect(reckoning.value.altitudeAsl.magnitude).toBeCloseTo(9_800, 6);
+      expect(reckoning.value.orbitalSpeed.magnitude).toBeCloseTo(420, 6);
+    });
+
+    it("is not known once the craft is read later than that landing", () => {
+      setLiveRun(run({ endUt: 20, outcome: landing(20) }));
+      const s = store();
+      s.ingest("vessel.flight", point(0, flight));
+      s.ingest("vessel.flight", point(21, flight));
+      s.beginFrame();
+      wall = SHOWN + 30;
+      s.beginFrame();
+      expect(s.sampleReading("vessel.flight").reckoning).toMatchObject({
+        status: "declined",
+        declined: { reason: "beyond-horizon" },
+      });
+    });
+
+    it("is not held for a run that ends with the craft on an orbit", () => {
+      setLiveRun(
+        run({
+          endUt: 20,
+          outcome: {
+            kind: "orbit",
+            ut: 20,
+            apoapsis: 80_000,
+            periapsis: 75_000,
+            inclination: 0,
+          },
+        }),
+      );
+      expect(read("vessel.flight").reckoning).toMatchObject({
+        status: "declined",
+        declined: { reason: "beyond-horizon" },
+      });
+    });
+
+    it("reads the craft at rest where the run goes on to fly that", () => {
+      setLiveRun(run({ endUt: 1_000, outcome: landing(20) }));
+      const { reckoning } = read("vessel.flight");
+      if (reckoning.status !== "available") throw new Error("not available");
+      expect(reckoning.value.altitudeAsl.magnitude).toBeCloseTo(9_500, 6);
+    });
+  });
+
   it("builds the reading again on the next frame when a run lands with the clock standing still", () => {
     const s = store();
     s.ingest("vessel.flight", point(0, flight));

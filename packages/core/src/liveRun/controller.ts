@@ -2489,7 +2489,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
   const retryEnded = (at: number | undefined) => {
     if (inAir > 0) return;
     const ended = current?.terminal === true;
-    if (!ended) emptyWhy = undefined;
+    const why = current?.notKnown ?? current?.endReason;
+    /* The wait is for a run that keeps ending one way. One that ends another way, or for want of time, says the craft is no longer held up by what it was. */
+    if (!ended || why !== emptyWhy) emptyWhy = undefined;
     if (!current || at === undefined) return;
     if (!ended && at <= current.endUt) {
       /*
@@ -2515,8 +2517,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       void fly("a reading after the run's end");
       return;
     }
-    const why = current.notKnown ?? current.endReason;
-    if (why !== emptyWhy) {
+    if (emptyWhy === undefined) {
       emptyWhy = why;
       emptyWait = 1;
       emptyHeard = 0;

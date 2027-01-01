@@ -40,8 +40,37 @@ type Declined = {
 
 type Answer = { run: LiveRun } | Declined;
 
-/** The run that stands, or why the modelled values are not known at `at`. */
-function runFor(at: number): Answer {
+/**
+ * `run` with every instant past its end read as its end. Only for a run that
+ * ends with the craft on the ground, which goes no further: anywhere else the
+ * craft moves on and its last state is soon not where it is.
+ */
+function heldAtItsEnd(run: LiveRun): LiveRun {
+  const within = (ut: number) => Math.min(ut, run.endUt);
+  const { figuresAt, storeAt, targetAt, delayAt } = run;
+  return {
+    ...run,
+    stateAt: (ut) => run.stateAt(within(ut)),
+    spreadAt: (ut) => run.spreadAt(within(ut)),
+    ...(figuresAt ? { figuresAt: (ut) => figuresAt(within(ut)) } : {}),
+    ...(storeAt
+      ? { storeAt: (ut, resource) => storeAt(within(ut), resource) }
+      : {}),
+    ...(targetAt ? { targetAt: (ut) => targetAt(within(ut)) } : {}),
+    ...(delayAt ? { delayAt: (ut) => delayAt(within(ut)) } : {}),
+  };
+}
+
+/** Whether `run` brings the craft down and goes no further than that. */
+const endsOnTheGround = (run: LiveRun): boolean =>
+  run.outcome?.kind === "impact" && run.endUt <= run.outcome.ut;
+
+/**
+ * The run that stands, or why the modelled values are not known at `at`, for
+ * a reading taken at `readAt`. Past the landing a run ends at, its last state
+ * stands until the craft is read at a later time than that.
+ */
+function runFor(at: number, readAt: number): Answer {
   const run = liveRunForReading();
   if (!run)
     return {
@@ -61,6 +90,8 @@ function runFor(at: number): Answer {
     };
   if (at > run.endUt) {
     noteLiveRunAskedPast(at);
+    if (endsOnTheGround(run) && readAt <= run.endUt)
+      return { run: heldAtItsEnd(run) };
     return {
       declined: {
         reason: "beyond-horizon",
@@ -144,8 +175,8 @@ function notANumber(instant: RunInstant): RunInstant {
 function registerLiveFlight(): void {
   registerReckoner("vessel.flight", CORE_RECKONER_OWNER, {
     deps: [],
-    reckon(_point, _deps, frame) {
-      const answer = runFor(frame.reckonUt);
+    reckon(point, _deps, frame) {
+      const answer = runFor(frame.reckonUt, point.validAt);
       if ("declined" in answer) return answer;
       const { run } = answer;
       const here = instantOfLiveRun(run, frame.reckonUt);
@@ -177,7 +208,7 @@ function registerLiveFields(
       const observed = point.payload;
       if (observed == null)
         return { declined: { reason: "input-absent", input: `@${topic}` } };
-      const answer = runFor(frame.reckonUt);
+      const answer = runFor(frame.reckonUt, point.validAt);
       if ("declined" in answer) return answer;
       const { run } = answer;
       const here = instantOfLiveRun(run, frame.reckonUt);
@@ -209,7 +240,7 @@ function registerLiveResources(): void {
         return {
           declined: { reason: "input-absent", input: "@vessel.resources" },
         };
-      const answer = runFor(frame.reckonUt);
+      const answer = runFor(frame.reckonUt, point.validAt);
       if ("declined" in answer) return answer;
       const { run } = answer;
       const held = (ut: number) => {
@@ -262,7 +293,7 @@ function registerLiveStages(): void {
       const observed = point.payload;
       if (observed == null)
         return { declined: { reason: "input-absent", input: "@dv.stages" } };
-      const answer = runFor(frame.reckonUt);
+      const answer = runFor(frame.reckonUt, point.validAt);
       if ("declined" in answer) return answer;
       const { run } = answer;
       const staged = (ut: number) => {
@@ -313,7 +344,7 @@ function registerLiveOrbit(): void {
             note: "this orbit comes from the catalog, with no readings of the craft beside it for a live run to fly",
           },
         };
-      const answer = runFor(frame.reckonUt);
+      const answer = runFor(frame.reckonUt, point.validAt);
       if ("declined" in answer) return answer;
       if (point.payload == null)
         return { declined: { reason: "input-absent", input: "@vessel.orbit" } };
@@ -357,7 +388,7 @@ function registerLiveTruth(): void {
             note: "these vectors are in a frame turning with the body, not the fixed axes the live run holds",
           },
         };
-      const answer = runFor(frame.reckonUt);
+      const answer = runFor(frame.reckonUt, point.validAt);
       if ("declined" in answer) return answer;
       const { run } = answer;
       const here = instantOfLiveRun(run, frame.reckonUt);
@@ -390,7 +421,7 @@ function registerLiveTarget(): void {
   registerReckoner("vessel.target", CORE_RECKONER_OWNER, {
     deps: [],
     reckon(point, _deps, frame) {
-      const answer = runFor(frame.reckonUt);
+      const answer = runFor(frame.reckonUt, point.validAt);
       if ("declined" in answer) return answer;
       const { run } = answer;
       const payload = point.payload;
@@ -444,8 +475,8 @@ function registerLiveTarget(): void {
 function registerLiveDelay(): void {
   registerReckoner("comms.delay", CORE_RECKONER_OWNER, {
     deps: [],
-    reckon(_point, _deps, frame) {
-      const answer = runFor(frame.reckonUt);
+    reckon(point, _deps, frame) {
+      const answer = runFor(frame.reckonUt, point.validAt);
       if ("declined" in answer) return answer;
       const { run } = answer;
       const here = run.delayAt?.(frame.reckonUt);
@@ -557,7 +588,7 @@ function registerLiveDock(): void {
       const payload = point.payload;
       if (payload == null)
         return { declined: { reason: "input-absent", input: "@vessel.dock" } };
-      const answer = runFor(frame.reckonUt);
+      const answer = runFor(frame.reckonUt, point.validAt);
       if ("declined" in answer) return answer;
       const { run } = answer;
       const right = triple(payload.ownPortRight);
@@ -735,7 +766,7 @@ function registerPublished(topic: TopicId, owner: string): void {
             note: why("no prediction model answers this reading"),
           },
         };
-      const answer = runFor(frame.reckonUt);
+      const answer = runFor(frame.reckonUt, point.validAt);
       if ("declined" in answer) return answer;
       const { run } = answer;
       /* Every field a store answers at an instant, by its path from the payload's root. */

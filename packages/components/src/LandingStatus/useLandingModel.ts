@@ -29,7 +29,11 @@ import {
   type Value,
   type Vec3Of,
 } from "@ksp-gonogo/sitrep-sdk";
-import { buildElements, mag } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  buildElements,
+  mag,
+  readingFields,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { useMemo, useRef } from "react";
 import { currencyOf } from "../shared/currencyOf";
 import { bare, vecMagnitude } from "../shared/dockAngles";
@@ -64,7 +68,7 @@ import { siteQuestion, surveyedLanding, useSiteSurvey } from "./siteSurvey";
 import { terrainAheadOf } from "./terrainAhead";
 import { useDescentRecord } from "./useDescentRecord";
 import { useOrbitImpactSeconds } from "./useOrbitImpact";
-import { useRunLanding } from "./useRunImpact";
+import { runLandingBetween, useRunLanding } from "./useRunImpact";
 
 const NOTHING_ABOUT_THE_GROUND = {
   timeToImpact: null,
@@ -209,38 +213,60 @@ export function useLandingModel(): LandingModel {
         ? r.value
         : undefined;
 
-  /** The same policy for a contract-reckonable topic, overlaying the fields the model moves onto the observation; `reckoned.value` alone lacks every number the board descends on. */
+  /** The same policy for a contract-reckonable topic, overlaying the fields the model moves, or `instead` of them, onto the observation; `reckoned.value` alone lacks every number the board descends on. */
   const describeReckonable = <Payload, ReckonableKey extends keyof Payload>(
     r: ReckonableReading<Payload, ReckonableKey>,
+    instead?: object,
   ): Payload | undefined => {
     // `reckoning.status` narrows the reckoning, not the arm carrying it.
     if (r.state !== "observed" && r.state !== "held") return undefined;
     return r.reckoning.status === "available"
-      ? { ...r.value, ...r.reckoning.value }
+      ? { ...r.value, ...(instead ?? r.reckoning.value) }
       : r.value;
   };
 
   // A situation does not decay the way a velocity does, so `describe` is the right read.
   const identity = describe(identityReading);
   const bodyName = useBodyName(identity?.parentBodyIndex);
+  const carriedUt =
+    (flightReading.state === "observed" || flightReading.state === "held") &&
+    flightReading.reckoning.status === "available" &&
+    (flightReading.state === "held" || flightReading.reckoning.beyondReceived)
+      ? mag(flightReading.reckoning.atUt)
+      : undefined;
+  const readUt =
+    flightReading.state === "observed"
+      ? mag(flightReading.atUt)
+      : flightReading.state === "held"
+        ? mag(flightReading.asOfUt)
+        : undefined;
+  /* The descent is drawn as it ends until news of the craft from after that arrives. */
+  const atLanding =
+    readUt === undefined || carriedUt === undefined
+      ? undefined
+      : runLandingBetween(readUt, carriedUt);
   /* A run is flown from an older reading, and one that has a plane fall where its wings hold it up is seconds and tens of m/s out, so a current observation is never replaced by the run's figure for the same instant. */
   const flight =
-    flightReading.state === "observed" &&
-    !(
-      flightReading.reckoning.status === "available" &&
-      flightReading.reckoning.beyondReceived
-    )
+    flightReading.state === "observed" && carriedUt === undefined
       ? flightReading.value
-      : describeReckonable(flightReading);
+      : describeReckonable(
+          flightReading,
+          atLanding && readingFields("vessel.flight", atLanding),
+        );
   const surface = describe(surfaceReading);
   const propulsion = describe(propulsionReading);
   const availableThrust = knownAvailableThrust(propulsion);
   // The conic moves the phase only, so this overlays like `vessel.flight`.
-  const orbit = describeReckonable(orbitReading);
+  const orbit = describeReckonable(
+    orbitReading,
+    atLanding && readingFields("vessel.orbit", atLanding),
+  );
   const reported = describe(landingReading);
   // Resolved by index, not by name against the stock table, so a planet pack's renamed bodies still resolve.
   const body = bodyAtIndex(describe(bodiesReading), identity?.parentBodyIndex);
   const viewUt = mag(useFrameViewUt());
+  /* The instant the craft's height and speed are for, a signal delay later than the newest reading where the prediction carries them on. A time to anything ahead of the craft is counted from there. */
+  const craftUt = atLanding?.ut ?? carriedUt ?? viewUt;
   const vesselParts = stillTrue(useTelemetry("vessel.parts"), undefined);
   const { landing: runLanding, unflown } = useRunLanding(
     viewUt,
@@ -405,7 +431,7 @@ export function useLandingModel(): LandingModel {
     elements: orbitElements,
     referenceBodyIndex: orbit?.referenceBodyIndex,
     bodyRadius: radius,
-    viewUt,
+    viewUt: craftUt,
     enabled:
       !landed &&
       (atmospheric ||
@@ -447,8 +473,8 @@ export function useLandingModel(): LandingModel {
     : orbitImpact;
   const runImpactUt = runLanding?.ut;
   const runImpact =
-    !landed && !inOrbit && runImpactUt !== undefined && runImpactUt >= viewUt
-      ? runImpactUt - viewUt
+    !landed && !inOrbit && runImpactUt !== undefined && runImpactUt >= craftUt
+      ? runImpactUt - craftUt
       : null;
   // A craft held up by the air, or climbing through it, is not coming down.
   const heldUp = inAtmosphere && solution.state === "not-descending";
@@ -463,7 +489,7 @@ export function useLandingModel(): LandingModel {
   const runImpactSeconds = inAtmosphere && !heldUp ? runImpact : null;
   /* A landing whose time has come with the craft not yet down is the craft touching the ground, where the game's figures are taken mid-impact */
   const touchingDown =
-    inAtmosphere && !landed && !inOrbit && (runImpactUt ?? viewUt) < viewUt;
+    inAtmosphere && !landed && !inOrbit && (runImpactUt ?? craftUt) < craftUt;
   // The run's too where it is flying the craft down on drag: the game's own figures for that stand only with no run.
   const runSpeed =
     (runImpactSeconds != null || touchingDown) && !isPowered(landing)
@@ -519,13 +545,6 @@ export function useLandingModel(): LandingModel {
   const slopeNow = landing?.predictedSlopeAngle?.magnitude;
   const roughnessNow = landing?.predictedRoughness?.magnitude;
 
-  // The speed it came down at, which every speed reading loses in the impact and reads as zero on the ground.
-  const sampleUt =
-    flightReading.state === "observed"
-      ? mag(flightReading.atUt)
-      : flightReading.state === "held"
-        ? mag(flightReading.asOfUt)
-        : undefined;
   const sinkRate = verticalSpeedMps;
   const speedNow =
     sinkRate === undefined
@@ -555,7 +574,7 @@ export function useLandingModel(): LandingModel {
     timeline: useTimelineKey(),
     landed,
     verticalSpeed: verticalSpeedMps,
-    sampleUt,
+    sampleUt: readUt,
     speed: speedNow,
     surfaceGap,
     brakingAcceleration,

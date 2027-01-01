@@ -41,7 +41,21 @@ function endedRun(over: Partial<LiveRun>): LiveRun {
     endReason: "the craft reaches the ground",
     gaps: [],
     events: [],
-    stateAt: () => undefined,
+    stateAt: (ut) =>
+      ut > ENDED
+        ? undefined
+        : {
+            altitudeAsl: 0,
+            orbitalSpeed: 175,
+            referenceBodyIndex: 1,
+            sma: 320_000,
+            ecc: 0.9,
+            inc: 0,
+            lan: 0,
+            argPe: 0,
+            meanAnomalyAtEpoch: 3,
+            mu: 3.5316e12,
+          },
     spreadAt: () => undefined,
     ...over,
   };

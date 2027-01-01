@@ -1,0 +1,955 @@
+{
+  "once": {
+    "vessel.propulsion": {
+      "totalMass": 4.278929219930433,
+      "dryMass": 2.9987930519273505,
+      "currentThrust": 0,
+      "availableThrust": 215,
+      "availableThrustKnown": true,
+      "thrustStartedUt": null,
+      "lastThrustEndUt": 4922.080000004087,
+      "massFlow": 0,
+      "thrustBuildUp": null,
+      "meta": {
+        "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+      }
+    },
+    "dv.stages": [
+      {
+        "stage": 1,
+        "dvVac": 1074.00048828125,
+        "dvAsl": 1074.00048828125,
+        "dvActual": 1074.00048828125,
+        "burnTime": 18.1009578704834,
+        "twrVac": 30.85504722595215,
+        "twrAsl": 30.85504722595215,
+        "twrActual": 30.85504722595215,
+        "thrustVac": 214.99998474121094,
+        "thrustAsl": 214.99998474121094,
+        "thrustActual": 214.99998474121094,
+        "startMass": 4.278929233551025,
+        "endMass": 3.0387930870056152,
+        "dryMass": 2.998793125152588,
+        "fuelMass": 1.2801361083984375,
+        "resources": {
+          "ElectricCharge": {
+            "current": 0,
+            "max": 50,
+            "active": true,
+            "displayName": null
+          },
+          "MonoPropellant": {
+            "current": 10,
+            "max": 10,
+            "active": true,
+            "displayName": null
+          },
+          "LiquidFuel": {
+            "current": 111.61225314331377,
+            "max": 180,
+            "active": true,
+            "displayName": null
+          },
+          "Oxidizer": {
+            "current": 136.4149720381464,
+            "max": 220,
+            "active": true,
+            "displayName": null
+          }
+        },
+        "thrustBuildUp": null
+      },
+      {
+        "stage": 0,
+        "dvVac": 0,
+        "dvAsl": 0,
+        "dvActual": 0,
+        "burnTime": 4.07460802875903e-8,
+        "twrVac": 43.44704055786133,
+        "twrAsl": 43.44704055786133,
+        "twrActual": 43.44704055786133,
+        "thrustVac": 214.99998474121094,
+        "thrustAsl": 214.99998474121094,
+        "thrustActual": 214.99998474121094,
+        "startMass": 3.0387930870056152,
+        "endMass": 3.0387930870056152,
+        "dryMass": 2.998793125152588,
+        "fuelMass": 0.040000054985284805,
+        "resources": {
+          "ElectricCharge": {
+            "current": 0,
+            "max": 50,
+            "active": true,
+            "displayName": null
+          },
+          "MonoPropellant": {
+            "current": 10,
+            "max": 10,
+            "active": true,
+            "displayName": null
+          },
+          "LiquidFuel": {
+            "current": 111.61225314331377,
+            "max": 180,
+            "active": true,
+            "displayName": null
+          },
+          "Oxidizer": {
+            "current": 136.4149720381464,
+            "max": 220,
+            "active": true,
+            "displayName": null
+          }
+        },
+        "thrustBuildUp": null
+      }
+    ],
+    "vessel.control": {
+      "sas": false,
+      "sasAvailable": false,
+      "sasUnavailableReason": "No SAS: needs a Pilot aboard or a probe core with SAS",
+      "sasMode": 0,
+      "sasModesAvailable": [],
+      "speedMode": 1,
+      "rcs": false,
+      "gear": false,
+      "brakes": false,
+      "lights": false,
+      "abort": false,
+      "precisionControl": false,
+      "flyByWire": false,
+      "throttle": 0,
+      "pitch": 0,
+      "yaw": 0,
+      "roll": 0,
+      "translationX": 0,
+      "translationY": 0,
+      "translationZ": 0,
+      "actionGroups": [
+        {
+          "index": 1,
+          "name": "AG1",
+          "state": false
+        },
+        {
+          "index": 2,
+          "name": "AG2",
+          "state": false
+        },
+        {
+          "index": 3,
+          "name": "AG3",
+          "state": false
+        },
+        {
+          "index": 4,
+          "name": "AG4",
+          "state": false
+        },
+        {
+          "index": 5,
+          "name": "AG5",
+          "state": false
+        },
+        {
+          "index": 6,
+          "name": "AG6",
+          "state": false
+        },
+        {
+          "index": 7,
+          "name": "AG7",
+          "state": false
+        },
+        {
+          "index": 8,
+          "name": "AG8",
+          "state": false
+        },
+        {
+          "index": 9,
+          "name": "AG9",
+          "state": false
+        },
+        {
+          "index": 10,
+          "name": "AG10",
+          "state": false
+        }
+      ],
+      "meta": {
+        "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+      }
+    },
+    "vessel.landing": {
+      "outcome": "terrain-assessed",
+      "sampleSource": "predicted",
+      "predictedLatitude": -1.2851392507767062e-10,
+      "predictedLongitude": -60.8330702820615,
+      "predictedTerrainElevation": 1573.5356374218536,
+      "predictedSlopeAngle": 4.832087503742172,
+      "predictedSlopeHeading": 320.23854889279096,
+      "predictedRoughness": 3.3099218248009183,
+      "roughnessFootprintMeters": 100,
+      "slopeSampleRadiusMeters": 100,
+      "predictedBiome": "Farside Crater",
+      "groundTrackDistances": [
+        -2865.22, -1623.68, -382.14, 859.4, 2100.94, 3342.48, 4584.02, 5825.56,
+        7067.1, 8308.64, 9550.18, 10791.72
+      ],
+      "groundTrackElevations": [
+        1169.13, 1560.3, 1652.91, 1521.24, 1499.62, 1553.18, 1544.28, 1598.48,
+        1558.04, 1638.06, 1727.26, 1813.78
+      ],
+      "siteHeights": null,
+      "siteHeightsSize": 24,
+      "siteHeightsExtentMeters": 21798.987415857864,
+      "horizonAngles": null,
+      "terminalVelocity": null,
+      "projectedTouchdownSpeed": null,
+      "atmosphericTimeToImpact": null,
+      "descentRegime": null,
+      "dragToWeightRatio": null,
+      "parachuteState": null,
+      "parachuteDeployment": null,
+      "parachuteDeploySafety": null,
+      "parachuteFullDeployAltitude": null,
+      "fullDeployTouchdownSpeed": null,
+      "fullDeployTimeToImpact": null,
+      "touchdownLimit": 12,
+      "touchdownLimitUnderParachutes": null,
+      "touchdownSinkSpeed": null,
+      "touchdownSinkLimit": null,
+      "upwardThrustToWeight": null,
+      "poweredTouchdownSpeed": null,
+      "poweredTimeToImpact": null,
+      "meta": {
+        "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+      }
+    },
+    "comms.delay": {
+      "oneWaySeconds": 38.318671032927064,
+      "source": 1,
+      "meta": {
+        "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+      }
+    }
+  },
+  "samples": [
+    {
+      "ut": 6372.660000035301,
+      "vessel.flight": {
+        "latitude": -2.089246125988678e-6,
+        "longitude": -63.07206196663241,
+        "altitudeAsl": 8221.916526849498,
+        "altitudeAslCentreOfMass": 8221.872458806756,
+        "altitudeTerrain": 6591.87060546875,
+        "verticalSpeed": -100.67829536275465,
+        "surfaceSpeed": 189.02386677801886,
+        "orbitalSpeed": 197.0546052809366,
+        "gForce": 3.509942028781634e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 6589.836623907089,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.91939031439,
+        "ecc": 0.9099098705782044,
+        "inc": 2.3021916838135998e-10,
+        "lan": 331.86803071942666,
+        "argPe": 28.131972606649835,
+        "meanAnomalyAtEpoch": 3.662506226149538,
+        "epoch": 6372.640000035301,
+        "mu": 65138397520.78069,
+        "timeToAp": 834.9475499696362,
+        "timeToPe": 379.73384087674845,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6374.740000035346,
+      "vessel.flight": {
+        "latitude": -2.091803953890883e-6,
+        "longitude": -62.98039917903098,
+        "altitudeAsl": 8009.540669388545,
+        "altitudeAslCentreOfMass": 8009.498913985211,
+        "altitudeTerrain": 6422.60400390625,
+        "verticalSpeed": -103.51937024032854,
+        "surfaceSpeed": 190.70554436576933,
+        "orbitalSpeed": 198.6687709091911,
+        "gForce": 3.6404798460743174e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 6420.573669672012,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.91433645847,
+        "ecc": 0.9099098679572756,
+        "inc": 7.584645186936502e-10,
+        "lan": 192.72383911972574,
+        "argPe": 167.27616454553285,
+        "meanAnomalyAtEpoch": 3.6768609940160633,
+        "epoch": 6374.720000035346,
+        "mu": 65138397520.78069,
+        "timeToAp": 832.8675012360032,
+        "timeToPe": 377.6538232321175,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6376.820000035392,
+      "vessel.flight": {
+        "latitude": -2.094077664071407e-6,
+        "longitude": -62.88853526382578,
+        "altitudeAsl": 7791.251353081461,
+        "altitudeAslCentreOfMass": 7791.211915586551,
+        "altitudeTerrain": 6251.45556640625,
+        "verticalSpeed": -106.3660369694766,
+        "surfaceSpeed": 192.42228311304004,
+        "orbitalSpeed": 200.31773859762606,
+        "gForce": 3.7562590943432376e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 6249.42889213562,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.91025777094,
+        "ecc": 0.909909865846269,
+        "inc": 6.663348544544884e-10,
+        "lan": 352.88956401295485,
+        "argPe": 7.1104399328287675,
+        "meanAnomalyAtEpoch": 3.6912157724970123,
+        "epoch": 6376.800000035391,
+        "mu": 65138397520.78069,
+        "timeToAp": 830.7874621965452,
+        "timeToPe": 375.5738092828726,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6378.900000035437,
+      "vessel.flight": {
+        "latitude": -2.0964058495261496e-6,
+        "longitude": -62.796464038470944,
+        "altitudeAsl": 7567.036782895913,
+        "altitudeAslCentreOfMass": 7566.999668462959,
+        "altitudeTerrain": 6045.97119140625,
+        "verticalSpeed": -109.21846655852016,
+        "surfaceSpeed": 194.17354558644234,
+        "orbitalSpeed": 202.00103335914503,
+        "gForce": 3.743438101606306e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 6043.948192358017,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.90717706807,
+        "ecc": 0.9099098642327077,
+        "inc": 2.2377255974126824e-10,
+        "lan": 218.68758515669262,
+        "argPe": 141.31241900502843,
+        "meanAnomalyAtEpoch": 3.7055705624408994,
+        "epoch": 6378.880000035437,
+        "mu": 65138397520.78069,
+        "timeToAp": 828.707432901597,
+        "timeToPe": 373.4937989389937,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6380.980000035483,
+      "vessel.flight": {
+        "latitude": -2.0987950808693295e-6,
+        "longitude": -62.7041792503408,
+        "altitudeAsl": 7336.883002571791,
+        "altitudeAslCentreOfMass": 7336.848216457816,
+        "altitudeTerrain": 5818.65869140625,
+        "verticalSpeed": -112.07682980407137,
+        "surfaceSpeed": 195.9588082433732,
+        "orbitalSpeed": 203.71819099601313,
+        "gForce": 3.824179762434326e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 5816.639380693436,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.90407212757,
+        "ecc": 0.9099098626073414,
+        "inc": 4.0576771286120054e-10,
+        "lan": 202.95153678050565,
+        "argPe": 157.04846760344125,
+        "meanAnomalyAtEpoch": 3.7199253520568827,
+        "epoch": 6380.960000035482,
+        "mu": 65138397520.78069,
+        "timeToAp": 826.6274035565972,
+        "timeToPe": 371.41378869416167,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6383.060000035528,
+      "vessel.flight": {
+        "latitude": -2.101378787383013e-6,
+        "longitude": -62.61167457606308,
+        "altitudeAsl": 7100.775686082896,
+        "altitudeAslCentreOfMass": 7100.743233772431,
+        "altitudeTerrain": 5592.58154296875,
+        "verticalSpeed": -114.94129920558152,
+        "surfaceSpeed": 197.77756198087818,
+        "orbitalSpeed": 205.46875868939867,
+        "gForce": 3.966115187169138e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 5590.565933465958,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.89989627498,
+        "ecc": 0.9099098604019868,
+        "inc": 2.0052741794660787e-10,
+        "lan": 319.0179992316882,
+        "argPe": 40.982005456985384,
+        "meanAnomalyAtEpoch": 3.734280128616069,
+        "epoch": 6383.040000035528,
+        "mu": 65138397520.78069,
+        "timeToAp": 824.5473643453793,
+        "timeToPe": 369.33377517087047,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6385.140000035573,
+      "vessel.flight": {
+        "latitude": -2.104102190818489e-6,
+        "longitude": -62.518943624726724,
+        "altitudeAsl": 6858.703142684622,
+        "altitudeAslCentreOfMass": 6858.673029595899,
+        "altitudeTerrain": 5362.98828125,
+        "verticalSpeed": -117.81205246807062,
+        "surfaceSpeed": 199.629312886206,
+        "orbitalSpeed": 207.25229579282632,
+        "gForce": 3.8687987597250464e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 5360.976388216019,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.89533166718,
+        "ecc": 0.9099098579862357,
+        "inc": 5.30702745979693e-10,
+        "lan": 347.5110346875054,
+        "argPe": 12.488970340793685,
+        "meanAnomalyAtEpoch": 3.7486349002495674,
+        "epoch": 6385.120000035573,
+        "mu": 65138397520.78069,
+        "timeToAp": 822.4673217618451,
+        "timeToPe": 367.25376066670606,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6387.220000035619,
+      "vessel.flight": {
+        "latitude": -2.1066399313185703e-6,
+        "longitude": -62.425979931776446,
+        "altitudeAsl": 6610.653625304782,
+        "altitudeAslCentreOfMass": 6610.625857175182,
+        "altitudeTerrain": 5102.7626953125,
+        "verticalSpeed": -120.68926973096234,
+        "surfaceSpeed": 201.51358269561786,
+        "orbitalSpeed": 209.06837432703847,
+        "gForce": 4.076100828472834e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 5100.7545337677,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.89126156279,
+        "ecc": 0.9099098558135903,
+        "inc": 2.1899509772446546e-10,
+        "lan": 321.6058057878265,
+        "argPe": 38.3941995486213,
+        "meanAnomalyAtEpoch": 3.76298967802308,
+        "epoch": 6387.200000035618,
+        "mu": 65138397520.78069,
+        "timeToAp": 820.3872840274605,
+        "timeToPe": 365.17374796973274,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6389.300000035664,
+      "vessel.flight": {
+        "latitude": -2.109391491229256e-6,
+        "longitude": -62.33277696110098,
+        "altitudeAsl": 6356.615917895455,
+        "altitudeAslCentreOfMass": 6356.590500556136,
+        "altitudeTerrain": 4843.0673828125,
+        "verticalSpeed": -123.57313429054028,
+        "surfaceSpeed": 203.42990919481076,
+        "orbitalSpeed": 210.91657944061615,
+        "gForce": 4.184192873328695e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 4841.062966823578,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.88911968931,
+        "ecc": 0.9099098546586724,
+        "inc": 5.118499229888911e-10,
+        "lan": 347.5207738514706,
+        "argPe": 12.479231649411913,
+        "meanAnomalyAtEpoch": 3.777344480178959,
+        "epoch": 6389.280000035664,
+        "mu": 65138397520.78069,
+        "timeToAp": 818.3072643116986,
+        "timeToPe": 363.09374142979186,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6391.38000003571,
+      "vessel.flight": {
+        "latitude": -2.1126304556882816e-6,
+        "longitude": -62.23932807868336,
+        "altitudeAsl": 6096.570873531629,
+        "altitudeAslCentreOfMass": 6096.547812862438,
+        "altitudeTerrain": 4570.13330078125,
+        "verticalSpeed": -126.4638225460624,
+        "surfaceSpeed": 205.37784505362362,
+        "orbitalSpeed": 212.79650831944002,
+        "gForce": 4.251836882570439e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 4568.13264465332,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.88587492687,
+        "ecc": 0.909909852909634,
+        "inc": 4.5695608983426924e-10,
+        "lan": 345.0022830171887,
+        "argPe": 14.997722738648427,
+        "meanAnomalyAtEpoch": 3.7916992679349892,
+        "epoch": 6391.360000035709,
+        "mu": 65138397520.78069,
+        "timeToAp": 816.2272346378825,
+        "timeToPe": 361.0137317162623,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6393.460000035755,
+      "vessel.flight": {
+        "latitude": -2.1152899119908835e-6,
+        "longitude": -62.14562656034406,
+        "altitudeAsl": 5830.498025282228,
+        "altitudeAslCentreOfMass": 5830.477328342182,
+        "altitudeTerrain": 4282.521484375,
+        "verticalSpeed": -129.36151164973296,
+        "surfaceSpeed": 207.3569586721008,
+        "orbitalSpeed": 214.70777112254115,
+        "gForce": 4.4084051213182756e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 4280.524605989456,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.8778699981,
+        "ecc": 0.909909848565208,
+        "inc": 3.365940548853732e-10,
+        "lan": 213.92010743993436,
+        "argPe": 146.07989895490087,
+        "meanAnomalyAtEpoch": 3.8060539932392703,
+        "epoch": 6393.440000035755,
+        "mu": 65138397520.78069,
+        "timeToAp": 814.1471618243138,
+        "timeToPe": 358.9337081453333,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6395.5400000358,
+      "vessel.flight": {
+        "latitude": -2.118883686078107e-6,
+        "longitude": -62.05166564489751,
+        "altitudeAsl": 5558.396571850084,
+        "altitudeAslCentreOfMass": 5558.378244941821,
+        "altitudeTerrain": 3998.783447265625,
+        "verticalSpeed": -132.26640600415493,
+        "surfaceSpeed": 209.366839392201,
+        "orbitalSpeed": 216.6499962133015,
+        "gForce": 4.502011389020956e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 3996.7903624773026,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.87345554674,
+        "ecc": 0.9099098461624935,
+        "inc": 6.208224851334866e-10,
+        "lan": 348.3265987224109,
+        "argPe": 11.673408031594885,
+        "meanAnomalyAtEpoch": 3.8204087660238644,
+        "epoch": 6395.5200000358,
+        "mu": 65138397520.78069,
+        "timeToAp": 812.0671219824183,
+        "timeToPe": 356.85369545911146,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    },
+    {
+      "ut": 6397.620000035846,
+      "vessel.flight": {
+        "latitude": -2.12155185613997e-6,
+        "longitude": -61.95743845525873,
+        "altitudeAsl": 5280.250760176539,
+        "altitudeAslCentreOfMass": 5280.23480970785,
+        "altitudeTerrain": 3726.117919921875,
+        "verticalSpeed": -135.1786944878644,
+        "surfaceSpeed": 211.40709055200844,
+        "orbitalSpeed": 218.62282336401609,
+        "gForce": 4.527462182862894e-5,
+        "dynamicPressureKPa": 0,
+        "mach": 0,
+        "atmDensity": 0,
+        "externalTemperature": 4,
+        "atmosphericTemperature": 4,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.surface": {
+        "biome": "Farside Crater",
+        "landedAt": null,
+        "heightFromTerrain": 3724.1286455392838,
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e"
+        }
+      },
+      "vessel.orbit": {
+        "referenceBodyIndex": 2,
+        "sma": 110999.8723422523,
+        "ecc": 0.9099098455512328,
+        "inc": 5.734692217053261e-10,
+        "lan": 201.8418318829085,
+        "argPe": 158.15817496290083,
+        "meanAnomalyAtEpoch": 3.834763583640958,
+        "epoch": 6397.600000035845,
+        "mu": 65138397520.78069,
+        "timeToAp": 809.9871120262576,
+        "timeToPe": 354.7736923514258,
+        "encounter": null,
+        "patches": [],
+        "horizon": {
+          "kind": 1,
+          "trajectoryKind": 1,
+          "untilUt": null,
+          "departure": null
+        },
+        "meta": {
+          "source": "vessel:3a926a11-6f99-4666-8527-1a2112e19a8e",
+          "quality": 1
+        }
+      }
+    }
+  ]
+}

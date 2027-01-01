@@ -298,7 +298,8 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
    * orbit plans too, carrying its held mark: a maneuver is a delta-v at a time,
    * so it can be authored from the last state received, and the send is what
    * the link decides. A craft on the ground is withheld: its elements describe
-   * a path through the ground, which no burn can be planned on.
+   * a path through the ground, which no burn can be planned on, and so is one
+   * the prediction has on the ground.
    */
   const meetsSurface = meetsSurfaceBeforeBurn({
     preset,
@@ -312,6 +313,7 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
   });
   const closedPlanReady =
     !landed &&
+    !forecastMetGround &&
     !meetsSurface &&
     orbitPresent &&
     isFiniteNumber(sma) &&
@@ -329,6 +331,7 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
    */
   const capturable =
     !landed &&
+    !forecastMetGround &&
     orbitPresent &&
     openOrbit !== null &&
     currentUT?.isFinite() === true &&

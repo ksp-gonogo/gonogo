@@ -3662,14 +3662,65 @@ async function flyOnce(
     fastFor >= NOT_ROTATING;
   const end = geo(pos, t);
   if (track.at(-1)?.t !== t) track.push(point(t, end));
+  /* The moment the craft meets the ground is sampled, as it is on the track: the sample before it can be seconds, and hundreds of metres, short of there. */
+  const before = samples.at(-1);
+  const endOrbit = orbitOf(pos, vel, body.mu, body.radius, t);
+  if (outcome?.kind === "impact" && before && before.t < t) {
+    const moving = sub(vel, cross(spin, pos));
+    const speed = length(moving);
+    const air = warmed(airAt(body, end.altitude), temperatureScale);
+    const mass = live.massProperties();
+    samples.push({
+      ...before,
+      t,
+      body: body.name,
+      state: {
+        position: [pos[0], pos[1], pos[2]],
+        velocity: [vel[0], vel[1], vel[2]],
+      },
+      flight: {
+        ...before.flight,
+        latitude: end.latitude,
+        longitude: end.longitude,
+        altitudeAsl: end.altitude,
+        verticalSpeed: dot(moving, frameAt(pos).up),
+        surfaceSpeed: speed,
+        orbitalSpeed: length(vel),
+        dynamicPressureKPa: 0.0005 * air.density * speed * speed,
+        mach: air.soundSpeed > 0 ? speed / air.soundSpeed : 0,
+        atmDensity: air.density,
+        atmosphericTemperature:
+          air.temperature > 0 ? air.temperature : undefined,
+      },
+      orbit: {
+        sma: endOrbit.sma,
+        ecc: endOrbit.ecc,
+        inc: endOrbit.inc,
+        lan: endOrbit.lan,
+        argPe: endOrbit.argPe,
+        meanAnomalyAtEpoch: endOrbit.meanAnomalyAtEpoch,
+        timeToAp: endOrbit.timeToApoapsis,
+        timeToPe: endOrbit.timeToPeriapsis,
+        apoapsis: endOrbit.apoapsis,
+        periapsis: endOrbit.periapsis,
+        mu: body.mu,
+      },
+      propulsion: {
+        ...before.propulsion,
+        totalMass: mass.mass,
+        dryMass: mass.dryMass,
+      },
+      resources: live.resourceTotals(),
+      tanks: live.tanks(),
+    });
+  }
   let attitudeHeldFrom: number | undefined;
   let coastEnd: CoastEnd = "none";
   let coastedTo = t;
   if (models.any) {
-    const last = orbitOf(pos, vel, body.mu, body.radius, t);
-    const closed = last.ecc < 1 && last.sma > 0;
+    const closed = endOrbit.ecc < 1 && endOrbit.sma > 0;
     const period = closed
-      ? 2 * Math.PI * Math.sqrt(last.sma ** 3 / body.mu)
+      ? 2 * Math.PI * Math.sqrt(endOrbit.sma ** 3 / body.mu)
       : 3_600;
     let until = t;
     /*
@@ -3861,8 +3912,8 @@ async function flyOnce(
         coastStep(t, { pos: scale(upright, body.radius + height), vel }, false);
       await readTurns({ t, body: body.name, pos, vel }, APSIDES);
       const reaches: Record<Apsis, number> = {
-        periapsis: turnHeight("periapsis") ?? last.periapsis,
-        apoapsis: turnHeight("apoapsis") ?? last.apoapsis,
+        periapsis: turnHeight("periapsis") ?? endOrbit.periapsis,
+        apoapsis: turnHeight("apoapsis") ?? endOrbit.apoapsis,
       };
       const differs = models.differsAcross(live, [
         coastStep(t, { pos, vel }, false),

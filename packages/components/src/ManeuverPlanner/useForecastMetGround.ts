@@ -1,16 +1,16 @@
 import { useTelemetry } from "@ksp-gonogo/core";
 import { useViewUt } from "@ksp-gonogo/sitrep-client";
 import {
-  LIVE_RUN_INPUT,
   liveRunForReading,
+  mag,
   useTelemetrySourceFor,
   useTelemetryStoreOptional,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 
 /**
- * Whether the prediction has the craft down at the instant shown: the orbit has
- * no modelled value because the live run ended before it, and the run ended in
- * an impact. A prediction, so whatever states it carries the modelled mark.
+ * Whether the prediction has the craft down at the instant shown: the live run
+ * ended before it, in an impact, and the orbit was last read before that. A
+ * prediction, so whatever states it carries the modelled mark.
  */
 export function useForecastMetGround(): boolean {
   const { reckoning } = useTelemetry("vessel.orbit");
@@ -20,11 +20,12 @@ export function useForecastMetGround(): boolean {
   const live = useTelemetryStoreOptional();
   // A run is replaced outside React, so it is read again with each instant shown.
   useViewUt();
+  const run = liveRunForReading();
   return (
     orbitFrom === live &&
-    reckoning.status === "declined" &&
-    reckoning.declined.input === LIVE_RUN_INPUT &&
-    reckoning.declined.reason === "beyond-horizon" &&
-    liveRunForReading()?.outcome?.kind === "impact"
+    run?.outcome?.kind === "impact" &&
+    run.endUt <= run.outcome.ut &&
+    reckoning.status === "available" &&
+    mag(reckoning.atUt) > run.endUt
   );
 }
