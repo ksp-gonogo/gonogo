@@ -57,10 +57,10 @@ interface OutcomeNewsHandlers {
  * Hands over each crash and recovery report once, as the view reaches it.
  *
  * The reports are taken as they arrive and not read as the Topic's present
- * value. A crash is sent over the lost craft's own link, and the game moves to
- * another craft as it happens: the blank the mod records for the craft left
- * behind is stamped after the crash and can arrive before the report does, so
- * a view at the present reads the blank and never the report.
+ * value. A crash is sent over the lost craft's own link, and what the mod says
+ * later can arrive first: the report of a nearer craft lost after it, or the
+ * blank a 1.2.1 mod sends when the game moves to another craft. A view at the
+ * present then reads the later one and never the report.
  *
  * A report the mod sends while this screen is listening is news however long it
  * took, since the mod sends a command centre each report once. The one it hands

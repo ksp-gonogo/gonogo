@@ -1,4 +1,4 @@
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { type TransportStatus, value } from "@ksp-gonogo/sitrep-sdk";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { TelemetryClient } from "./client";
@@ -270,6 +270,88 @@ describe("useStreamEvent", () => {
     });
 
     expect(onCrash).toHaveBeenCalledTimes(2);
+  });
+
+  describe("when events arrive out of the order they happened in", () => {
+    const TOPIC = "crash.lastCrash";
+    function listen() {
+      const transport = new StubTransport();
+      const statusListeners = new Set<(status: TransportStatus) => void>();
+      transport.onStatusChange = (listener) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
+      };
+      const setStatus = (status: TransportStatus) =>
+        act(() => {
+          for (const listener of statusListeners) listener(status);
+        });
+      const client = new TelemetryClient(transport);
+      const names: string[] = [];
+      const view = render(
+        <TelemetryProvider client={client}>
+          <CrashListener onCrash={(c) => c && names.push(c.vesselName)} />
+        </TelemetryProvider>,
+      );
+      const send = (
+        vesselName: string | null,
+        validAt: number,
+        deliveredAt: number,
+        sampleId: number,
+      ) =>
+        act(() =>
+          transport.emit(
+            TOPIC,
+            vesselName === null ? null : { vesselName, ut: validAt },
+            { validAt, deliveredAt, sampleId },
+          ),
+        );
+      const answer = () => act(() => transport.ackSubscribe(TOPIC));
+      return { send, answer, setStatus, names, view };
+    }
+
+    it("fires for a far craft's event that lands after a later one from a near craft", () => {
+      const { send, names } = listen();
+      send("Near", 200, 200, 2);
+      send("Far", 100, 400, 1);
+      send("Near again", 500, 500, 3);
+      expect(names).toEqual(["Near", "Far", "Near again"]);
+    });
+
+    it("fires for an event overtaken by word that the Topic holds nothing", () => {
+      const { send, names } = listen();
+      send(null, 101, 101, 2);
+      send("Far", 100, 300, 1);
+      expect(names).toEqual(["Far"]);
+    });
+
+    it("does not fire for an old event the mod hands over as a dropped connection returns", () => {
+      const { send, answer, setStatus, names } = listen();
+      send("Far", 100, 300, 1);
+      send("Near", 400, 400, 2);
+      setStatus("reconnecting");
+      setStatus("connected");
+      send("Far", 100, 600, 1);
+      answer();
+      expect(names).toEqual(["Far", "Near"]);
+
+      send("Very far", 200, 700, 3);
+      expect(names).toEqual(["Far", "Near", "Very far"]);
+    });
+
+    it("does not fire for an older event a station is given after the newest", () => {
+      const { send, names } = listen();
+      send("Near", 400, 400, 2);
+      send("Far", 100, 300, 1);
+      expect(names).toEqual(["Near"]);
+    });
+
+    it("does not fire for a late event once unmounted", () => {
+      const { send, names, view } = listen();
+      send("Near", 200, 200, 2);
+      view.unmount();
+      send("Far", 100, 400, 1);
+      expect(names).toEqual(["Near"]);
+    });
   });
 
   it("stops firing after the subscriber unmounts", () => {

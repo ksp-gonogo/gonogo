@@ -9,6 +9,7 @@ export default {
     "crash.lastCrash",
     "dv.stages",
     "dv.summary",
+    "ksp.activeVessel",
     "mode.state",
     "spaceCenter.scene",
     "spaceCenter.state",

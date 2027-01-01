@@ -311,7 +311,7 @@ export function useLandingModel(): LandingModel {
       : undefined;
   // The run's Δv left at the instant shown, over the observed summary where a run answers.
   const dvSummary = describeReckonable(useTelemetry("dv.summary"));
-  // gonogo:reads crash.hasRecent, crash.lastCrash, vessel.identity, vessel.flight
+  // gonogo:reads crash.hasRecent, crash.lastCrash, vessel.identity, vessel.flight, ksp.activeVessel
   const crash = useCrashEnding();
   const commsDelayReading = useTelemetry("comms.delay");
   const delayFromHere = useDelayFromHere();

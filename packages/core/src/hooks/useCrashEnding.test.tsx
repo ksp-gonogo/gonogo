@@ -72,6 +72,23 @@ describe("useCrashEnding with no active vessel", () => {
     await settle();
   });
 
+  it("lets go when the game flies a craft that has sent nothing", async () => {
+    const { transport, hook } = mount();
+    await subscribed(transport);
+    identity(transport, "doomed");
+    await settle();
+    identity(transport, null);
+    crashOf(transport, "doomed");
+    await waitFor(() => expect(hook.result.current?.vesselId).toBe("doomed"));
+    act(() =>
+      transport.emit("ksp.activeVessel", { vesselId: "dark", name: "Dark" }),
+    );
+    await waitFor(() => expect(hook.result.current).toBeUndefined());
+    act(() => transport.emit("ksp.activeVessel", null));
+    await waitFor(() => expect(hook.result.current?.vesselId).toBe("doomed"));
+    await settle();
+  });
+
   it("has no ending for a crash on record when no craft has been seen", async () => {
     const { transport, hook } = mount();
     await subscribed(transport);

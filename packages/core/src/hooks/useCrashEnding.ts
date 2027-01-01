@@ -41,13 +41,16 @@ export function crashEndingOf(inputs: {
  * vessel the vessel Topics read no value, so the craft last seen, and when, are
  * kept: a crash newer than that sighting belongs to the flight that just
  * ended, and an older one is that craft's only if it names it. With no craft
- * seen there is no ending.
+ * seen there is no ending. A craft being flown that has sent nothing, such as
+ * one with no link, is named by the game's own statement, and a crash of any
+ * other craft is not its ending.
  */
 export function useCrashEnding(): CrashReportOfEnding | undefined {
   const flag = useTelemetry("crash.hasRecent");
   const report = useTelemetry("crash.lastCrash");
   const identity = useTelemetry("vessel.identity");
   const flight = useTelemetry("vessel.flight");
+  const active = useTelemetry("ksp.activeVessel");
   const lastVessel = useRef<string | undefined>(undefined);
   const lastSeenAt = useRef<Value<"ut"> | undefined>(undefined);
   const seenCraft = useRef(false);
@@ -67,16 +70,17 @@ export function useCrashEnding(): CrashReportOfEnding | undefined {
     crash?.ut?.isFinite() === true &&
     lastSeenAt.current !== undefined &&
     !crash.ut.lessThan(lastSeenAt.current);
+  const flown =
+    active.state === "observed" || active.state === "held"
+      ? active.value.vesselId
+      : undefined;
+  const unheard = flown ?? (sinceLastSeen ? undefined : lastVessel.current);
   return crashEndingOf({
     recent:
       (flag.state === "observed" || flag.state === "held") &&
       flag.value.recent === true,
     report: crash,
-    vesselId: reporting
-      ? (identity.value.vesselId ?? undefined)
-      : sinceLastSeen
-        ? undefined
-        : lastVessel.current,
+    vesselId: reporting ? (identity.value.vesselId ?? undefined) : unheard,
     // Only a current flight reading can show a revert; an old one would read as one.
     flightAt: flight.state === "observed" ? observedAt(flight) : undefined,
   });

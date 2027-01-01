@@ -21,6 +21,8 @@ export function useFlightState() {
   const activeVessel = stillTrue(useTelemetry("ksp.activeVessel"), undefined);
   const vesselName = identity?.name ?? activeVessel?.name;
   const vesselId = identity?.vesselId;
+  // A craft with no link has sent no identity, and the game still says which one it is.
+  const flownId = vesselId ?? activeVessel?.vesselId;
   // Crew of this vessel who are outside it: recovering the vessel does not bring them home.
   const crewOutside = (
     stillTrue(useTelemetry("eva.crew"), undefined)?.kerbals ?? []
@@ -82,10 +84,10 @@ export function useFlightState() {
     if (
       typeof lastCrash.vesselId === "string" &&
       lastCrash.vesselId.length > 0 &&
-      typeof vesselId === "string" &&
-      vesselId.length > 0
+      typeof flownId === "string" &&
+      flownId.length > 0
     ) {
-      return lastCrash.vesselId === vesselId;
+      return lastCrash.vesselId === flownId;
     }
     return (
       typeof lastCrash.vesselName === "string" &&

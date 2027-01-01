@@ -2,6 +2,7 @@
 export default {
   optionalChannels: [
     "career.mode",
+    "ksp.activeVessel",
     "mode.state",
     "spaceCenter.scene",
     "spaceCenter.state",
