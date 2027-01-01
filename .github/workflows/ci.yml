@@ -1119,6 +1119,7 @@ jobs:
             Sitrep.Host.Tests
             Sitrep.Host.IntegrationTests
             Gonogo.KSP.Tests
+            Gonogo.KSP.Hooks.Tests
           )
           # THE OMISSION MODE HERE IS SILENT, so read this before adding a test
           # project anywhere. This list is hand-maintained by construction: the
@@ -1155,11 +1156,10 @@ jobs:
             # names it so the solution cross-check sees every project.
             if [ "$p" = "Sitrep.Host.IntegrationTests" ]; then continue; fi
             echo "::group::dotnet test $p"
-            # Only Gonogo.KSP.Tests reads the KSP_Data/Managed reference DLLs
-            # (its ConfigNode-backed ledger tests); every other project is
-            # KSP-free and takes no extra args.
+            # The two Gonogo.KSP suites read the KSP_Data/Managed reference
+            # DLLs; every other project is KSP-free and takes no extra args.
             extra=""
-            if [ "$p" = "Gonogo.KSP.Tests" ]; then extra="$ksp_managed_args"; fi
+            if [ "$p" = "Gonogo.KSP.Tests" ] || [ "$p" = "Gonogo.KSP.Hooks.Tests" ]; then extra="$ksp_managed_args"; fi
             attempts=1
             ok=0
             for a in $(seq 1 "$attempts"); do

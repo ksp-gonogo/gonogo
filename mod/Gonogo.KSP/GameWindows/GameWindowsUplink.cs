@@ -21,6 +21,7 @@ namespace Gonogo.KSP.GameWindows
         private const string PressCommand = GameWindowIds.PressCommand;
 
         private static bool _patched;
+        private static readonly List<Hook> LeftOut = new List<Hook>();
         private IChannelPublisher? _windows;
 
         public UplinkManifest Manifest { get; } = new UplinkManifest
@@ -52,7 +53,8 @@ namespace Gonogo.KSP.GameWindows
             },
         };
 
-        public UplinkHealth Health() => UplinkHealth.Healthy;
+        /// <summary>Degraded while a hook this game's methods do not fit is left out, with one fact per hook.</summary>
+        public UplinkHealth Health() => GameWindowHealth.Of(LeftOut);
 
         public void Register(IUplinkHost host)
         {
@@ -60,8 +62,9 @@ namespace Gonogo.KSP.GameWindows
             {
                 _patched = true;
                 var harmony = new Harmony("gonogo.gamewindows");
-                ImguiCapture.Patch(harmony);
-                OpenerWatch.Patch(harmony);
+                Action<string> warn = message => GonogoLog.Warn("game-windows", message);
+                LeftOut.AddRange(ImguiCapture.Patch(harmony, warn));
+                LeftOut.AddRange(OpenerWatch.Patch(harmony, warn));
             }
             _windows = host.Publisher(WindowsTopic);
             UguiCapture.Sessions = host as ISessionDirectory;

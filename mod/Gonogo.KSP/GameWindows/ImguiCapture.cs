@@ -11,6 +11,10 @@ namespace Gonogo.KSP.GameWindows
     /// every GUILayout control ends up in, and drives a control by returning a
     /// chosen value from that call.
     ///
+    /// <para>The patches read Unity's arguments by position (<c>__0</c> and up),
+    /// never by name, because Unity renames the parameters of its own methods
+    /// between versions.</para>
+    ///
     /// <para>A window's content runs inside <c>GUI.CallWindowDelegate</c> once per <c>GUI</c>
     /// event. Controls are recorded on the Repaint pass only. To deliver a press,
     /// one Repaint pass is turned into a MouseUp pass: the preceding Layout pass
@@ -46,52 +50,120 @@ namespace Gonogo.KSP.GameWindows
         private static Press? _drive;
         private static Window? _driveWindow;
 
-        internal static void Patch(Harmony harmony)
+        /// <summary>
+        /// Every hook on Unity's immediate-mode interface, in sets that are applied whole or not at
+        /// all. The first set is the window hooks, without which no other records
+        /// anything.
+        /// </summary>
+        internal static IReadOnlyList<Hook[]> HookGroups()
         {
             var gui = typeof(GUI);
             var layout = typeof(GUILayout);
             var util = typeof(GUILayoutUtility);
+            const string windows = "windows drawn by mods are not mirrored";
+            const string labels = "text labels are missing";
+            const string grouping = "controls are listed without their grouping";
 
-            Prefix(harmony, AccessTools.Method(gui, "DoWindow",
-                new[] { typeof(int), typeof(Rect), typeof(GUI.WindowFunction), typeof(GUIContent), typeof(GUIStyle), typeof(GUISkin), typeof(bool) }),
-                nameof(DoWindowPrefix));
-            var call = AccessTools.Method(gui, "CallWindowDelegate");
-            harmony.Patch(call,
-                new HarmonyMethod(typeof(ImguiCapture), nameof(CallWindowPrefix)),
-                new HarmonyMethod(typeof(ImguiCapture), nameof(CallWindowPostfix)));
-
-            /*
-             * GUI.Label is 17 IL bytes, under Mono's inline limit, so a caller compiled
-             * after inlining it never reaches this patch. GUILayout.DoLabel is the
-             * funnel for every layout label and is patched as well; it suppresses the
-             * inner GUI.Label so a label is recorded once whichever of the two runs.
-             */
-            Prefix(harmony, AccessTools.Method(gui, "Label", new[] { typeof(Rect), typeof(GUIContent), typeof(GUIStyle) }), nameof(LabelPrefix));
-            harmony.Patch(AccessTools.Method(layout, "DoLabel"),
-                new HarmonyMethod(typeof(ImguiCapture), nameof(DoLabelPrefix)),
-                new HarmonyMethod(typeof(ImguiCapture), nameof(DoLabelPostfix)));
-            Prefix(harmony, AccessTools.Method(gui, "Box", new[] { typeof(Rect), typeof(GUIContent), typeof(GUIStyle) }), nameof(BoxPrefix));
-            Postfix(harmony, AccessTools.Method(gui, "Button", new[] { typeof(Rect), typeof(GUIContent), typeof(GUIStyle) }), nameof(ButtonPostfix));
-            Postfix(harmony, AccessTools.Method(gui, "Toggle", new[] { typeof(Rect), typeof(bool), typeof(GUIContent), typeof(GUIStyle) }), nameof(TogglePostfix));
-            Postfix(harmony, AccessTools.Method(gui, "DoTextField",
-                new[] { typeof(Rect), typeof(int), typeof(GUIContent), typeof(bool), typeof(int), typeof(GUIStyle), typeof(string), typeof(char) }),
-                nameof(TextFieldPostfix));
-            Postfix(harmony, AccessTools.Method(gui, "Slider",
-                new[] { typeof(Rect), typeof(float), typeof(float), typeof(float), typeof(float), typeof(GUIStyle), typeof(GUIStyle), typeof(bool), typeof(int), typeof(GUIStyle) }),
-                nameof(SliderPostfix));
-            Postfix(harmony, AccessTools.Method(gui, "DoButtonGrid"), nameof(GridPostfix));
-            Postfix(harmony, AccessTools.Method(gui, "DoRepeatButton"), nameof(ButtonPostfix));
-
-            Prefix(harmony, AccessTools.Method(util, "BeginLayoutGroup"), nameof(BeginGroupPrefix));
-            Prefix(harmony, AccessTools.Method(util, "EndLayoutGroup"), nameof(EndGroupPrefix));
-            Postfix(harmony, AccessTools.Method(layout, "BeginHorizontal", new[] { typeof(GUIContent), typeof(GUIStyle), typeof(GUILayoutOption[]) }), nameof(HorizontalPostfix));
+            return new[]
+            {
+                new[]
+                {
+                    new Hook("GUI.DoWindow", windows, HookReach.ModWindows,
+                        () => AccessTools.Method(gui, "DoWindow",
+                            new[] { typeof(int), typeof(Rect), typeof(GUI.WindowFunction), typeof(GUIContent), typeof(GUIStyle), typeof(GUISkin), typeof(bool) }),
+                        prefix: Own(nameof(DoWindowPrefix))),
+                    new Hook("GUI.CallWindowDelegate", windows, HookReach.ModWindows,
+                        () => AccessTools.Method(gui, "CallWindowDelegate"),
+                        Own(nameof(CallWindowPrefix)), Own(nameof(CallWindowPostfix))),
+                },
+                /*
+                 * GUI.Label is 17 IL bytes, under Mono's inline limit, so a caller compiled
+                 * after inlining it never reaches this patch. GUILayout.DoLabel is the
+                 * funnel for every layout label and is patched as well; it suppresses the
+                 * inner GUI.Label so a label is recorded once whichever of the two runs.
+                 */
+                new[]
+                {
+                    new Hook("GUI.Label", labels, HookReach.Control,
+                        () => AccessTools.Method(gui, "Label", new[] { typeof(Rect), typeof(GUIContent), typeof(GUIStyle) }),
+                        prefix: Own(nameof(LabelPrefix))),
+                    new Hook("GUILayout.DoLabel", labels, HookReach.Control,
+                        () => AccessTools.Method(layout, "DoLabel"),
+                        Own(nameof(DoLabelPrefix)), Own(nameof(DoLabelPostfix))),
+                },
+                new[]
+                {
+                    new Hook("GUI.Box", "boxed text is missing", HookReach.Control,
+                        () => AccessTools.Method(gui, "Box", new[] { typeof(Rect), typeof(GUIContent), typeof(GUIStyle) }),
+                        prefix: Own(nameof(BoxPrefix))),
+                },
+                new[]
+                {
+                    new Hook("GUI.Button", "buttons are missing", HookReach.Control,
+                        () => AccessTools.Method(gui, "Button", new[] { typeof(Rect), typeof(GUIContent), typeof(GUIStyle) }),
+                        postfix: Own(nameof(ButtonPostfix))),
+                },
+                new[]
+                {
+                    new Hook("GUI.Toggle", "tick boxes are missing", HookReach.Control,
+                        () => AccessTools.Method(gui, "Toggle", new[] { typeof(Rect), typeof(bool), typeof(GUIContent), typeof(GUIStyle) }),
+                        postfix: Own(nameof(TogglePostfix))),
+                },
+                new[]
+                {
+                    new Hook("GUI.DoTextField", "text fields are missing", HookReach.Control,
+                        () => AccessTools.Method(gui, "DoTextField",
+                            new[] { typeof(Rect), typeof(int), typeof(GUIContent), typeof(bool), typeof(int), typeof(GUIStyle), typeof(string), typeof(char) }),
+                        postfix: Own(nameof(TextFieldPostfix))),
+                },
+                new[]
+                {
+                    new Hook("GUI.Slider", "sliders are missing", HookReach.Control,
+                        () => AccessTools.Method(gui, "Slider",
+                            new[] { typeof(Rect), typeof(float), typeof(float), typeof(float), typeof(float), typeof(GUIStyle), typeof(GUIStyle), typeof(bool), typeof(int), typeof(GUIStyle) }),
+                        postfix: Own(nameof(SliderPostfix))),
+                },
+                new[]
+                {
+                    new Hook("GUI.DoButtonGrid", "button grids are missing", HookReach.Control,
+                        () => AccessTools.Method(gui, "DoButtonGrid"),
+                        postfix: Own(nameof(GridPostfix))),
+                },
+                new[]
+                {
+                    new Hook("GUI.DoRepeatButton", "hold-down buttons are missing", HookReach.Control,
+                        () => AccessTools.Method(gui, "DoRepeatButton"),
+                        postfix: Own(nameof(ButtonPostfix))),
+                },
+                new[]
+                {
+                    new Hook("GUILayoutUtility.BeginLayoutGroup", grouping, HookReach.Control,
+                        () => AccessTools.Method(util, "BeginLayoutGroup"),
+                        prefix: Own(nameof(BeginGroupPrefix))),
+                    new Hook("GUILayoutUtility.EndLayoutGroup", grouping, HookReach.Control,
+                        () => AccessTools.Method(util, "EndLayoutGroup"),
+                        prefix: Own(nameof(EndGroupPrefix))),
+                },
+                new[]
+                {
+                    new Hook("GUILayout.BeginHorizontal", "controls in a row are listed one under another", HookReach.Control,
+                        () => AccessTools.Method(layout, "BeginHorizontal", new[] { typeof(GUIContent), typeof(GUIStyle), typeof(GUILayoutOption[]) }),
+                        postfix: Own(nameof(HorizontalPostfix))),
+                },
+            };
         }
 
-        private static void Prefix(Harmony h, System.Reflection.MethodInfo m, string patch) =>
-            h.Patch(m, prefix: new HarmonyMethod(typeof(ImguiCapture), patch));
+        private static System.Reflection.MethodInfo Own(string patch) => AccessTools.Method(typeof(ImguiCapture), patch);
 
-        private static void Postfix(Harmony h, System.Reflection.MethodInfo m, string patch) =>
-            h.Patch(m, postfix: new HarmonyMethod(typeof(ImguiCapture), patch));
+        /// <returns>The hooks that did not fit this game's Unity.</returns>
+        internal static IReadOnlyList<Hook> Patch(Harmony harmony, Action<string> warn)
+        {
+            var groups = HookGroups();
+            var leftOut = new List<Hook>(HookSet.Apply(harmony, warn, groups[0]));
+            if (leftOut.Count > 0) return leftOut;
+            foreach (var group in groups.Skip(1)) leftOut.AddRange(HookSet.Apply(harmony, warn, group));
+            return leftOut;
+        }
 
         private static Window Get(int id)
         {
@@ -103,14 +175,14 @@ namespace Gonogo.KSP.GameWindows
             return w;
         }
 
-        public static void DoWindowPrefix(int id, Rect clientRect, GUI.WindowFunction func, GUIContent title)
+        public static void DoWindowPrefix(int __0, Rect __1, GUI.WindowFunction __2, GUIContent __3)
         {
-            var w = Get(id);
-            w.Title = title?.text ?? "";
-            w.Rect = clientRect;
+            var w = Get(__0);
+            w.Title = __3?.text ?? "";
+            w.Rect = __1;
             if (w.Owner.Length == 0)
             {
-                w.Owner = OwnerName(func);
+                w.Owner = OwnerName(__2);
             }
         }
 
@@ -126,13 +198,13 @@ namespace Gonogo.KSP.GameWindows
             return func.Method.DeclaringType?.FullName ?? func.Method.Name;
         }
 
-        public static void CallWindowPrefix(int id, out bool __state)
+        public static void CallWindowPrefix(int __1, out bool __state)
         {
             __state = false;
             var ev = Event.current;
             if (ev == null || ev.type != EventType.Repaint) return;
 
-            var w = Get(id);
+            var w = Get(__1);
             bool wasAway = w.LastSeenFrame < Time.frameCount - ClosedAfterFrames;
             w.LastSeenFrame = Time.frameCount;
             if (wasAway && !w.Tracked)
@@ -142,7 +214,7 @@ namespace Gonogo.KSP.GameWindows
                 {
                     w.Tracked = true;
                     w.OpenedBy = opener;
-                    GonogoLog.Info("game-windows", $"imgui window {id} '{w.Title}' ({w.Owner}) opened by {opener.Module}.{opener.Event} on part {opener.PartId}");
+                    GonogoLog.Info("game-windows", $"imgui window {__1} '{w.Title}' ({w.Owner}) opened by {opener.Module}.{opener.Event} on part {opener.PartId}");
                 }
             }
             if (!w.Tracked) return;
@@ -164,13 +236,13 @@ namespace Gonogo.KSP.GameWindows
             }
         }
 
-        public static void CallWindowPostfix(int id, bool __state)
+        public static void CallWindowPostfix(int __1, bool __state)
         {
             if (__state && Event.current != null)
             {
                 Event.current.type = EventType.Repaint;
             }
-            if (_recording != null && _recording.Id == id)
+            if (_recording != null && _recording.Id == __1)
             {
                 if (!__state)
                 {
@@ -238,10 +310,10 @@ namespace Gonogo.KSP.GameWindows
 
         private static bool _inDoLabel;
 
-        public static void DoLabelPrefix(GUIContent content)
+        public static void DoLabelPrefix(GUIContent __0)
         {
             _inDoLabel = true;
-            AddLabel(content);
+            AddLabel(__0);
         }
 
         private static void AddLabel(GUIContent content)
@@ -251,71 +323,71 @@ namespace Gonogo.KSP.GameWindows
 
         public static void DoLabelPostfix() => _inDoLabel = false;
 
-        public static void LabelPrefix(GUIContent content)
+        public static void LabelPrefix(GUIContent __1)
         {
             if (_inDoLabel) return;
-            AddLabel(content);
+            AddLabel(__1);
         }
 
-        public static void BoxPrefix(GUIContent content)
+        public static void BoxPrefix(GUIContent __1)
         {
-            var t = Text(content);
+            var t = Text(__1);
             if (t != null) AddControl("box", t, false);
         }
 
-        public static void ButtonPostfix(GUIContent content, ref bool __result)
+        public static void ButtonPostfix(GUIContent __1, ref bool __result)
         {
-            if (Text(content) == null && content?.image == null) return;
-            var node = AddControl("button", Text(content), true, content);
+            if (Text(__1) == null && __1?.image == null) return;
+            var node = AddControl("button", Text(__1), true, __1);
             if (node != null) node.Tone = node.Tone ?? ToneOf(GUI.backgroundColor);
             if (TakeDrive(node, out _)) __result = true;
         }
 
-        public static void TogglePostfix(bool value, GUIContent content, GUIStyle style, ref bool __result)
+        public static void TogglePostfix(bool __1, GUIContent __2, GUIStyle __3, ref bool __result)
         {
-            if (Text(content) == null && content?.image == null) return;
-            var node = AddControl("toggle", Text(content), true, content);
+            if (Text(__2) == null && __2?.image == null) return;
+            var node = AddControl("toggle", Text(__2), true, __2);
             if (node == null) return;
-            node.Bool = value;
-            if (style == GUI.skin.button || style.name.IndexOf("button", StringComparison.OrdinalIgnoreCase) >= 0) node.Variant = "button";
+            node.Bool = __1;
+            if (__3 == GUI.skin.button || __3.name.IndexOf("button", StringComparison.OrdinalIgnoreCase) >= 0) node.Variant = "button";
             if (TakeDrive(node, out var press)) __result = press.Bool;
         }
 
-        public static void TextFieldPostfix(GUIContent content, bool multiline)
+        public static void TextFieldPostfix(GUIContent __2, bool __3)
         {
-            var node = AddControl(multiline ? "textarea" : "textfield", content.text, false);
+            var node = AddControl(__3 ? "textarea" : "textfield", __2.text, false);
             if (node == null) return;
             if (TakeDrive(node, out var press))
             {
-                content.text = press.Text ?? "";
+                __2.text = press.Text ?? "";
                 GUI.changed = true;
             }
         }
 
-        public static void SliderPostfix(float value, float size, float start, float end, ref float __result)
+        public static void SliderPostfix(float __1, float __2, float __3, float __4, ref float __result)
         {
-            if (size != 0f) return;
+            if (__2 != 0f) return;
             var node = AddControl("slider", null, false);
             if (node == null) return;
-            node.Num = value;
-            node.Min = Math.Min(start, end);
-            node.Max = Math.Max(start, end);
+            node.Num = __1;
+            node.Min = Math.Min(__3, __4);
+            node.Max = Math.Max(__3, __4);
             if (TakeDrive(node, out var press)) __result = (float)press.Num;
         }
 
-        public static void GridPostfix(int selected, GUIContent[] contents, int xCount, ref int __result)
+        public static void GridPostfix(int __1, GUIContent[] __2, int __4, ref int __result)
         {
             var node = AddControl("grid", null, false);
             if (node == null) return;
-            node.Num = selected;
-            node.Columns = xCount;
-            node.Options = contents.Select(c => Text(c) ?? c.tooltip ?? c.image?.name ?? "").ToList();
+            node.Num = __1;
+            node.Columns = __4;
+            node.Options = __2.Select(c => Text(c) ?? c.tooltip ?? c.image?.name ?? "").ToList();
             if (TakeDrive(node, out var press)) __result = (int)press.Num;
         }
 
-        public static void BeginGroupPrefix(Type layoutType)
+        public static void BeginGroupPrefix(Type __2)
         {
-            var node = AddControl(layoutType.Name.Contains("Scroll") ? "scroll" : "group", null, false);
+            var node = AddControl(__2.Name.Contains("Scroll") ? "scroll" : "group", null, false);
             if (node == null) return;
             node.Dir = "v";
             Groups.Push(node);

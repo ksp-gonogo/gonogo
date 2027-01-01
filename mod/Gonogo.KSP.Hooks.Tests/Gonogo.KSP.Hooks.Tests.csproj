@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Separate from Gonogo.KSP.Tests because these tests patch real methods, which the game's own
+       0Harmony cannot do on a modern runtime. The NuGet Harmony here has the same assembly name as
+       the installed one that suite reads, so one project cannot hold both. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <IsPackable>false</IsPackable>
+    <KspManagedAvailable Condition="Exists('$(KspManaged)\Assembly-CSharp.dll') And Exists('$(KspManaged)\UnityEngine.IMGUIModule.dll') And Exists('$(KspManaged)\UnityEngine.UI.dll')">true</KspManagedAvailable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Lib.Harmony" Version="2.4.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sitrep.Host\Sitrep.Host.csproj" />
+    <Compile Include="..\Gonogo.KSP\GameWindows\HookSet.cs" />
+    <Compile Include="..\Gonogo.KSP\GameWindows\GameWindowHealth.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(KspManagedAvailable)' == 'true'">
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(KspManaged)\Assembly-CSharp.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(KspManaged)\UnityEngine.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(KspManaged)\UnityEngine.CoreModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(KspManaged)\UnityEngine.IMGUIModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(KspManaged)\UnityEngine.UI.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(KspManaged)\UnityEngine.UIModule.dll</HintPath>
+    </Reference>
+    <Compile Include="..\Gonogo.KSP\GameWindows\CapturedNode.cs" />
+    <Compile Include="..\Gonogo.KSP\GameWindows\ImguiCapture.cs" />
+    <Compile Include="..\Gonogo.KSP\GameWindows\OpenerWatch.cs" />
+    <Compile Include="..\Gonogo.KSP\GameWindows\UguiCapture.cs" />
+    <Compile Include="..\Gonogo.KSP\GameWindows\WindowOwnership.cs" />
+    <Compile Include="..\Gonogo.KSP\GonogoLog.cs" />
+    <Compile Include="..\Gonogo.KSP\MainThreadLog.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="GameHookTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
+  </ItemGroup>
+
+  <Target Name="WarnIfKspMissing" BeforeTargets="Build" Condition="'$(KspManagedAvailable)' != 'true'">
+    <Warning Text="KSP reference assemblies not found at $(KspManaged): GameHookTests SKIPPED, so nothing is checking the game window hooks against the game's own Unity." />
+  </Target>
+
+</Project>

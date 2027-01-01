@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using HarmonyLib;
 using Sitrep.Contract;
 using UnityEngine;
@@ -18,12 +19,20 @@ namespace Gonogo.KSP.GameWindows
         private static WindowOpenedBy? _opener;
         private static int _untilFrame;
 
-        internal static void Patch(Harmony harmony)
+        /// <returns>The hooks that did not fit this game.</returns>
+        internal static IReadOnlyList<Hook> Patch(Harmony harmony, Action<string> warn)
         {
-            var type = typeof(BaseEvent);
-            var pre = new HarmonyMethod(typeof(OpenerWatch), nameof(InvokePrefix));
-            harmony.Patch(AccessTools.Method(type, "Invoke", new System.Type[0]), prefix: pre);
-            harmony.Patch(AccessTools.Method(type, "Invoke", new[] { typeof(BaseEventDetails) }), prefix: pre);
+            var prefix = AccessTools.Method(typeof(OpenerWatch), nameof(InvokePrefix));
+            Hook Invoke(string name, params Type[] arguments) => new Hook(
+                name,
+                "windows opened by some part menu buttons are not mirrored",
+                HookReach.SomeOpeners,
+                () => AccessTools.Method(typeof(BaseEvent), "Invoke", arguments),
+                prefix: prefix);
+
+            var leftOut = new List<Hook>(HookSet.Apply(harmony, warn, Invoke("BaseEvent.Invoke()")));
+            leftOut.AddRange(HookSet.Apply(harmony, warn, Invoke("BaseEvent.Invoke(BaseEventDetails)", typeof(BaseEventDetails))));
+            return leftOut;
         }
 
         /// <summary>

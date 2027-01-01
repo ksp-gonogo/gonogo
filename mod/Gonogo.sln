@@ -49,6 +49,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sitrep.LoadProbe", "Sitrep.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sitrep.LoadProbe.Tests", "Sitrep.LoadProbe.Tests\Sitrep.LoadProbe.Tests.csproj", "{3857CD9F-50BC-4D56-A1BE-60188A52DCD9}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gonogo.KSP.Hooks.Tests", "Gonogo.KSP.Hooks.Tests\Gonogo.KSP.Hooks.Tests.csproj", "{CC027ADD-98E9-45AA-B25F-97B09CBDF260}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -335,6 +337,18 @@ Global
 		{3857CD9F-50BC-4D56-A1BE-60188A52DCD9}.Release|x64.Build.0 = Release|Any CPU
 		{3857CD9F-50BC-4D56-A1BE-60188A52DCD9}.Release|x86.ActiveCfg = Release|Any CPU
 		{3857CD9F-50BC-4D56-A1BE-60188A52DCD9}.Release|x86.Build.0 = Release|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Debug|x64.Build.0 = Debug|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Debug|x86.Build.0 = Debug|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Release|x64.ActiveCfg = Release|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Release|x64.Build.0 = Release|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Release|x86.ActiveCfg = Release|Any CPU
+		{CC027ADD-98E9-45AA-B25F-97B09CBDF260}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
