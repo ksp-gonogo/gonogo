@@ -68,6 +68,7 @@ import { surfaceGravityOf } from "./seaSurface";
 import { siteQuestion, surveyedLanding, useSiteSurvey } from "./siteSurvey";
 import { terrainAheadOf } from "./terrainAhead";
 import { useDescentRecord } from "./useDescentRecord";
+import { useOnlySighted } from "./useOnlySighted";
 import { useOrbitImpactSeconds } from "./useOrbitImpact";
 import {
   runLandingAltitude,
@@ -443,9 +444,11 @@ export function useLandingModel(): LandingModel {
   );
 
   // Gated on the situation, not the impact figure, since a grounded vessel can report a residual altitude; `landedAt` is the direct signal.
-  const landed =
-    surface?.landedAt != null || isGroundedSituation(identity?.situation);
   const onPad = identity?.situation === Situation.PreLaunch;
+  const onlySighted = useOnlySighted(identity?.vesselId);
+  const landed =
+    surface?.landedAt != null ||
+    (isGroundedSituation(identity?.situation) && (onPad || !onlySighted));
   const splashed = isSplashedSituation(identity?.situation);
   const burning = isBurning(propulsionReading);
   /*
