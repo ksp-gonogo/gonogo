@@ -5,7 +5,7 @@ import {
 } from "@ksp-gonogo/core";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import type { ReactElement, ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fbwLit, fbwSide } from "../test/fbwSwitch";
 import { isDisabled } from "../test/isDisabled";
 import {
@@ -22,6 +22,7 @@ import { NavballComponent } from "./index";
  */
 
 afterEach(() => {
+  vi.useRealTimers();
   clearActionHandlers();
 });
 
@@ -309,5 +310,113 @@ describe("Navball renews the mod's lease on the override it armed", () => {
     expect(seen.filter((c) => c === "vessel.control.holdFlyByWire")).toEqual(
       holds,
     );
+  });
+});
+
+describe("Navball keeps the lease alive while the arm is still travelling", () => {
+  const STEP_MS = 500;
+  const LEASE_MS = 5000;
+  /** One way to the craft, so an arm is answered twice this long after the press. */
+  const ONE_WAY_S = 38;
+
+  /** Arms with the answer held, and records when each renewal leaves. */
+  function armFromHome(instanceId: string, reply: unknown = { success: true }) {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const fixture = setupStreamFixture({
+      pinnedUt: 0,
+      suspendFrames: true,
+    });
+    fixture.transport.setCommandHandler(() => reply);
+    const view = navball(instanceId, fixture.Provider);
+    act(() => {
+      fixture.emit("comms.delay", { oneWaySeconds: ONE_WAY_S });
+      fixture.emit("vessel.comms", { controlState: 4 });
+    });
+    identity(fixture, "craft-a");
+    fixture.transport.holdCommands();
+    press(instanceId, "arm-fbw");
+
+    let elapsed = 0;
+    const sentAt: number[] = [];
+    const holds = () =>
+      fixture.transport.sentCommands.filter(
+        (c) => c.command === "vessel.control.holdFlyByWire",
+      ).length;
+    /** Runs the console on, noting the time of each renewal. */
+    const run = async (seconds: number) => {
+      for (let ms = 0; ms < seconds * 1000; ms += STEP_MS) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(STEP_MS);
+        });
+        elapsed += STEP_MS;
+        while (sentAt.length < holds()) sentAt.push(elapsed);
+      }
+    };
+    return { fixture, view, run, holds, sentAt };
+  }
+
+  it("renews from the press with no gap as long as the lease, through the whole round trip and on", async () => {
+    const { fixture, run, sentAt } = armFromHome("fbw-far");
+    await run(2 * ONE_WAY_S);
+    await act(async () => fixture.transport.answerHeldCommands());
+    await run(10);
+
+    // The arm leaves at 0, and every renewal takes as long as the arm to arrive.
+    const times = [0, ...sentAt, (2 * ONE_WAY_S + 10) * 1000];
+    const widest = Math.max(
+      ...times.slice(1).map((at, i) => at - (times[i] ?? 0)),
+    );
+    expect(widest).toBeLessThan(LEASE_MS);
+  });
+
+  it("stops renewing on a disarm pressed while the arm travels", async () => {
+    const { run, holds } = armFromHome("fbw-far-disarm");
+    await run(10);
+    expect(holds()).toBeGreaterThan(0);
+    press("fbw-far-disarm", "disarm-fbw");
+    const before = holds();
+    await run(10);
+    expect(holds()).toBe(before);
+  });
+
+  it("stops renewing once the arm is refused, and never renews an override armed by another console", async () => {
+    const { fixture, run, holds } = armFromHome("fbw-far-refused", {
+      success: false,
+      errorCode: 9,
+      detail: "the vessel is not controllable",
+    });
+    await run(10);
+    expect(holds()).toBeGreaterThan(0);
+    await act(async () => fixture.transport.answerHeldCommands());
+    expect(document.body.textContent).toContain("Arm FBW refused");
+    const before = holds();
+    await run(10);
+    act(() => {
+      fixture.emit("vessel.control", { flyByWire: true });
+    });
+    expect(fbwLit()).toBe("ARMED");
+    await run(10);
+    expect(holds()).toBe(before);
+  });
+
+  it("stops renewing on a craft switch while the arm travels", async () => {
+    const { fixture, run, holds } = armFromHome("fbw-far-switch");
+    await run(10);
+    expect(holds()).toBeGreaterThan(0);
+    identity(fixture, "craft-b");
+    expect(fbwLit()).toBe("OFF");
+    const before = holds();
+    await run(10);
+    expect(holds()).toBe(before);
+  });
+
+  it("stops renewing when the widget goes while the arm travels", async () => {
+    const { view, run, holds } = armFromHome("fbw-far-unmount");
+    await run(10);
+    expect(holds()).toBeGreaterThan(0);
+    view.unmount();
+    const before = holds();
+    await run(10);
+    expect(holds()).toBe(before);
   });
 });

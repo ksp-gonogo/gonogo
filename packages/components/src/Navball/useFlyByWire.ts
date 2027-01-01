@@ -30,8 +30,11 @@ type Settled = "unread" | "off" | "armed" | "unconfirmed";
  * the state once no command is travelling. That is what a page reload relies
  * on, since the reload loses the command outcomes and the unmount disarm never
  * ran. The mod drops the override when the reported craft changes, so a new
- * `vesselId` reads as off. It disarms on unmount, and while armed it renews the
- * mod's lease on the override so a page that dies does not leave it armed.
+ * `vesselId` reads as off. It disarms on unmount, and from the arm press on it
+ * renews the mod's lease on the override, so a page that dies does not leave it
+ * armed. A renewal takes as long as the arm to reach the craft, so one sent
+ * only after the arm is answered would arrive a round trip too late; the mod
+ * ignores one that finds nothing armed.
  */
 export function useFlyByWire(
   vesselId: string | undefined,
@@ -77,7 +80,10 @@ export function useFlyByWire(
 
   const holdSend = holdCmd.dangerouslySendWithoutInput;
   const holding =
-    armedHere && (fbwState === "armed" || fbwState === "unconfirmed");
+    armedHere &&
+    (fbwState === "arming" ||
+      fbwState === "armed" ||
+      fbwState === "unconfirmed");
   useEffect(() => {
     if (!holding) return;
     const timer = setInterval(() => {
@@ -115,6 +121,10 @@ export function useFlyByWire(
     // A refusal or a failed send left the craft as it was; only a loss leaves it unknown.
     if (classifyCommandRejection(err).kind === "lost") {
       settled.current = "unconfirmed";
+    }
+    // Nothing is armed, so a later armed readback is another console's and is not renewed here.
+    if (settled.current === "off" || settled.current === "unread") {
+      setArmedHere(false);
     }
     setFbwState(settled.current);
   };
