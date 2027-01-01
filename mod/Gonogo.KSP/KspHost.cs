@@ -7146,8 +7146,15 @@ namespace Gonogo.KSP
         private static readonly StandingContracts<Dictionary<string, object?>> ContractBoard =
             new StandingContracts<Dictionary<string, object?>>();
 
-        private static Dictionary<string, object?>? BuildCareerContracts() =>
-            ContractBoard.Answer(ContractSystem.loaded, HighLogic.SaveFolder ?? "", Planetarium.GetUniversalTime(), ReadCareerContracts);
+        private static readonly System.Reflection.FieldInfo? ContractVersion = typeof(ContractSystem).GetField(
+            ContractLoad.VersionField, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        private static Dictionary<string, object?>? BuildCareerContracts()
+        {
+            var system = ContractSystem.Instance;
+            var version = system == null ? null : ContractVersion?.GetValue(system) as string;
+            return ContractBoard.Answer(ContractLoad.Finished(ContractSystem.loaded, version), HighLogic.SaveFolder ?? "", Planetarium.GetUniversalTime(), ReadCareerContracts);
+        }
 
         /// <summary>
         /// Active + offered contracts (title/agent/rewards/advance/deadline/

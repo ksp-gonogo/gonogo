@@ -86,6 +86,8 @@
     <Compile Include="..\Gonogo.KSP\RecentCrashWindow.cs" />
     <Compile Include="..\Gonogo.KSP\TidalLock.cs" />
     <Compile Include="..\Gonogo.KSP\StandingContracts.cs" />
+    <Compile Include="..\Gonogo.KSP\ContractLoad.cs" />
+    <Compile Remove="ContractLoadVersionFieldTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
     <Compile Include="..\Gonogo.KSP\BoardedVessels.cs" />
     <Compile Include="..\Gonogo.KSP\JoinedVessels.cs" />
     <Compile Include="..\Gonogo.KSP\Breakaways.cs" />
