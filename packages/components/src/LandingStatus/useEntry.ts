@@ -175,7 +175,16 @@ export function useEntry(
         : undefined,
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `heardUt` and `partsNow` change when the store holds another sample, which is when what it holds must be read again
+  /* A screen that joined partway is sent the older samples later, with nothing newer to announce them. */
+  const oldestHeld = useFrameSelect(() =>
+    shown && store
+      ? KEPT_TOPICS.map(
+          (topic) => store.getTimeline(topic).earliest()?.validAt,
+        ).join()
+      : undefined,
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `heardUt`, `partsNow` and `oldestHeld` change when the store holds another sample, which is when what it holds must be read again
   const received = useMemo(() => {
     if (!shown || !store) return undefined;
     const from = viewUt - KEPT_SECONDS;
@@ -190,7 +199,16 @@ export function useEntry(
       parts: read("vessel.parts"),
       landing: read("vessel.landing"),
     };
-  }, [shown, store, heardUt, partsNow, airDepth, vesselId, timeline]);
+  }, [
+    shown,
+    store,
+    heardUt,
+    partsNow,
+    oldestHeld,
+    airDepth,
+    vesselId,
+    timeline,
+  ]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `viewUt` stands in only until a first sample is held, so a new frame alone draws no new path
   const path = useMemo((): EntryPath | undefined => {

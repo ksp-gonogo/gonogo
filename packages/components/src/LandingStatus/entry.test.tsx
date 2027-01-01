@@ -8,6 +8,7 @@ import {
   runFromRelay,
   setLiveRun,
 } from "@ksp-gonogo/sitrep-sdk/spine";
+import { makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, cleanup, render } from "@ksp-gonogo/test-utils";
 import {
   expectNoA11yViolations,
@@ -154,6 +155,67 @@ describe("LandingStatus through an entry", () => {
       expect(text).toMatch(/Chutes part open.*ago/s);
       cleanup();
     }
+  });
+
+  it("shows the peaks that went by before the screen joined, once the main screen sends them", async () => {
+    const scene = entryScene(KERBIN, { at: PART + 5 });
+    const joined = scene.ut - 2;
+    const stream = setupStreamFixture({
+      pinnedUt: scene.ut,
+      suspendFrames: true,
+    });
+    let answer = () => {};
+    const answered = new Promise<void>((done) => {
+      answer = done;
+    });
+    stream.store.setHistorySource({
+      request: async (topic, fromUt, toUt) => {
+        await answered;
+        return scene.emits
+          .filter(
+            (e) =>
+              e.channel === topic &&
+              e.at >= fromUt &&
+              e.at <= toUt &&
+              e.at < joined,
+          )
+          .map((e, seq) => ({
+            validAt: e.at,
+            epoch: 0,
+            payload: e.value,
+            meta: makeMeta({ validAt: e.at, seq }),
+          }));
+      },
+    });
+    setLiveRun(runFromRelay(scene.run));
+    render(
+      <stream.Provider>
+        <DashboardItemContext.Provider value={{ instanceId: "land-entry" }}>
+          <WidgetContributions Widget={LandingStatusComponent}>
+            <LandingStatusComponent config={{}} id="land-entry" w={14} h={24} />
+          </WidgetContributions>
+        </DashboardItemContext.Provider>
+      </stream.Provider>,
+    );
+    await flushResizeObservers();
+    const newest = new Map(scene.emits.map((e) => [e.channel, e]));
+    act(() => {
+      for (const e of scene.emits)
+        if (e.at >= joined || newest.get(e.channel) === e)
+          stream.transport.emit(e.channel, e.value, { validAt: e.at });
+      stream.emitFrame();
+    });
+    await flushResizeObservers();
+    expect(visibleText()).not.toMatch(/Peak heat[^—]*of limit/);
+
+    await act(async () => {
+      answer();
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    act(() => stream.emitFrame());
+    await flushResizeObservers();
+    expect(visibleText()).toMatch(/Peak heat.*Heat Shield.*of limit · .*ago/s);
+    expect(visibleText()).toMatch(/Entry load\s*[\d.]+.*at \d+\s*km · .*ago/s);
   });
 
   it("has no parachute rows on a craft without any", async () => {
