@@ -9,6 +9,7 @@ import {
   VELOCITY_LOOKAHEAD_S,
   VELOCITY_MAX_SHARE,
 } from "./craftMarks";
+import { rememberGround } from "./landedSideView";
 import { roundedHeight } from "./readouts";
 import { SIDE_VIEW_CELLS, type SideView, sideView } from "./sideView";
 import { siteWorthPlotting } from "./siteGate";
@@ -119,6 +120,11 @@ export function sideViewBuilder(
     const ground = kept?.ground;
     if (!ground) return null;
     const { x0, x1, y0, y1 } = ground.view.frame;
+    const craft = craftLayers(inputs, aglMeters, ground, craftOver(ground));
+    rememberGround(craft, ({ east, north }) => {
+      const at = ground.view.project(ground.scene.groundAt(east, north));
+      return at.x >= x0 && at.x <= x1 && at.y >= y0 && at.y <= y1 ? at : null;
+    });
     return {
       subject: "landing-cross-section",
       title: `Side view, looking ${bearingLabel(ground.headingDeg - 90)}`,
@@ -129,10 +135,7 @@ export function sideViewBuilder(
         yDomain: [y0, y1],
         yUnit: "m",
       },
-      layers: [
-        ...ground.layers,
-        ...craftLayers(inputs, aglMeters, ground, craftOver(ground)),
-      ],
+      layers: [...ground.layers, ...craft],
     };
   };
 }

@@ -18,6 +18,7 @@ import {
 } from "../test/widgetDomSnapshot";
 import mun from "./__fixtures__/final-approach-mun.json";
 import { CHANGE_MS } from "./ChangingPlots";
+import { VESSEL_REST_PX } from "./craftMarks";
 import { LandingStatusComponent } from "./index";
 import { GATHER_MS, SETTLED_MS } from "./useViewChange";
 
@@ -334,6 +335,139 @@ describe("how many plots Landing Status shows", () => {
       await on.settle(NO_READING, { staleness: Staleness.Held });
       expect(on.plots()).toEqual(OURS);
       expect(on.heldPlots()).toBe(OURS.length);
+    });
+  });
+
+  describe("the side view once the craft is down", () => {
+    const SITE = DESCENT["vessel.landing"] as {
+      predictedLongitude: number;
+      siteHeights: number[];
+      groundTrackElevations: number[];
+    };
+    const LOW = at(20);
+    /** Down at the predicted site, or `east` degrees along from it. */
+    const down = (situation: number, east = 0): Topics => ({
+      ...NO_READING,
+      ...at(1, { ...STILL, longitude: SITE.predictedLongitude + east }),
+      ...WITH("vessel.identity", { situation }),
+    });
+    const sea = (heights: number[]) => heights.map(() => -60);
+    const SEA: Topics = {
+      "trackingStation.bodies": {
+        bodies: (
+          DESCENT["trackingStation.bodies"] as { bodies: object[] }
+        ).bodies.map((body) => ({ ...body, hasOcean: true })),
+      },
+    };
+    const OVER_SEA: Topics = {
+      ...SEA,
+      ...LOW,
+      ...WITH("vessel.landing", {
+        siteHeights: sea(SITE.siteHeights),
+        groundTrackElevations: sea(SITE.groundTrackElevations),
+      }),
+    };
+    const IN_FLIGHT = [
+      "sight",
+      "drift",
+      "velocity",
+      "burn",
+      "descent-rate",
+      "ground-speed",
+      "site-angle",
+    ];
+    const side = (on: Awaited<ReturnType<typeof open>>) => {
+      const layer = (id: string) =>
+        on.container.querySelector(
+          `[data-plot-subject="landing-cross-section"] [data-plot-layer="${id}"]`,
+        );
+      return {
+        has: (ids: string[]) => ids.filter((id) => layer(id) !== null),
+        /** Where the craft's mark and the middle of the site's are drawn. */
+        marks: () => {
+          const numbers = (text: string | null | undefined) =>
+            (text?.match(/-?[\d.]+/g) ?? []).map(Number);
+          const [x, y] = numbers(
+            layer("vessel")
+              ?.querySelector("[data-vessel-mark]")
+              ?.getAttribute("transform"),
+          );
+          const [x0, y0, x1] = numbers(layer("site")?.getAttribute("d"));
+          return { craft: { x, y }, site: { x: (x0 + x1) / 2, y: y0 } };
+        },
+      };
+    };
+
+    it("stands the craft on the ground with nothing of its fall about it", async () => {
+      const on = await open(LOW);
+      expect(side(on).has(IN_FLIGHT)).toEqual(IN_FLIGHT);
+      await on.settle(down(0));
+      expect(side(on).has(IN_FLIGHT)).toEqual([]);
+      const ground = ["terrain", "landing-zone", "site"];
+      expect(side(on).has(ground)).toEqual(ground);
+      const said = on.cell("landing-cross-section")?.textContent;
+      expect(said).toContain("090°");
+      expect(said).toContain("270°");
+      expect(said).not.toMatch(/m\/s|down/);
+      const { craft, site } = side(on).marks();
+      expect(craft.x).toBeCloseTo(site.x);
+      expect(craft.y).toBeCloseTo(site.y - VESSEL_REST_PX);
+    });
+
+    it("stands it where it came down, not where it was predicted to", async () => {
+      const on = await open(LOW);
+      await on.settle(down(0, 0.001));
+      const { craft, site } = side(on).marks();
+      expect(craft.x).toBeGreaterThan(site.x + 1);
+    });
+
+    it("draws no craft where it came down off the picture", async () => {
+      const on = await open(LOW);
+      await on.settle(down(0, 0.5));
+      expect(side(on).has(["terrain", "vessel"])).toEqual(["terrain"]);
+    });
+
+    it("keeps the last picture as it was after a crash", async () => {
+      const on = await open(LOW);
+      await on.settle({
+        ...down(0),
+        "crash.hasRecent": { recent: true },
+        "crash.lastCrash": {
+          ut: 12,
+          vesselId: "synthetic-lander",
+          vesselName: "Synthetic Lander",
+          vesselType: "Lander",
+          body: "Mun",
+          eventKind: "Crash",
+          what: "Mun",
+          situation: "FLYING",
+          latitude: 0,
+          longitude: SITE.predictedLongitude,
+          altitude: 121,
+          partsLost: [{ partName: "fuelTank" }],
+          kerbalsKilled: [],
+          crewAboard: [],
+          flightStats: {
+            highestAltitude: 6000,
+            highestSpeedOverLand: 84,
+            highestGee: 3,
+            groundDistance: 0,
+          },
+        },
+      });
+      expect(on.container.textContent).toContain("CRASHED");
+      expect(side(on).has(["sight", "descent-rate", "vessel"])).toHaveLength(3);
+    });
+
+    it("stands a splashed craft on the sea the same way", async () => {
+      const on = await open(OVER_SEA);
+      expect(side(on).has(["velocity", "descent-rate"])).toHaveLength(2);
+      await on.settle({ ...SEA, ...down(1) });
+      expect(side(on).has(IN_FLIGHT)).toEqual([]);
+      expect(side(on).has(["ground", "site"])).toHaveLength(2);
+      const { craft, site } = side(on).marks();
+      expect(craft.x).toBeCloseTo(site.x);
+      expect(craft.y).toBeCloseTo(site.y - VESSEL_REST_PX);
     });
   });
 

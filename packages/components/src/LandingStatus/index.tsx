@@ -75,6 +75,7 @@ import "./crossSectionPlot";
 import "./vesselViewPlot";
 import "./touchdownReticlePlot";
 import { landedProfile } from "./descentLayers";
+import { landedSideView } from "./landedSideView";
 import { useLandingEssentials } from "./useLandingEssentials";
 
 export type { FlightReading } from "./CarriedAltitude";
@@ -301,14 +302,28 @@ function LiveLandingStatus({
   );
   const { view } = standing;
   const entry = view === "entry" ? wanted.entry : undefined;
-  // The speed it touched down at is a figure only this widget holds, so it is written on the plot here.
+  // What only this widget knows of a craft that is down is drawn on its last pictures here: the speed it touched down at, and where it stands. A crash keeps the side view where contact ended.
   const pictures = new Map(
-    [...kept.pictures].map(([subject, plot]) => [
-      subject,
-      subject === PROFILE_SUBJECT && landed
-        ? { ...plot, layers: landedProfile(plot.layers, model.touchdownSpeed) }
-        : plot,
-    ]),
+    [...kept.pictures].map(([subject, plot]) => {
+      if (!landed) return [subject, plot];
+      if (subject === PROFILE_SUBJECT)
+        return [
+          subject,
+          {
+            ...plot,
+            layers: landedProfile(plot.layers, model.touchdownSpeed),
+          },
+        ];
+      if (subject === SIDE_SUBJECT && crash === undefined)
+        return [
+          subject,
+          {
+            ...plot,
+            layers: landedSideView(plot, kept.craftFrom.get(subject)),
+          },
+        ];
+      return [subject, plot];
+    }),
   );
   const plots = standing.plots.flatMap(
     (subject) => pictures.get(subject) ?? [],

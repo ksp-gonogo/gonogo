@@ -23,6 +23,7 @@ import {
 import { alongTrack, crashImpactOf } from "./crashImpact";
 import { greatCircle } from "./geo";
 import { elevationAt, groundPoints } from "./groundStrip";
+import { rememberGround } from "./landedSideView";
 import { surfaceGravityOf, surfaceMeters } from "./seaSurface";
 import { sideViewBuilder } from "./sideViewPlot";
 import { siteWorthPlotting } from "./siteGate";
@@ -98,6 +99,8 @@ const EDGE_PADDING = 1.5;
 const EDGE_HOLD = 0.92;
 
 export interface CrossSectionInputs {
+  /** The way the strip is cut, degrees clockwise from north; due east when omitted. */
+  trackBearingDeg?: number;
   /** Distance of each ground sample along the track from beneath the vessel, metres, ascending. */
   groundDistances: readonly number[] | null;
   /** Terrain elevation at each ground sample, metres. */
@@ -534,6 +537,14 @@ export function buildCrossSectionPlot(
     });
   }
 
+  const track = ((inputs.trackBearingDeg ?? DUE_EAST_DEG) * Math.PI) / 180;
+  rememberGround(layers, ({ east, north }) => {
+    const x = east * Math.sin(track) + north * Math.cos(track);
+    return x >= Math.max(xLo, first.x) && x <= Math.min(xHi, last.x)
+      ? { x, y: elevationAt(strip, x + drift) }
+      : null;
+  });
+
   return {
     subject: "landing-cross-section",
     title: "Cross-section",
@@ -732,6 +743,7 @@ CORE_UPLINK_CLIENT.registerContribution({
                 alongMeters: alongTrack(impact, trackBearingDeg),
                 elevationAsl: impact.altitudeAsl,
               },
+        trackBearingDeg,
         groundDistances:
           landing?.groundTrackDistances?.map((d) => d.magnitude) ?? null,
         groundElevations:

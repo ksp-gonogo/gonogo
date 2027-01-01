@@ -7,6 +7,7 @@ import { lastValue } from "../shared/drawnFrom";
 import { bodyAtIndex } from "../shared/streamBody";
 import { useTrajectoryKind } from "../shared/useTrajectoryKind";
 import { greatCircle } from "./geo";
+import type { FromSite } from "./landedSideView";
 import type { LandingModel, SurfacePoint } from "./useLandingModel";
 
 /** How far a craft may climb above its height at the last landing reading before the pictures of that descent go. */
@@ -56,6 +57,8 @@ export interface KeptPlots {
   plots: readonly MergedPlot[];
   /** The last picture of every plot of the flight, one that is leaving the screen included. */
   pictures: ReadonlyMap<string, MergedPlot>;
+  /** Where the craft is now about the site each picture shows, for those whose site and craft are both known. */
+  craftFrom: ReadonlyMap<string, FromSite>;
 }
 
 /**
@@ -134,6 +137,32 @@ export function useKeptPlots(
     flight: before?.flight ?? flight,
     plots: [...pictures.values()].flatMap((p) => (p.over ? [] : [p.plot])),
     pictures: new Map([...pictures].map(([subject, p]) => [subject, p.plot])),
+    craftFrom: new Map(
+      [...pictures].flatMap(([subject, { ground }]) => {
+        const at = fromSite(ground?.site, model.craftAt, radius);
+        return at ? [[subject, at] as const] : [];
+      }),
+    ),
+  };
+}
+
+function fromSite(
+  site: SurfacePoint | undefined,
+  craft: SurfacePoint | undefined,
+  radius: number | undefined,
+): FromSite | undefined {
+  if (!site || !craft || radius === undefined) return undefined;
+  const { distanceMeters, bearingDeg } = greatCircle(
+    site.latitude,
+    site.longitude,
+    craft.latitude,
+    craft.longitude,
+    radius,
+  );
+  const bearing = (bearingDeg * Math.PI) / 180;
+  return {
+    east: distanceMeters * Math.sin(bearing),
+    north: distanceMeters * Math.cos(bearing),
   };
 }
 
