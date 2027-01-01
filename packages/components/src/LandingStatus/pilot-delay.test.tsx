@@ -9,6 +9,7 @@ import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import {
+  flushResizeObservers,
   installSizedResizeObserver,
   WidgetContributions,
 } from "../test/widgetDomSnapshot";
@@ -110,6 +111,7 @@ describe("LandingStatus: the round trip is the one from where the screen stands"
         centres: [{ id: "ground:Woomera", oneWaySeconds: 2 }],
       });
     });
+    await flushResizeObservers();
     return () => visibleText(view.container);
   }
 

@@ -186,6 +186,10 @@ describe("LandingStatus once a predicted landing has passed with no newer readin
       stream.scrubTo(READ_AT + after);
     });
     await flushResizeObservers();
+    /* The store draws once more on the browser's next frame. */
+    await act(async () => {
+      await new Promise((done) => requestAnimationFrame(done));
+    });
     return visibleText(container);
   }
 
