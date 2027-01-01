@@ -9,7 +9,7 @@ import {
   entryHeight,
   entryProfile,
   type PlotSize,
-  wayDown,
+  trajectory,
 } from "./entryLayers";
 
 const KERBIN = FLIGHTS.kerbin;
@@ -80,7 +80,7 @@ describe("what the plots of an entry draw", () => {
           const drawing = drawingAt(flown, { at: end * share });
           for (const [plotName, plot] of [
             ["profile", entryProfile(drawing, size)],
-            ["way", wayDown(drawing, size)],
+            ["trajectory", trajectory(drawing, size)],
           ] as const)
             if (plot)
               for (const id of touching(plot, size))
@@ -125,7 +125,7 @@ describe("what the plots of an entry draw", () => {
     expect(ids(entryProfile(drawing, SIZES[0]))).toContain("flown");
     for (const plot of [
       entryProfile(drawing, SIZES[0]),
-      wayDown(drawing, SIZES[0]),
+      trajectory(drawing, SIZES[0]),
     ])
       for (const id of [
         "trace-estimate",
@@ -158,7 +158,7 @@ describe("what the plots of an entry draw", () => {
 
   it("gives a craft that skips back out no touchdown", () => {
     const drawing = drawingAt(FLIGHTS.skip, { at: 5 });
-    expect(ids(wayDown(drawing, SIZES[0]))).not.toContain("to-touchdown");
+    expect(ids(trajectory(drawing, SIZES[0]))).not.toContain("to-touchdown");
     expect(ids(entryProfile(drawing, SIZES[0]))).not.toContain("touchdown");
   });
 });

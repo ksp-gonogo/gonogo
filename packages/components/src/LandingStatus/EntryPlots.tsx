@@ -12,11 +12,11 @@ import {
   type EntryDrawing,
   type EntryPlot,
   entryProfile,
-  wayDown,
+  trajectory,
 } from "./entryLayers";
 
 /** The heading of the plot of height against distance. */
-export const WAY_DOWN_TITLE = "Way down";
+export const TRAJECTORY_TITLE = "Trajectory";
 
 /** The height of a plot's heading row and the gap under it, as the plot board has them. */
 const HEADING_PX = 17;
@@ -24,11 +24,11 @@ const GAP_PX = 8;
 
 /** Each plot's height against its width where nothing limits it. */
 const PROFILE_ASPECT = 0.61;
-const WAY_DOWN_ASPECT = 0.34;
+const TRAJECTORY_ASPECT = 0.34;
 
-/** The least height each is drawn at. Where the two do not fit at it, the way down goes and the profile takes the room. */
+/** The least height each is drawn at. Where the two do not fit at it, the trajectory goes and the profile takes the room. */
 const PROFILE_LEAST_PX = 130;
-const WAY_DOWN_LEAST_PX = 80;
+const TRAJECTORY_LEAST_PX = 80;
 
 /** The room under the plots the site's own line takes, then the entry's heading, one of its rows, and the second line a long part name gives the first of them. */
 const SITE_LINE_PX = 90;
@@ -42,7 +42,7 @@ const SHRUNK_LEAST = 0.8;
 /** The room left for the plots once `rows` rows are in view under them, or the whole of it where that would leave the plots too small. */
 export function roomAbove(rows: number, width: number, room: number): number {
   const wanted =
-    width * (PROFILE_ASPECT + WAY_DOWN_ASPECT) +
+    width * (PROFILE_ASPECT + TRAJECTORY_ASPECT) +
     2 * (HEADING_PX + GAP_PX) +
     GAP_PX;
   const left =
@@ -50,24 +50,24 @@ export function roomAbove(rows: number, width: number, room: number): number {
   return left >= wanted * SHRUNK_LEAST ? left : room;
 }
 
-/** The heights of the two plots in a room `room` px tall, the way down left out where it has none. */
+/** The heights of the two plots in a room `room` px tall, the trajectory left out where it has none. */
 export function entryHeights(
   width: number,
   room: number | undefined,
-): { profile: number; wayDown?: number } {
+): { profile: number; trajectory?: number } {
   const wanted = {
     profile: width * PROFILE_ASPECT,
-    way: width * WAY_DOWN_ASPECT,
+    trajectory: width * TRAJECTORY_ASPECT,
   };
   if (room === undefined)
-    return { profile: wanted.profile, wayDown: wanted.way };
+    return { profile: wanted.profile, trajectory: wanted.trajectory };
   const band = HEADING_PX + GAP_PX;
   const both = room - 2 * band - GAP_PX;
-  const share = Math.min(1, both / (wanted.profile + wanted.way));
+  const share = Math.min(1, both / (wanted.profile + wanted.trajectory));
   const profile = wanted.profile * share;
-  const way = wanted.way * share;
-  if (profile >= PROFILE_LEAST_PX && way >= WAY_DOWN_LEAST_PX)
-    return { profile, wayDown: way };
+  const trajectory = wanted.trajectory * share;
+  if (profile >= PROFILE_LEAST_PX && trajectory >= TRAJECTORY_LEAST_PX)
+    return { profile, trajectory };
   return {
     profile: Math.max(PROFILE_LEAST_PX, Math.min(wanted.profile, room - band)),
   };
@@ -77,7 +77,7 @@ export function entryHeights(
 export function entryWidth(room: number): number {
   return (
     (room - 2 * (HEADING_PX + GAP_PX) - GAP_PX) /
-    (PROFILE_ASPECT + WAY_DOWN_ASPECT)
+    (PROFILE_ASPECT + TRAJECTORY_ASPECT)
   );
 }
 
@@ -87,7 +87,7 @@ export const SIDE_SUBJECT = "landing-cross-section";
 
 /**
  * The two plots of the way down through the air, each the full width of the
- * board: the descent profile, and the way down from the side.
+ * board: the descent profile, and the trajectory from the side.
  */
 export function EntryPlots({
   drawing,
@@ -118,8 +118,10 @@ export function EntryPlots({
     height: Math.round(height),
   });
   const profileSize = sized(heights.profile);
-  const waySize = heights.wayDown && sized(heights.wayDown);
-  const way = waySize ? wayDown(drawing, waySize) : undefined;
+  const trajectorySize = heights.trajectory && sized(heights.trajectory);
+  const flown = trajectorySize
+    ? trajectory(drawing, trajectorySize)
+    : undefined;
   return (
     <div
       data-entry-plots=""
@@ -152,12 +154,12 @@ export function EntryPlots({
             height={profileSize.height}
             held={held}
           />
-          {way && waySize && (
+          {flown && trajectorySize && (
             <WidePlot
               subject={SIDE_SUBJECT}
-              title={WAY_DOWN_TITLE}
-              plot={way}
-              height={waySize.height}
+              title={TRAJECTORY_TITLE}
+              plot={flown}
+              height={trajectorySize.height}
               held={held}
             />
           )}

@@ -21,14 +21,14 @@ import {
   PlotHeading,
   PROFILE_SUBJECT,
   SIDE_SUBJECT,
-  WAY_DOWN_TITLE,
+  TRAJECTORY_TITLE,
 } from "./EntryPlots";
 import {
   type EntryDrawing,
   type EntryPlot,
   entryProfile,
   type PlotSize,
-  wayDown,
+  trajectory,
 } from "./entryLayers";
 import { domainsBetween, ease, marksOf, mix, ramp } from "./plotMotion";
 import type { ViewChange } from "./useViewChange";
@@ -43,7 +43,7 @@ import {
 /** How long the change takes, on the clock on the wall. */
 export const CHANGE_MS = 750;
 
-/** When the plot of the ground comes in over the way down, as shares of the way from one view to the other: once its range has closed in on the last of the way. */
+/** When the plot of the ground comes in over the trajectory, as shares of the way from one view to the other: once its range has closed in on the last of the way. */
 const GROUND_FROM = 0.45;
 const GROUND_TO = 0.9;
 /** When what only the new view has comes in, as shares of the movement, and when what only the old one had is gone. */
@@ -74,9 +74,9 @@ interface Frame {
 /**
  * The change between the two plots of the way down through the air and the
  * plots of the ground under it. The descent profile goes from its wide place
- * to its square one with its range following. The way down goes to the side
+ * to its square one with its range following. The trajectory goes to the side
  * view's, its range closing in on the craft and the touchdown, and the side
- * view comes in over it drawn so that both marks fall where the way down has
+ * view comes in over it drawn so that both marks fall where the trajectory has
  * them. The widget is already laid out for the view it is going to: what moves
  * is drawn over it here, and the rest of it is shifted back to where it stood
  * and let go.
@@ -184,7 +184,11 @@ export function ChangingPlots({
     drawing,
     entryProfile,
   );
-  const way = useDrawnFor(wide.get(SIDE_SUBJECT)?.square, drawing, wayDown);
+  const flown = useDrawnFor(
+    wide.get(SIDE_SUBJECT)?.square,
+    drawing,
+    trajectory,
+  );
 
   const moving = (subject: string, title: string, entry?: EntryPlot) => {
     const slot = slots.find(
@@ -259,7 +263,7 @@ export function ChangingPlots({
           );
         })}
       {moving(PROFILE_SUBJECT, "Descent profile", profile)}
-      {moving(SIDE_SUBJECT, WAY_DOWN_TITLE, way)}
+      {moving(SIDE_SUBJECT, TRAJECTORY_TITLE, flown)}
     </div>
   );
 }

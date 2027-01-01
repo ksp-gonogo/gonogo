@@ -74,7 +74,7 @@ const CHUTE_SAFE_OPACITY = 0.16;
 const MARK_SCALE = 0.8;
 /** Room right of the fastest the craft goes. */
 const SPEED_HEADROOM = 1.12;
-/** Room past the touchdown, as a share of the way to it, which the words at the foot of the way down are written in. */
+/** Room past the touchdown, as a share of the way to it, which the words at the foot of the trajectory are written in. */
 const PAST_TOUCHDOWN = 0.3;
 /** Least load a terminal speed is worked from, in g: under it the air barely tells. */
 const LEAST_LOAD = 0.004;
@@ -646,8 +646,8 @@ function craftMark(at: Curve, tone: Tone): PlotLayer {
   };
 }
 
-/** The way down from the side: the ground to the touchdown across, height up. Nothing where no point of it states a place. */
-export function wayDown(
+/** The trajectory from the side: the ground to the touchdown across, height up. Nothing where no point of it states a place. */
+export function trajectory(
   drawing: EntryDrawing,
   size: PlotSize,
 ): EntryPlot | undefined {

@@ -284,14 +284,14 @@ describe("the change between the entry's plots and the ground's", () => {
     expect([on.entryUp(), on.changing()]).toEqual([false, false]);
   });
 
-  it("carries the profile alone on a tile too short for the way down", async () => {
+  it("carries the profile alone on a tile too short for the trajectory", async () => {
     const on = await open(ABOVE, {
       w: 8,
       h: 12,
       px: { w: 300, h: 280 },
       room: false,
     });
-    expect(on.container.textContent).not.toContain("Way down");
+    expect(on.container.textContent).not.toContain("Trajectory");
     await on.flyTo(UNDER);
     expect(on.moving("descent-profile")).not.toBeNull();
     expect(on.moving("landing-cross-section")).toBeNull();

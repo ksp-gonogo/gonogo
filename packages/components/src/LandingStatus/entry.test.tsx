@@ -108,7 +108,7 @@ describe("LandingStatus through an entry", () => {
     const { text } = await show(KERBIN, { at: below(KERBIN, 9_500) });
     for (const title of [...TODAYS, "Descent profile"])
       expect(text).toContain(title);
-    expect(text).not.toContain("Way down");
+    expect(text).not.toContain("Trajectory");
     expect(text).not.toContain("Peak heat");
   });
 
@@ -176,6 +176,6 @@ describe("LandingStatus through an entry", () => {
     );
     expect(text).toContain("Entry (predicted)");
     expect(container.querySelector("[data-entry-plots]")).toBeNull();
-    expect(text).not.toContain("Way down");
+    expect(text).not.toContain("Trajectory");
   });
 });

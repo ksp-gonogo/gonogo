@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Domains, domainsBetween, ease, type Framed } from "./plotMotion";
 
-/** The way down, over 400 km and 70 km of height. */
+/** The trajectory, over 400 km and 70 km of height. */
 const WIDE: Framed = {
   xDomain: [0, 400],
   yDomain: [0, 70],
