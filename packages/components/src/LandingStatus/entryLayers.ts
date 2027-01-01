@@ -587,13 +587,10 @@ export function entryProfile(drawing: EntryDrawing, size: PlotSize): EntryPlot {
       taken,
     );
     if (corner)
-      layers.push(
-        {
-          ...touchdownCaption(drawing.touchdownSpeed, tone),
-          anchor: corner,
-        },
-        ...(urgency ? [{ ...urgency, anchor: corner }] : []),
-      );
+      layers.push(...(urgency ? [{ ...urgency, anchor: corner }] : []), {
+        ...touchdownCaption(drawing.touchdownSpeed, tone),
+        anchor: corner,
+      });
   }
   layers.push(...airTop(drawing, plot, size, taken));
   layers.push(

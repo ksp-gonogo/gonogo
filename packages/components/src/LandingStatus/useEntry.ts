@@ -29,7 +29,12 @@ import {
   type StoredSample,
   touchdownUt,
 } from "./entryPath";
-import { ENTRY_TOP, nextView, type ViewHeld } from "./entryView";
+import {
+  type DescentView,
+  ENTRY_TOP,
+  nextView,
+  type ViewHeld,
+} from "./entryView";
 import { survivableSpeedOf } from "./fullDeployFall";
 import { surfaceGravityOf } from "./seaSurface";
 import type { LandingModel } from "./useLandingModel";
@@ -104,9 +109,18 @@ function standingRun(
  * it, or nothing while the widget shows the ground under it instead: see
  * {@link nextView} for which. The line behind the craft is what was received,
  * and everything ahead of it is the live run's, read the same way every other
- * widget reads it.
+ * widget reads it. `stillDrawn` keeps the entry coming while it is on screen
+ * after the view has moved on.
  */
-export function useEntry(model: LandingModel): Entry | undefined {
+export function useEntry(
+  model: LandingModel,
+  stillDrawn: boolean,
+): {
+  view: DescentView;
+  /** The craft came to the view from the other one: see {@link ViewHeld}. */
+  through: boolean;
+  entry: Entry | undefined;
+} {
   const identity = lastValue(useTelemetry("vessel.identity"));
   const bodies = lastValue(useTelemetry("trackingStation.bodies"));
   const partsNow = lastValue(useTelemetry("vessel.parts"));
@@ -137,7 +151,8 @@ export function useEntry(model: LandingModel): Entry | undefined {
     verticalSpeed: model.flight?.verticalSpeed,
     inOrbit,
   });
-  const shown = view.view === "entry" && body !== undefined;
+  const shown =
+    body !== undefined && airDepth > 0 && (view.view === "entry" || stillDrawn);
 
   /* A descent is longer than the store keeps in full unless something says it is being read. */
   const inAir = airDepth > 0;
@@ -219,11 +234,12 @@ export function useEntry(model: LandingModel): Entry | undefined {
     () => (path && body ? alongGround(path, body.radius) : undefined),
     [path, body?.radius, body],
   );
-  if (!shown || !path) return undefined;
+  if (!shown || !path)
+    return { view: "site", through: false, entry: undefined };
   const parachutes =
     hasParachute(partsNow) ||
     run?.events?.some((e) => e.kind === "parachute") === true;
-  return {
+  const entry: Entry = {
     parachutes,
     rows: parachutes ? 4 : 2,
     drawing: {
@@ -241,6 +257,7 @@ export function useEntry(model: LandingModel): Entry | undefined {
       ceiling: airDepth * (close ? CLOSE_CEILING : ENTRY_TOP),
     },
   };
+  return { view: view.view, through: view.through, entry };
 }
 
 /** The speed the craft survives coming down at: as the game gives it now, or as the run carries it. */

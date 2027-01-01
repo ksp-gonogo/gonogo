@@ -110,4 +110,27 @@ describe("which plots a descent shows", () => {
       "site",
     ]);
   });
+
+  it("says when the craft came to a view from the other, and not when it opened with it", () => {
+    let held: ViewHeld | undefined;
+    const came = [
+      at(9_500),
+      at(12_500),
+      at(12_400),
+      at(9_900),
+      at(9_800),
+      at(9_700, { vesselId: "lander" }),
+    ].map((reading) => {
+      held = nextView(held, { ...FALLING, ...reading });
+      return [held.view, held.through];
+    });
+    expect(came).toEqual([
+      ["site", false],
+      ["entry", true],
+      ["entry", true],
+      ["site", true],
+      ["site", true],
+      ["site", false],
+    ]);
+  });
 });

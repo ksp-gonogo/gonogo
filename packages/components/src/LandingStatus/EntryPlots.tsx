@@ -15,6 +15,9 @@ import {
   wayDown,
 } from "./entryLayers";
 
+/** The heading of the plot of height against distance. */
+export const WAY_DOWN_TITLE = "Way down";
+
 /** The height of a plot's heading row and the gap under it, as the plot board has them. */
 const HEADING_PX = 17;
 const GAP_PX = 8;
@@ -78,6 +81,10 @@ export function entryWidth(room: number): number {
   );
 }
 
+/** The subjects of the two plots that stand before the change to the ground under the craft and after it. */
+export const PROFILE_SUBJECT = "descent-profile";
+export const SIDE_SUBJECT = "landing-cross-section";
+
 /**
  * The two plots of the way down through the air, each the full width of the
  * board: the descent profile, and the way down from the side.
@@ -139,6 +146,7 @@ export function EntryPlots({
       {size.w > 0 && (
         <>
           <WidePlot
+            subject={PROFILE_SUBJECT}
             title="Descent profile"
             plot={entryProfile(drawing, profileSize)}
             height={profileSize.height}
@@ -146,7 +154,8 @@ export function EntryPlots({
           />
           {way && waySize && (
             <WidePlot
-              title="Way down"
+              subject={SIDE_SUBJECT}
+              title={WAY_DOWN_TITLE}
               plot={way}
               height={waySize.height}
               held={held}
@@ -165,30 +174,52 @@ const ONE_LINE = {
   whiteSpace: "nowrap",
 } as const;
 
+/** A plot's title on one line, with the held mark while the flight is held. */
+export function PlotHeading({
+  title,
+  held,
+}: {
+  title: string;
+  held?: HeldGrade;
+}) {
+  return (
+    <SectionTitle style={ONE_LINE} data-tooltip={title}>
+      {held === undefined ? (
+        title
+      ) : (
+        <HeldFigure caption={heldWord(held)}>{title}</HeldFigure>
+      )}
+    </SectionTitle>
+  );
+}
+
 /** One plot under its heading, compared by what it draws. */
 const WidePlot = memo(function WidePlot({
+  subject,
   title,
   plot,
   height,
   held,
 }: {
+  /** The plot of the board below it that this one turns into. */
+  subject: string;
   title: string;
   plot: EntryPlot;
   height: number;
   held?: HeldGrade;
 }) {
   return (
-    <div style={{ minWidth: 0 }}>
-      <div style={{ height: HEADING_PX, marginBottom: GAP_PX }}>
-        <SectionTitle style={ONE_LINE} data-tooltip={title}>
-          {held === undefined ? (
-            title
-          ) : (
-            <HeldFigure caption={heldWord(held)}>{title}</HeldFigure>
-          )}
-        </SectionTitle>
+    <div style={{ minWidth: 0 }} data-plot-subject={subject}>
+      <div
+        data-plot-heading=""
+        style={{ height: HEADING_PX, marginBottom: GAP_PX }}
+      >
+        <PlotHeading title={title} held={held} />
       </div>
-      <div style={{ height, display: "flex", flexDirection: "column" }}>
+      <div
+        data-plot-square=""
+        style={{ height, display: "flex", flexDirection: "column" }}
+      >
         {/* The layers carry values already read, and with no series GraphView fetches no Topic */}
         {/* gonogo:reads none */}
         <GraphView

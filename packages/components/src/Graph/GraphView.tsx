@@ -73,6 +73,8 @@ export interface GraphViewProps {
   computedSeries?: readonly ComputedSeries[];
   /** Drop the panel chrome and render the framed chart alone, for a plot composed inside another widget's layout. */
   chrome?: "panel" | "bare";
+  /** The size of the plot inside its frame, in whole pixels, for a caller that moves the frame itself. Measured where absent. */
+  plotSize?: { width: number; height: number };
   /** Names what the chart is, before its layers add their own clauses. Only read while `chrome` is `"bare"`. */
   "aria-label"?: string;
   /** Widget grid size, which resolves the `"auto"` display variant. */
@@ -105,6 +107,7 @@ export function GraphView({
   layers: ownLayers,
   computedSeries,
   chrome = "panel",
+  plotSize,
   "aria-label": ariaLabel,
   w,
   h,
@@ -388,6 +391,7 @@ export function GraphView({
     >
       <Graph
         chrome={chrome}
+        plotSize={plotSize}
         title={resolvePanelTitle(title, units, fullTitle)}
         headerActions={headerActions}
         series={plottedSeries}

@@ -68148,6 +68148,10 @@
         "note": "New: when, and on which part, the live run comes nearest a temperature the craft survives"
       },
       {
+        "key": "ui-kit . GraphProps#plotSize?",
+        "note": "New: the plot's size in px, for a caller that sets its frame's size itself"
+      },
+      {
         "key": "ui-kit . GridProps#doubleSquareIndex?",
         "note": "New: the cell of a grid of squares that is twice as wide as tall"
       }

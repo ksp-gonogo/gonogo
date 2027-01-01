@@ -4,7 +4,7 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
 const GLOW_BAND_PX = 24;
 
 /** The boxes a stack lays out, looking through wrappers that draw no box of their own, each of which is added to `wrappers` when given. */
-function boxesOf(parent: Element, wrappers?: Element[]): HTMLElement[] {
+export function boxesOf(parent: Element, wrappers?: Element[]): HTMLElement[] {
   return Array.from(parent.children).flatMap((child) => {
     if (getComputedStyle(child).display !== "contents") {
       return [child as HTMLElement];
@@ -12,6 +12,18 @@ function boxesOf(parent: Element, wrappers?: Element[]): HTMLElement[] {
     wrappers?.push(child);
     return boxesOf(child, wrappers);
   });
+}
+
+/** How far down an element in the scroller `within` is drawn from its place, by the `translate` styles that are moving it and what holds it, px. */
+function shiftOf(el: HTMLElement, within: Element): number {
+  let down = 0;
+  for (
+    let at: HTMLElement | null = el;
+    at && at !== within;
+    at = at.parentElement
+  )
+    down += Number.parseFloat(at.style.translate?.split(" ")[1] ?? "") || 0;
+  return down;
 }
 
 /**
@@ -88,7 +100,8 @@ function startWatch(
     if (fold === 0 || box.scrollHeight <= fold) return;
     const origin = box.getBoundingClientRect().top - box.scrollTop;
     for (const el of boxesOf(root)) {
-      const { top, height } = el.getBoundingClientRect();
+      const { top: drawnAt, height } = el.getBoundingClientRect();
+      const top = drawnAt - shiftOf(el, box);
       if (height === 0) continue;
       if (top - origin + height <= fold - GLOW_BAND_PX) continue;
       if (top - origin < fold) {

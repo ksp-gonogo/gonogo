@@ -38,6 +38,7 @@ import {
   predictionOnRail,
   seaLevelOnRail,
 } from "./CarriedAltitude";
+import { ChangingPlots } from "./ChangingPlots";
 import { CommitLayer, REGIME_LABEL, REGIME_TONE } from "./CommitLayer";
 import { CrashLine, CrashOutcome } from "./CrashOutcome";
 import { CrashReverts } from "./CrashReverts";
@@ -63,6 +64,7 @@ import { ATMOSPHERIC_SITE_GATE_M } from "./siteGate";
 import { useEntry } from "./useEntry";
 import { useFoldSnap } from "./useFoldSnap";
 import { useLandingModel } from "./useLandingModel";
+import { useViewChange, useViewOnScreen } from "./useViewChange";
 // The widget's own plots, registered into `plots` like any Uplink's; imported here so no module ordering can drop them. They draw in this order, the descent profile last: it is the one that leaves at touchdown, and a plot leaving from the end of the row moves none of the others.
 import "./crossSectionPlot";
 import "./vesselViewPlot";
@@ -189,7 +191,11 @@ function LiveLandingStatus({
   w,
 }: Readonly<ComponentProps<LandingStatusConfig>>) {
   const model = useLandingModel();
-  const entry = useEntry(model);
+  const onScreen = useViewOnScreen();
+  const wanted = useEntry(
+    model,
+    onScreen[0].drawn === "entry" || onScreen[0].change !== undefined,
+  );
   const windowBox = useElementSize({ w: 0, h: 0 });
   const headerBox = useElementSize({ w: 0, h: 0 });
   const readoutsStack = useRef<HTMLDivElement>(null);
@@ -221,11 +227,20 @@ function LiveLandingStatus({
   const showScope = width >= 6;
   // Below this width a plot is narrower than legible; each plot still decides for itself whether it exists.
   const showPlots = width >= 8;
+  const { view, change, reached, finish } = useViewChange(
+    onScreen,
+    wanted,
+    windowBox.ref,
+    readoutsStack,
+    showPlots,
+  );
+  const entry = view === "entry" ? wanted.entry : undefined;
   // The altitude rail is a gauge, so it is chrome rather than a contributed plot.
   const showRail = showScope;
   // An atmospheric site is described under the same altitude gate its terrain plots draw under; on a vacuum board a sample is enough.
   const atmosphericPlotsShown =
     atmospheric &&
+    view === "site" &&
     landing?.sampleSource != null &&
     heightFromTerrain?.lessThan(ATMOSPHERIC_SITE_GATE_M) === true;
   // Whether the site text beside the plots (verdict banner, biome and terrain line) has a site to describe.
@@ -325,6 +340,8 @@ function LiveLandingStatus({
   const othersPlots = plotSlots.flatMap(({ plot }) =>
     plot && !ownSubjects.has(plot.subject) ? [plot] : [],
   );
+  const heldGrade =
+    flightReading.state === "held" ? flightReading.grade : undefined;
   const entryPlots = entry && (
     <>
       {showPlots && (
@@ -337,9 +354,7 @@ function LiveLandingStatus({
               ? undefined
               : entry.rows
           }
-          held={
-            flightReading.state === "held" ? flightReading.grade : undefined
-          }
+          held={heldGrade}
         />
       )}
       {/* The plots arrive already built, so drawing them fetches no Topic */}
@@ -667,6 +682,19 @@ function LiveLandingStatus({
                   </ContainerBreak>
                 )}
               </ContainerBreak>
+              {change && wanted.entry && (
+                <ChangingPlots
+                  key={change.id}
+                  change={change}
+                  drawing={wanted.entry.drawing}
+                  held={heldGrade}
+                  slots={plotSlots}
+                  window={windowBox.ref}
+                  stack={readoutsStack}
+                  reached={reached}
+                  onEnd={finish}
+                />
+              )}
             </div>
           </ScrollArea>
         </Section>

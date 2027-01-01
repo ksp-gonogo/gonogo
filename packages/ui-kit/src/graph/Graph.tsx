@@ -202,6 +202,8 @@ export interface GraphProps {
   plotReadout?: ReactNode | ((room: ReadoutRoom) => ReactNode);
   /** `"panel"` (the default) wraps the plot in a panel with a header; `"bare"` draws the framed plot alone, for a plot composed inside another layout. */
   chrome?: "panel" | "bare";
+  /** The size of the plot inside its frame, in whole pixels, for a caller that sets the frame's size itself. Useful for a plot whose frame changes size on every frame of a movement, which then never waits to be measured. Measured where absent. */
+  plotSize?: { width: number; height: number };
   /** The panel header. Only read while `chrome` is `"panel"`. */
   title?: ReactNode;
   /** Controls placed in the panel header. Only read while `chrome` is `"panel"`. */
@@ -445,6 +447,7 @@ function GraphBody({
   footer,
   plotReadout,
   chrome = "panel",
+  plotSize,
   framed = true,
   title,
   headerActions,
@@ -455,7 +458,8 @@ function GraphBody({
   const xIsTime = xKind === "time";
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [measured, setSize] = useState<{ w: number; h: number } | null>(null);
+  const size = plotSize ? { w: plotSize.width, h: plotSize.height } : measured;
   const areaRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<{ w: number; h: number } | null>(null);
 

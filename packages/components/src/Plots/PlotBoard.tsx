@@ -9,6 +9,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import { type CSSProperties, memo, type ReactNode, useMemo } from "react";
 import { GraphView } from "../Graph";
+import type { GraphViewConfig } from "../Graph/types";
 import { sameContent } from "../shared/sameContent";
 import { type MergedPlot, mergePlots } from "./mergePlots";
 
@@ -276,6 +277,45 @@ function PlotGrid({
   );
 }
 
+/** How the chart is set up for a plot's own frame. */
+export function plotConfig(frame: MergedPlot["frame"]): GraphViewConfig {
+  return {
+    series: [],
+    windowSec: 0,
+    xDomain: frame.xDomain,
+    xUnit: frame.xUnit,
+    hideXAxis: frame.hideXAxis,
+    spatial: frame.kind === "spatial",
+    gridScale: frame.gridScale,
+    yDomainPrimary: frame.yDomain,
+    yUnit: frame.yUnit,
+    yDomainSecondary: frame.ySecondaryDomain,
+    yScalePrimary: frame.yScale === "log" ? "log" : "linear",
+  };
+}
+
+/** The chart's set-up for a slot with no plot. */
+export const EMPTY_CONFIG: GraphViewConfig = {
+  series: [],
+  windowSec: 0,
+  xDomain: [-1, 1],
+  spatial: true,
+  yDomainPrimary: [-1, 1],
+};
+
+/** What a slot with no plot draws: what it waits for, across its frame. */
+export function noteLayers(note: string): PlotLayer[] {
+  return [
+    {
+      kind: "caption",
+      id: "awaiting",
+      anchor: "top-left",
+      text: note,
+      tone: "neutral",
+    },
+  ];
+}
+
 /** How many times as wide as tall a plot is drawn in a wide slot: twice, unless its frame is a true-scale one that is not. */
 function frameAspect({ kind, xDomain, yDomain }: MergedPlot["frame"]): 1 | 2 {
   if (kind !== "spatial" || !xDomain || !yDomain) return 2;
@@ -290,11 +330,13 @@ function frameAspect({ kind, xDomain, yDomain }: MergedPlot["frame"]): 1 | 2 {
  * keeps while the board gives it one.
  */
 function PlotCell({
+  subject,
   heading,
   aspect = 1,
   wide = false,
   children,
 }: {
+  subject: string;
   heading: ReactNode;
   aspect?: 1 | 2;
   /** Whether the cell is a wide slot's, where a square stands at the left under the plots above it. */
@@ -304,6 +346,7 @@ function PlotCell({
   return (
     <div
       data-plot-cell=""
+      data-plot-subject={subject}
       style={{
         display: "flex",
         // Against the top of its row, so the headings of a row stay level whatever shape its plots are.
@@ -369,6 +412,7 @@ const Plot = memo(function Plot({
 }) {
   return (
     <PlotCell
+      subject={plot.subject}
       aspect={aspect}
       wide={wide}
       heading={
@@ -386,19 +430,7 @@ const Plot = memo(function Plot({
         chrome="bare"
         aria-label={plot.title}
         layers={plot.layers}
-        config={{
-          series: [],
-          windowSec: 0,
-          xDomain: plot.frame.xDomain,
-          xUnit: plot.frame.xUnit,
-          hideXAxis: plot.frame.hideXAxis,
-          spatial: plot.frame.kind === "spatial",
-          gridScale: plot.frame.gridScale,
-          yDomainPrimary: plot.frame.yDomain,
-          yUnit: plot.frame.yUnit,
-          yDomainSecondary: plot.frame.ySecondaryDomain,
-          yScalePrimary: plot.frame.yScale === "log" ? "log" : "linear",
-        }}
+        config={plotConfig(plot.frame)}
       />
     </PlotCell>
   );
@@ -408,6 +440,7 @@ const Plot = memo(function Plot({
 const EmptyPlot = memo(function EmptyPlot({ slot }: { slot: PlotSlot }) {
   return (
     <PlotCell
+      subject={slot.subject}
       aspect={slot.wide ? 2 : 1}
       heading={
         <SectionTitle style={ONE_LINE} data-tooltip={slot.title}>
@@ -419,22 +452,8 @@ const EmptyPlot = memo(function EmptyPlot({ slot }: { slot: PlotSlot }) {
         chrome="bare"
         aria-label={`${slot.title}: ${slot.note}`}
         // The note is a caption, so the frame has a layer and the chart draws it rather than its own "configure series" notice, whose placement would move with the plot's size.
-        layers={[
-          {
-            kind: "caption",
-            id: "awaiting",
-            anchor: "top-left",
-            text: slot.note,
-            tone: "neutral",
-          },
-        ]}
-        config={{
-          series: [],
-          windowSec: 0,
-          xDomain: [-1, 1],
-          spatial: true,
-          yDomainPrimary: [-1, 1],
-        }}
+        layers={noteLayers(slot.note)}
+        config={EMPTY_CONFIG}
       />
     </PlotCell>
   );
