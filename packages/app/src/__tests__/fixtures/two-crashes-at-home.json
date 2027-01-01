@@ -1,0 +1,474 @@
+[
+  {
+    "afterMs": 0,
+    "topic": "comms.delay",
+    "payload": {
+      "oneWaySeconds": 0.0014914608480044904,
+      "source": 1,
+      "meta": {
+        "source": "vessel:29c5bb80-f002-451d-b66e-f3a18e8af43e"
+      }
+    },
+    "meta": {
+      "source": "addressed",
+      "validAt": 78122.29999794136,
+      "seq": 15384,
+      "deliveredAt": 78122.29999794136,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 8839
+    }
+  },
+  {
+    "afterMs": 886,
+    "topic": "ksp.activeVessel",
+    "payload": {
+      "vesselId": "29c5bb80-f002-451d-b66e-f3a18e8af43e",
+      "name": "Split Probe"
+    },
+    "meta": {
+      "source": "home-command",
+      "validAt": 78123.07999794152,
+      "seq": 15393,
+      "deliveredAt": 78123.07999794152,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 984
+    }
+  },
+  {
+    "afterMs": 17860,
+    "topic": "crash.lastCrash",
+    "payload": null,
+    "meta": {
+      "source": "system",
+      "validAt": 78139.7399979449,
+      "seq": 15941,
+      "deliveredAt": 78139.7399979449,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 7226
+    }
+  },
+  {
+    "afterMs": 17867,
+    "topic": "crash.hasRecent",
+    "payload": null,
+    "meta": {
+      "source": "system",
+      "validAt": 78139.7399979449,
+      "seq": 15944,
+      "deliveredAt": 78139.7399979449,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 7227
+    }
+  },
+  {
+    "afterMs": 17869,
+    "topic": "ksp.activeVessel",
+    "payload": {
+      "vesselId": "29546523-59fc-492e-ade4-882de970001a",
+      "name": "Split Probe"
+    },
+    "meta": {
+      "source": "home-command",
+      "validAt": 78139.73999794491,
+      "seq": 15984,
+      "deliveredAt": 78139.73999794491,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 998
+    }
+  },
+  {
+    "afterMs": 20229,
+    "topic": "ksp.activeVessel",
+    "payload": null,
+    "meta": {
+      "source": "home-command",
+      "validAt": 78141.95999794536,
+      "seq": 16503,
+      "deliveredAt": 78141.95999794536,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 1009
+    }
+  },
+  {
+    "afterMs": 21254,
+    "topic": "crash.lastCrash",
+    "payload": null,
+    "meta": {
+      "source": "system",
+      "validAt": 78142.97999794556,
+      "seq": 16578,
+      "deliveredAt": 78142.97999794556,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 7428
+    }
+  },
+  {
+    "afterMs": 21257,
+    "topic": "crash.hasRecent",
+    "payload": null,
+    "meta": {
+      "source": "system",
+      "validAt": 78142.97999794556,
+      "seq": 16581,
+      "deliveredAt": 78142.97999794556,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 7429
+    }
+  },
+  {
+    "afterMs": 21258,
+    "topic": "comms.delay",
+    "payload": {
+      "oneWaySeconds": null,
+      "source": 0,
+      "meta": {
+        "source": "vessel:bdb6e56e-347f-4a56-8b79-9d265049a0d0"
+      }
+    },
+    "meta": {
+      "source": "addressed",
+      "validAt": 78142.97999794557,
+      "seq": 16608,
+      "deliveredAt": 78142.97999794557,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 9198
+    }
+  },
+  {
+    "afterMs": 21264,
+    "topic": "ksp.activeVessel",
+    "payload": {
+      "vesselId": "bdb6e56e-347f-4a56-8b79-9d265049a0d0",
+      "name": "Split Probe"
+    },
+    "meta": {
+      "source": "home-command",
+      "validAt": 78142.97999794557,
+      "seq": 16623,
+      "deliveredAt": 78142.97999794557,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 1011
+    }
+  },
+  {
+    "afterMs": 31418,
+    "topic": "ksp.activeVessel",
+    "payload": {
+      "vesselId": "bdb6e56e-347f-4a56-8b79-9d265049a0d0",
+      "name": "Split Probe"
+    },
+    "meta": {
+      "source": "home-command",
+      "validAt": 78153.07999794763,
+      "seq": 16840,
+      "deliveredAt": 78153.07999794763,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 1020
+    }
+  },
+  {
+    "afterMs": 61654,
+    "topic": "ksp.activeVessel",
+    "payload": {
+      "vesselId": "bdb6e56e-347f-4a56-8b79-9d265049a0d0",
+      "name": "Split Probe"
+    },
+    "meta": {
+      "source": "home-command",
+      "validAt": 78183.07999795374,
+      "seq": 17256,
+      "deliveredAt": 78183.07999795374,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 1048
+    }
+  },
+  {
+    "afterMs": 91985,
+    "topic": "ksp.activeVessel",
+    "payload": {
+      "vesselId": "bdb6e56e-347f-4a56-8b79-9d265049a0d0",
+      "name": "Split Probe"
+    },
+    "meta": {
+      "source": "home-command",
+      "validAt": 78213.15999795987,
+      "seq": 17833,
+      "deliveredAt": 78213.15999795987,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 1076
+    }
+  },
+  {
+    "afterMs": 122205,
+    "topic": "ksp.activeVessel",
+    "payload": {
+      "vesselId": "bdb6e56e-347f-4a56-8b79-9d265049a0d0",
+      "name": "Split Probe"
+    },
+    "meta": {
+      "source": "home-command",
+      "validAt": 78243.15999796598,
+      "seq": 18292,
+      "deliveredAt": 78243.15999796598,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 1104
+    }
+  },
+  {
+    "afterMs": 152605,
+    "topic": "ksp.activeVessel",
+    "payload": {
+      "vesselId": "bdb6e56e-347f-4a56-8b79-9d265049a0d0",
+      "name": "Split Probe"
+    },
+    "meta": {
+      "source": "home-command",
+      "validAt": 78273.15999797209,
+      "seq": 18752,
+      "deliveredAt": 78273.15999797209,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 1132
+    }
+  },
+  {
+    "afterMs": 173528,
+    "topic": "crash.lastCrash",
+    "payload": {
+      "vesselId": "29c5bb80-f002-451d-b66e-f3a18e8af43e",
+      "eventKind": "Crash",
+      "what": "Minmus",
+      "vesselType": "Probe",
+      "msg": "",
+      "latitude": 0.09698996824940118,
+      "longitude": -89.91283657479988,
+      "partsLost": [
+        {
+          "partId": 3033371643,
+          "partName": "probeCoreOcto2.v2",
+          "partTitle": "Probodobodyne OKTO2",
+          "msg": ""
+        },
+        {
+          "partId": 1862986412,
+          "partName": "batteryBankMini",
+          "partTitle": "Z-200 Rechargeable Battery Bank",
+          "msg": ""
+        },
+        {
+          "partId": 4145410903,
+          "partName": "SurfAntenna",
+          "partTitle": "Communotron 16-S",
+          "msg": ""
+        }
+      ],
+      "body": "Minmus",
+      "flightStats": {
+        "kerbalsKilled": 0,
+        "partsLost": 3,
+        "flightEndMode": "CATASTROPHIC_FAILURE",
+        "highestSpeedOverLand": 46.00398092214297,
+        "missionEnd": true,
+        "highestGee": 1.0694552840700358,
+        "highestAltitude": 4062.790904197136,
+        "totalDistance": 2387.907414658683,
+        "missionTime": 99.16000002020155,
+        "highestSpeed": 46.00398092214297,
+        "groundDistance": 144.89839714481639,
+        "liftOff": true
+      },
+      "vesselName": "Split Probe",
+      "events": ["Split Probe was destroyed on impact."],
+      "kerbalsKilled": [],
+      "situation": "SUB_ORBITAL",
+      "crewAboard": [],
+      "altitude": 1685.2607214322197,
+      "ut": 78138.97999794476
+    },
+    "meta": {
+      "source": "system",
+      "validAt": 78138.93999794475,
+      "seq": 19090,
+      "deliveredAt": 78294.00372299399,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 7166
+    }
+  },
+  {
+    "afterMs": 173541,
+    "topic": "crash.hasRecent",
+    "payload": {
+      "recent": true
+    },
+    "meta": {
+      "source": "system",
+      "validAt": 78138.93999794475,
+      "seq": 19092,
+      "deliveredAt": 78294.00372299399,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 7167
+    }
+  },
+  {
+    "afterMs": 175613,
+    "topic": "crash.lastCrash",
+    "payload": {
+      "vesselId": "29546523-59fc-492e-ade4-882de970001a",
+      "eventKind": "Crash",
+      "what": "Minmus",
+      "vesselType": "Probe",
+      "msg": "",
+      "latitude": -0.06203575513189537,
+      "longitude": -90.01421853500281,
+      "partsLost": [
+        {
+          "partId": 1029285731,
+          "partName": "Decoupler.1",
+          "partTitle": "TD-12 Decoupler",
+          "msg": ""
+        },
+        {
+          "partId": 1897617351,
+          "partName": "probeCoreOcto2.v2",
+          "partTitle": "Probodobodyne OKTO2",
+          "msg": ""
+        },
+        {
+          "partId": 3340387677,
+          "partName": "batteryBankMini",
+          "partTitle": "Z-200 Rechargeable Battery Bank",
+          "msg": ""
+        },
+        {
+          "partId": 192553357,
+          "partName": "SurfAntenna",
+          "partTitle": "Communotron 16-S",
+          "msg": ""
+        }
+      ],
+      "body": "Minmus",
+      "flightStats": {
+        "kerbalsKilled": 0,
+        "partsLost": 4,
+        "flightEndMode": "CATASTROPHIC_FAILURE",
+        "highestSpeedOverLand": 47.21603734049221,
+        "missionEnd": true,
+        "highestGee": 1.144812272594737e-5,
+        "highestAltitude": 1623.3290159968747,
+        "totalDistance": 57.495744067967344,
+        "missionTime": 98.78000002012413,
+        "highestSpeed": 47.21603734049221,
+        "groundDistance": 0.9526406451748699,
+        "liftOff": true
+      },
+      "vesselName": "Split Probe",
+      "events": [
+        "[00:00:00]: Separation of stage 1 confirmed",
+        "Split Probe was destroyed on impact."
+      ],
+      "kerbalsKilled": [],
+      "situation": "SUB_ORBITAL",
+      "crewAboard": [],
+      "altitude": 1523.4127897681901,
+      "ut": 78141.85999794534
+    },
+    "meta": {
+      "source": "system",
+      "validAt": 78140.95999794516,
+      "seq": 19181,
+      "deliveredAt": 78296.02309881579,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 7346
+    }
+  },
+  {
+    "afterMs": 175615,
+    "topic": "crash.hasRecent",
+    "payload": {
+      "recent": true
+    },
+    "meta": {
+      "source": "system",
+      "validAt": 78140.95999794516,
+      "seq": 19183,
+      "deliveredAt": 78296.02309881579,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 7347
+    }
+  },
+  {
+    "afterMs": 182931,
+    "topic": "ksp.activeVessel",
+    "payload": {
+      "vesselId": "bdb6e56e-347f-4a56-8b79-9d265049a0d0",
+      "name": "Split Probe"
+    },
+    "meta": {
+      "source": "home-command",
+      "validAt": 78303.29999797823,
+      "seq": 19415,
+      "deliveredAt": 78303.29999797823,
+      "vantage": "ground:Kerbin: KSC",
+      "active": true,
+      "staleness": 0,
+      "timelineEpoch": 2,
+      "sampleId": 1163
+    }
+  }
+]

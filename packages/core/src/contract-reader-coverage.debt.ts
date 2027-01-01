@@ -94,6 +94,8 @@ export const CONTRACT_READER_DEBT: Record<string, string> = {
     "nothing an operator acts on during a landing: remove with the next contract Major",
   "field:vessel.landing.slopeSampleRadiusMeters":
     "nothing an operator acts on during a landing: remove with the next contract Major",
+  "field:recovery.hasRecent.recent":
+    "Operator approved: kept for Uplinks, since recovery.lastSummary says the same and the crash banner now reads that",
 };
 
 /**
@@ -104,6 +106,8 @@ export const CONTRACT_READER_DEBT: Record<string, string> = {
 export const CONTRACT_READER_ADDED_WITH_TICKET: Record<string, string> = {
   "command:mode.declare":
     "Operator approved: an Uplink that brings its own mode declares it and lists the modes; none is bundled yet",
+  "field:recovery.hasRecent.recent":
+    "Operator approved: kept for Uplinks, since recovery.lastSummary says the same and the crash banner now reads that",
   "field:system.modes.modes":
     "Operator approved: an Uplink that brings its own mode declares it and lists the modes; none is bundled yet",
 };

@@ -1,7 +1,6 @@
 import { useContactLoss } from "@ksp-gonogo/components";
 import { useTelemetry } from "@ksp-gonogo/core";
-import { useFlight } from "@ksp-gonogo/data";
-import { useCommand, useViewClockOptional } from "@ksp-gonogo/sitrep-client";
+import { useCommand } from "@ksp-gonogo/sitrep-client";
 import {
   type CrashReport,
   isValue,
@@ -16,8 +15,9 @@ import {
   VisuallyHidden,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
+import { type Outcome, useOutcomeNews } from "./useOutcomeNews";
 
 /**
  * Ephemeral top-of-viewport banner that fires when a fresh flight-end
@@ -25,33 +25,18 @@ import styled from "styled-components";
  * crash (`crash.lastCrash`). Both outcome kinds flow through this
  * single component so flight endings share the same UI slot.
  *
- * Auto-dismisses after VISIBLE_MS; tap to pin the detail modal. An outcome
- * already older than STALE_AFTER_UT when it arrives is never announced.
- * On a new-flight transition, the announce baseline is reset to the
- * current sticky outcome's UT, so the previous flight's recovery
- * never re-triggers the banner: only an outcome captured after the
- * new flight started will fire.
+ * Auto-dismisses after VISIBLE_MS; tap to pin the detail modal. Which reports
+ * are news and which are old ones handed over again is `useOutcomeNews`'s.
  */
 
 const VISIBLE_MS = 10_000;
-
-/**
- * How far behind the view clock an outcome may be and still count as news.
- * It is measured against the view and not the craft's present, which runs one
- * signal delay ahead: an outcome reaches the view when the view reaches it, so
- * the delay would make every fresh one look old.
- * The mod replays the last crash and the last recovery to every new
- * connection, so an outcome older than this at the moment it first reaches the
- * view is a record being read back, not a flight that just ended.
- */
-const STALE_AFTER_UT = 60;
 
 // ── Reading the two payloads ─────────────────────────────────────────────
 
 /**
  * `recovery.lastSummary` and `crash.lastCrash` are typed by the generated
- * contract (`RecoveryReport`, `CrashReport`), and `useTelemetry` hands each
- * one back under its own type. This file therefore names no field shapes of
+ * contract (`RecoveryReport`, `CrashReport`), and `useOutcomeNews` hands each
+ * one over under its own type. This file therefore names no field shapes of
  * its own, and reads the reports directly: every quantity on both payloads is
  * a `Value` by the time the banner reads it, because the wire carries a bare
  * number and the decoder wraps it from the generated unit maps.
@@ -112,88 +97,21 @@ function awardsNothing(report: RecoveryReport): boolean {
   return q(report.fundsEarned) === null && q(report.scienceEarned) === null;
 }
 
-// crash.lastCrash only ever carries notable-vessel crashes: the mod
-// filters debris / flags / non-vessels at the source, so the banner
-// trusts whatever it receives and never second-guesses by name or type.
-type Outcome =
-  | { kind: "recovered"; ut: number | null; report: RecoveryReport }
-  | { kind: "crashed"; ut: number | null; report: CrashReport };
-
 // ── Component ────────────────────────────────────────────────────────────
 
 export function FlightOutcomeBanner() {
-  const recoveryFlag = useTelemetry("recovery.hasRecent");
-  const recoveryReading = useTelemetry("recovery.lastSummary");
-  const crashFlag = useTelemetry("crash.hasRecent");
-  /* Held like the records they gate: an event does not un-happen down a quiet link. */
-  const recoveryHasRecent =
-    (recoveryFlag.state === "observed" || recoveryFlag.state === "held") &&
-    recoveryFlag.value.recent === true;
-  const crashHasRecent =
-    (crashFlag.state === "observed" || crashFlag.state === "held") &&
-    crashFlag.value.recent === true;
-  const crashReading = useTelemetry("crash.lastCrash");
-  /**
-   * A `Reading` is not its payload, and the deleted parsers took `unknown`, so
-   * handing them the whole reading produced no type error at all: the parse failed
-   * its shape checks and the banner stopped appearing. Branched explicitly here
-   * rather than through a helper, because this package cannot reach
-   * `@ksp-gonogo/components`' internals and two sites do not justify moving that
-   * file.
-   *
-   * Both are records of an event that already happened, so the last one received is
-   * still true: a recovery does not un-happen because the link went quiet. The
-   * `hasRecent` gates above already decide whether there is anything to show.
-   *
-   * `unowned` joins the two absences and says nothing extra, which is right for this
-   * one surface: the banner is transient chrome that renders only when its `hasRecent`
-   * gate fires, and that gate reads a topic from the same pair. A build with no outcome
-   * channels leaves the banner silent rather than showing a diagnostic nobody asked for,
-   * and the warning the client logs on the unowned subscribe is where an author finds out.
-   */
-  const recoveryRaw =
-    recoveryReading.state === "pending" ||
-    recoveryReading.state === "unowned" ||
-    recoveryReading.state === "absent"
-      ? undefined
-      : recoveryReading.value;
-  const crashRaw =
-    crashReading.state === "pending" ||
-    crashReading.state === "unowned" ||
-    crashReading.state === "absent"
-      ? undefined
-      : crashReading.value;
-  const currentFlight = useFlight();
-
-  const recovery: Outcome | null = useMemo(() => {
-    if (!recoveryHasRecent || !recoveryRaw) return null;
-    return {
-      kind: "recovered",
-      ut: magnitudeOf(recoveryRaw.capturedAtUT),
-      report: recoveryRaw,
-    };
-  }, [recoveryHasRecent, recoveryRaw]);
-  const crash: Outcome | null = useMemo(() => {
-    if (!crashHasRecent || !crashRaw) return null;
-    return { kind: "crashed", ut: magnitudeOf(crashRaw.ut), report: crashRaw };
-  }, [crashHasRecent, crashRaw]);
-
-  /*
-   * Each kind is announced when its own outcome changes, never ranked against
-   * the other by UT: both topics hold their last report for the rest of the
-   * save, and a revert puts the flight clock back, so an older recovery can
-   * carry a later UT than the crash that follows it and would hide it.
-   * `lastAnnouncedRef` holds the UT each kind was last announced at, and
-   * `shownKind` the kind announced most recently.
-   */
-  const lastAnnouncedRef = useRef<Map<Outcome["kind"], number | null>>(
-    new Map(),
-  );
-  const flightIdRef = useRef<string | null>(null);
+  const [shown, setShown] = useState<Outcome | null>(null);
   const [bannerExpiresAt, setBannerExpiresAt] = useState<number | null>(null);
-  const [shownKind, setShownKind] = useState<Outcome["kind"] | null>(null);
+  useOutcomeNews({
+    onNews: (outcome) => {
+      setShown(outcome);
+      setBannerExpiresAt(Date.now() + VISIBLE_MS);
+    },
+    onUpdate: (outcome) =>
+      setShown((current) => (current?.key === outcome.key ? outcome : current)),
+    onUndone: () => setBannerExpiresAt(null),
+  });
   const modal = useModal();
-  const clock = useViewClockOptional();
   const closeResultsCmd = useCommand("ksp.closeFlightResults");
   const closeResults = useRef(closeResultsCmd);
   closeResults.current = closeResultsCmd;
@@ -204,54 +122,6 @@ export function FlightOutcomeBanner() {
       tornDown.current = true;
     };
   }, []);
-
-  useEffect(() => {
-    const nextFlightId = currentFlight?.id ?? null;
-    const prevFlightId = flightIdRef.current;
-    if (prevFlightId === nextFlightId) return;
-    flightIdRef.current = nextFlightId;
-    // Baseline the announce keys only on a true flight switch (one non-null
-    // flight to another non-null flight). Transitions involving null,
-    // mount-time bootstrap, or a flight ending into "no flight", must not
-    // baseline, because the announce effect hasn't had a chance to fire the
-    // banner for the just-arrived outcome yet. Effect order is declaration
-    // order; this effect runs before it, so baselining here on those
-    // transitions would swallow the banner.
-    if (prevFlightId !== null && nextFlightId !== null) {
-      lastAnnouncedRef.current = new Map(
-        [recovery, crash].flatMap((o) =>
-          o ? [[o.kind, o.ut] as [Outcome["kind"], number | null]] : [],
-        ),
-      );
-      setBannerExpiresAt(null);
-    }
-  }, [currentFlight, recovery, crash]);
-
-  useEffect(() => {
-    const viewUt = clock ? clock.viewUt() : Number.NaN;
-    const announced: Outcome[] = [];
-    for (const o of [recovery, crash]) {
-      if (!o) continue;
-      const last = lastAnnouncedRef.current;
-      if (last.has(o.kind) && last.get(o.kind) === o.ut) continue;
-      last.set(o.kind, o.ut);
-      if (o.ut !== null && viewUt - o.ut > STALE_AFTER_UT) continue;
-      announced.push(o);
-    }
-    if (announced.length === 0) return;
-    // Both arriving together: the later flight ended last, and a crash wins a
-    // tie or a missing UT, since announcing a recovery for a vessel that
-    // cratered is the worse of the two ways to be wrong.
-    const [first, second] = announced;
-    const pick =
-      second === undefined
-        ? first
-        : second.ut === null || first.ut === null || second.ut >= first.ut
-          ? second
-          : first;
-    setShownKind(pick.kind);
-    setBannerExpiresAt(Date.now() + VISIBLE_MS);
-  }, [recovery, crash, clock]);
 
   useEffect(() => {
     if (bannerExpiresAt === null) return;
@@ -268,20 +138,13 @@ export function FlightOutcomeBanner() {
    * The live region stays mounted while the banner comes and goes: a region
    * inserted together with its text is not reliably announced.
    */
-  const shown =
-    bannerExpiresAt !== null
-      ? shownKind === "recovered"
-        ? recovery
-        : shownKind === "crashed"
-          ? crash
-          : null
-      : null;
+  const visible = bannerExpiresAt === null ? null : shown;
   const openDetail = () => {
-    if (!shown) return;
+    if (!visible) return;
     setBannerExpiresAt(null);
-    if (shown.kind === "recovered") {
-      modal.open(<RecoveryDetail summary={shown.report} />, {
-        title: `${str(shown.report.vesselName) || "Vessel"} recovered`,
+    if (visible.kind === "recovered") {
+      modal.open(<RecoveryDetail summary={visible.report} />, {
+        title: `${str(visible.report.vesselName) || "Vessel"} recovered`,
         width: "640px",
       });
       return;
@@ -302,17 +165,17 @@ export function FlightOutcomeBanner() {
         })
         .catch(() => {});
     };
-    modal.open(<CrashDetail summary={shown.report} onClosed={closed} />, {
-      title: `${str(shown.report.vesselName) || "Vessel"} destroyed`,
+    modal.open(<CrashDetail summary={visible.report} onClosed={closed} />, {
+      title: `${str(visible.report.vesselName) || "Vessel"} destroyed`,
       width: "560px",
     });
   };
   return (
     <>
       <VisuallyHidden role="status" aria-live="polite">
-        {shown ? announcement(shown) : ""}
+        {visible ? announcement(visible) : ""}
       </VisuallyHidden>
-      {shown && <OutcomeBanner outcome={shown} onOpen={openDetail} />}
+      {visible && <OutcomeBanner outcome={visible} onOpen={openDetail} />}
     </>
   );
 }
