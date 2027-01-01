@@ -10,6 +10,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, cleanup, render } from "@ksp-gonogo/test-utils";
+import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import {
   expectNoA11yViolations,
   visibleText,
@@ -206,7 +207,9 @@ describe("LandingStatus through an entry", () => {
       stream.emitFrame();
     });
     await flushResizeObservers();
-    expect(visibleText()).not.toMatch(/Peak heat[^—]*of limit/);
+    expect(visibleText()).not.toMatch(
+      new RegExp(`Peak heat[^${NULL_DISPLAY}]*of limit`),
+    );
 
     await act(async () => {
       answer();

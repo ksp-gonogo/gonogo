@@ -216,10 +216,10 @@ function stepPathFrom(points: readonly { x: number; y: number }[]): string {
 }
 
 /** The edge of the drawing a region's side lies along: "right" is the side of the larger X, which a range given highest first draws on the left. */
-function drawnSide<S extends string>(
-  side: S,
+function drawnSide<Side extends string>(
+  side: Side,
   { scaleX }: Pick<PlotLayerFrame, "scaleX">,
-): S | "left" | "right" {
+): Side | "left" | "right" {
   if (scaleX(1) >= scaleX(0)) return side;
   if (side === "right") return "left";
   return side === "left" ? "right" : side;
