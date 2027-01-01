@@ -14,6 +14,7 @@ import {
   installSizedResizeObserver,
   WidgetContributions,
 } from "../test/widgetDomSnapshot";
+import finalApproach from "./__fixtures__/final-approach-mun.json";
 import { LandingStatusComponent } from "./index";
 
 /**
@@ -22,6 +23,11 @@ import { LandingStatusComponent } from "./index";
  */
 
 const MUN = { index: 3, name: "Mun", radius: 200_000, mu: 6.5138398e10 };
+
+/** A landing reading of a descent to the Mun. */
+const MUN_SITE = finalApproach._stream.emits.find(
+  (e) => e.channel === "vessel.landing",
+)?.value;
 
 describe("LandingStatus: full-vector solve genuinely runs off the stream", () => {
   // A spec replays its scenario inside one rolling second, so the contribution budgets are reset between tests rather than raised.
@@ -353,6 +359,7 @@ describe("LandingStatus: full-vector solve genuinely runs off the stream", () =>
       const { container } = renderWidget({ w: 16, h: 24 });
       act(() => {
         emitMunDescent();
+        stream.emit("vessel.landing", MUN_SITE);
       });
       const grid = () =>
         container.querySelector<HTMLElement>("[data-plot-board]");
@@ -385,12 +392,17 @@ describe("LandingStatus: full-vector solve genuinely runs off the stream", () =>
         }
         return above.length;
       };
+      /* The held mark a crash puts beside a title takes no row of its own. */
       const headings = () =>
         Array.from(grid()?.querySelectorAll("[data-plot-cell]") ?? []).map(
-          (cell) => cell.querySelector("[data-plot-heading]")?.textContent,
+          (cell) =>
+            cell
+              .querySelector("[data-plot-heading]")
+              ?.textContent?.replace(", HELD", ""),
         );
       const rowsBefore = rowsAbove();
       const headingsBefore = headings();
+      expect(headingsBefore.length).toBeGreaterThan(1);
       expect(headingsBefore).not.toContain(undefined);
 
       act(() => {

@@ -1,4 +1,4 @@
-import type { HeldGrade, PlotLayer } from "@ksp-gonogo/sitrep-sdk";
+import type { HeldGrade } from "@ksp-gonogo/sitrep-sdk";
 import {
   type CSSProperties,
   type RefObject,
@@ -11,12 +11,7 @@ import { flushSync } from "react-dom";
 import { GraphView } from "../Graph";
 import type { GraphViewConfig } from "../Graph/types";
 import type { MergedPlot } from "../Plots/mergePlots";
-import {
-  EMPTY_CONFIG,
-  noteLayers,
-  type PlotSlot,
-  plotConfig,
-} from "../Plots/PlotBoard";
+import { plotConfig } from "../Plots/PlotBoard";
 import {
   PlotHeading,
   PROFILE_SUBJECT,
@@ -36,6 +31,7 @@ import {
   MOVING_PLOT,
   type Place,
   type Places,
+  type PlotPlace,
   placesIn,
   type ReadoutPlace,
 } from "./viewPlaces";
@@ -43,7 +39,7 @@ import {
 /** How long the change takes, on the clock on the wall. */
 export const CHANGE_MS = 750;
 
-/** When the plot of the ground comes in over the trajectory, as shares of the way from one view to the other: once its range has closed in on the last of the way. */
+/** When the plot of the ground comes in over the trajectory, as shares of the way from one view to the other: once the trajectory's range has closed in on the last of the way. */
 const GROUND_FROM = 0.45;
 const GROUND_TO = 0.9;
 /** When what only the new view has comes in, as shares of the movement, and when what only the old one had is gone. */
@@ -59,12 +55,6 @@ const BORDERS_PX = 2;
 
 const NO_PLACES: Places["plots"] = new Map();
 
-/** One slot of the board after the change, filled or not. */
-export interface BoardSlot {
-  empty?: PlotSlot;
-  plot?: MergedPlot;
-}
-
 interface Frame {
   /** 0 to 1, eased. */
   e: number;
@@ -72,29 +62,33 @@ interface Frame {
 }
 
 /**
- * The change between the two plots of the way down through the air and the
- * plots of the ground under it. The descent profile goes from its wide place
- * to its square one with its range following. The trajectory goes to the side
- * view's, its range closing in on the craft and the touchdown, and the side
- * view comes in over it drawn so that both marks fall where the trajectory has
- * them. The widget is already laid out for the view it is going to: what moves
- * is drawn over it here, and the rest of it is shifted back to where it stood
- * and let go.
+ * The change from one set of plots to another. A plot in both goes from its old
+ * place to its new one, one that is only in the old fades out where it stood,
+ * and one that is only in the new fades in once the others have made room. The
+ * widget is already laid out for the set it is going to: what moves is drawn
+ * over it here, and the rest of it is shifted back to where it stood and let go.
+ *
+ * Between the way down through the air and the ground under it, two plots also
+ * change what they draw. The descent profile's range follows its place. The
+ * trajectory's closes in on the craft and the touchdown, and the side view
+ * comes in over it drawn so that both marks fall where the trajectory has them.
  */
 export function ChangingPlots({
   change,
   drawing,
   held,
-  slots,
+  pictures,
   window,
   stack,
   reached,
   onEnd,
 }: Readonly<{
   change: ViewChange;
-  drawing: EntryDrawing;
+  /** The entry, while it is one of the two views. */
+  drawing: EntryDrawing | undefined;
   held?: HeldGrade;
-  slots: readonly BoardSlot[];
+  /** What each plot of the board draws, one that is leaving included. */
+  pictures: ReadonlyMap<string, MergedPlot>;
   window: RefObject<HTMLElement>;
   stack: RefObject<HTMLElement>;
   /** Where the plots have come to, between the entry, 0, and the ground, 1. */
@@ -163,7 +157,7 @@ export function ChangingPlots({
 
   /* A plot that arrives during the change is a new element of the board, and is hidden with the one it replaces. */
   useLayoutEffect(() => {
-    for (const subject of MOVING) {
+    for (const subject of change.from.plots.keys()) {
       const cell = window.current?.querySelector<HTMLElement>(
         `[data-plot-subject="${subject}"]`,
       );
@@ -173,12 +167,15 @@ export function ChangingPlots({
     }
   });
 
-  const s = mix(change.setOut, change.to === "site" ? 1 : 0, e);
+  const s = mix(change.setOut, change.to.view === "site" ? 1 : 0, e);
   useLayoutEffect(() => {
     (reached as { current: number }).current = s;
   }, [reached, s]);
 
-  const wide = change.entryPlaces ?? to?.plots ?? NO_PLACES;
+  const wide =
+    (change.to.view === "entry" ? to?.plots : undefined) ??
+    change.entryPlaces ??
+    NO_PLACES;
   const profile = useDrawnFor(
     wide.get(PROFILE_SUBJECT)?.square,
     drawing,
@@ -190,25 +187,25 @@ export function ChangingPlots({
     trajectory,
   );
 
-  const moving = (subject: string, title: string, entry?: EntryPlot) => {
-    const slot = slots.find(
-      (one) => (one.plot?.subject ?? one.empty?.subject) === subject,
-    );
-    const from = change.from.plots.get(subject);
-    if (!from) return null;
-    if (!isCarried(change, to, subject)) return null;
+  const entryPlots = new Map([
+    [PROFILE_SUBJECT, { title: "Descent profile", plot: profile }],
+    [SIDE_SUBJECT, { title: TRAJECTORY_TITLE, plot: flown }],
+  ]);
+
+  const moving = (subject: string, from: PlotPlace) => {
+    const entry = entryPlots.get(subject);
+    const picture = pictures.get(subject);
     const end = to?.plots.get(subject) ?? from;
-    const square = between(from.square, end.square, e);
     const heading =
       from.heading && end.heading
         ? between(from.heading, end.heading, e)
         : (from.heading ?? end.heading);
-    const siteTitle = slot?.plot?.title ?? slot?.empty?.title ?? title;
+    const before = entry?.plot ? entry.title : (picture?.title ?? "");
     return (
       <MovingPlot
         key={subject}
         subject={subject}
-        square={square}
+        square={between(from.square, end.square, e)}
         heading={heading}
         headingShown={
           from.heading && end.heading
@@ -217,26 +214,53 @@ export function ChangingPlots({
               ? 1 - ramp(e, 0, GONE_BY)
               : ramp(e, COMES_IN, 1)
         }
-        titles={[title, siteTitle]}
-        held={held}
-        entry={entry}
-        slot={slot}
+        titles={[before, picture?.title ?? before]}
+        held={held ?? picture?.held}
+        entry={entry?.plot}
+        picture={picture}
         share={s}
       />
     );
   };
 
-  const leaving =
-    change.to === "entry"
-      ? slots.filter(({ plot, empty }) => {
-          const subject = plot?.subject ?? empty?.subject ?? "";
-          return (
-            change.from.plots.has(subject) &&
-            !(to?.plots.has(subject) ?? MOVING.includes(subject))
-          );
-        })
-      : [];
   const going = 1 - ramp(e, 0, GONE_BY);
+  const leaving = (subject: string, from: PlotPlace) => {
+    const entry = entryPlots.get(subject);
+    const picture = pictures.get(subject);
+    const asEntry = change.setOut < 0.5 && entry?.plot !== undefined;
+    const title = asEntry ? entry.title : picture?.title;
+    if (title === undefined) return null;
+    return (
+      <div key={subject} data-leaving-plot={subject} style={{ opacity: going }}>
+        {from.heading && (
+          <div data-plot-heading="" style={placed(from.heading)}>
+            <PlotHeading title={title} held={held ?? picture?.held} />
+          </div>
+        )}
+        {asEntry ? (
+          <PlotAt
+            place={from.square}
+            title={title}
+            layers={entry.plot?.layers ?? []}
+            config={{ ...ENTRY_CONFIG, ...rangesOf(entry.plot) }}
+          />
+        ) : (
+          picture && (
+            <PlotAt
+              place={from.square}
+              title={title}
+              layers={picture.layers}
+              config={plotConfig(picture.frame)}
+            />
+          )
+        )}
+      </div>
+    );
+  };
+
+  const before = [...change.from.plots];
+  const stays = ([subject]: [string, PlotPlace]) =>
+    isCarried(change, to, subject);
 
   return (
     <div
@@ -246,24 +270,10 @@ export function ChangingPlots({
     >
       <div ref={leftBehind} />
       {going > 0 &&
-        leaving.map((slot) => {
-          const subject = slot.plot?.subject ?? slot.empty?.subject ?? "";
-          const title = slot.plot?.title ?? slot.empty?.title ?? "";
-          const from = change.from.plots.get(subject);
-          if (!from) return null;
-          return (
-            <div key={subject} style={{ opacity: going }}>
-              {from.heading && (
-                <div data-plot-heading="" style={placed(from.heading)}>
-                  <PlotHeading title={title} held={held} />
-                </div>
-              )}
-              <PlotAt place={from.square} {...drawnIn(slot)} title={title} />
-            </div>
-          );
-        })}
-      {moving(PROFILE_SUBJECT, "Descent profile", profile)}
-      {moving(SIDE_SUBJECT, TRAJECTORY_TITLE, flown)}
+        before
+          .filter((plot) => !stays(plot))
+          .map(([subject, from]) => leaving(subject, from))}
+      {before.filter(stays).map(([subject, from]) => moving(subject, from))}
     </div>
   );
 }
@@ -271,27 +281,31 @@ export function ChangingPlots({
 /** A plot of the entry for the wide place it has there, drawn again only when the flight or that place's size changes. */
 function useDrawnFor(
   place: Place | undefined,
-  drawing: EntryDrawing,
+  drawing: EntryDrawing | undefined,
   draw: (drawing: EntryDrawing, size: PlotSize) => EntryPlot | undefined,
 ): EntryPlot | undefined {
   const { width = 0, height = 0 } = place ? insideOf(place) : {};
   return useMemo(
-    () => (width > 0 ? draw(drawing, { width, height }) : undefined),
+    () => (drawing && width > 0 ? draw(drawing, { width, height }) : undefined),
     [draw, drawing, width, height],
   );
 }
 
-/** The plots that are drawn in both views. */
-const MOVING = [PROFILE_SUBJECT, SIDE_SUBJECT];
+/** The two plots the entry draws, which the board has under the same subjects. */
+const ENTRY_SUBJECTS = [PROFILE_SUBJECT, SIDE_SUBJECT];
 
-/** Whether a plot goes from one view to the other: it has a place in both. Before the new one is measured, one with a place in the old is taken to. */
+/** Whether a plot goes from the old set to the new: it has a place in both. Before the new one is measured, one the new set names is taken to. */
 function isCarried(
-  change: ViewChange,
+  { from, to: { view, plots } }: ViewChange,
   to: Places | undefined,
   subject: string,
 ): boolean {
+  const named =
+    plots.includes(subject) ||
+    (view === "entry" && ENTRY_SUBJECTS.includes(subject));
   return (
-    change.from.plots.has(subject) &&
+    from.plots.has(subject) &&
+    named &&
     (to === undefined || to.plots.has(subject))
   );
 }
@@ -353,17 +367,8 @@ function settle(
 
   for (const [subject, cell] of to.cells) {
     touched.add(cell);
-    const was = from.plots.get(subject);
-    const is = to.plots.get(subject);
-    if (MOVING.includes(subject) && was) {
-      cell.style.visibility = "hidden";
-      continue;
-    }
-    if (was && is) {
-      shift(cell, ...back(was.square, is.square));
-      continue;
-    }
-    cell.style.opacity = coming;
+    if (from.plots.has(subject)) cell.style.visibility = "hidden";
+    else cell.style.opacity = coming;
   }
 }
 
@@ -414,16 +419,6 @@ const insideOf = ({ width, height }: Place) => ({
   height: Math.max(1, Math.floor(height - BORDERS_PX)),
 });
 
-/** What a slot of the board draws: its plot, or what it waits for. */
-function drawnIn({ plot, empty }: BoardSlot): {
-  layers: readonly PlotLayer[];
-  config: GraphViewConfig;
-} {
-  return plot
-    ? { layers: plot.layers, config: plotConfig(plot.frame) }
-    : { layers: noteLayers(empty?.note ?? ""), config: EMPTY_CONFIG };
-}
-
 /** A chart at a place of its own, sized by it and never measured. */
 function PlotAt({
   place,
@@ -432,7 +427,7 @@ function PlotAt({
   title,
 }: {
   place: Place;
-  layers: readonly PlotLayer[];
+  layers: MergedPlot["layers"];
   config: GraphViewConfig;
   title: string;
 }) {
@@ -451,7 +446,7 @@ function PlotAt({
   );
 }
 
-/** A plot on its way between the two views: the entry's, with the board's coming in over it. */
+/** A plot on its way to its new place. Between the two views it is the entry's, with the board's coming in over it. */
 function MovingPlot({
   subject,
   square,
@@ -460,7 +455,7 @@ function MovingPlot({
   titles,
   held,
   entry,
-  slot,
+  picture,
   share,
 }: {
   subject: string;
@@ -471,12 +466,13 @@ function MovingPlot({
   titles: readonly [string, string];
   held?: HeldGrade;
   entry: EntryPlot | undefined;
-  slot: BoardSlot | undefined;
+  /** What the board draws. */
+  picture: MergedPlot | undefined;
   /** How far from the entry, 0, to the board, 1. */
   share: number;
 }) {
-  const board = drawnIn(slot ?? {});
-  const [entryOver, boardOver] = betweenPlots(entry, slot?.plot, board, share);
+  const config = picture && plotConfig(picture.frame);
+  const [entryOver, boardOver] = betweenPlots(entry, picture, config, share);
   const boardShown = entry ? ramp(share, GROUND_FROM, GROUND_TO) : 1;
   const [before, after] = titles;
   const named = (title: string, opacity: number) => (
@@ -510,13 +506,13 @@ function MovingPlot({
             config={{ ...ENTRY_CONFIG, ...entryOver }}
           />
         )}
-        {boardShown > 0 && (
+        {picture && config && boardShown > 0 && (
           <div style={{ opacity: boardShown }}>
             <PlotAt
               place={{ ...square, left: 0, top: 0 }}
               title={after}
-              layers={board.layers}
-              config={{ ...board.config, ...boardOver }}
+              layers={picture.layers}
+              config={{ ...config, ...boardOver }}
             />
           </div>
         )}
@@ -534,19 +530,19 @@ const ENTRY_CONFIG: GraphViewConfig = {
 
 type Ranges = Pick<GraphViewConfig, "xDomain" | "yDomainPrimary">;
 
+const rangesOf = (entry: EntryPlot | undefined): Ranges =>
+  entry ? { xDomain: entry.xDomain, yDomainPrimary: entry.yDomain } : {};
+
 /** What each of the two is drawn over, so the marks they share are in one place. */
 function betweenPlots(
   entry: EntryPlot | undefined,
   plot: MergedPlot | undefined,
-  board: ReturnType<typeof drawnIn>,
+  config: GraphViewConfig | undefined,
   share: number,
 ): [Ranges, Ranges] {
-  const own = entry && {
-    xDomain: entry.xDomain,
-    yDomainPrimary: entry.yDomain,
-  };
-  const { xDomain, yDomainPrimary } = board.config;
-  if (!entry || !plot || !xDomain || !yDomainPrimary) return [own ?? {}, {}];
+  const { xDomain, yDomainPrimary } = config ?? {};
+  if (!entry || !plot || !xDomain || !yDomainPrimary)
+    return [rangesOf(entry), {}];
   const [a, b] = domainsBetween(
     { ...entry, ...marksOf(entry.layers) },
     { xDomain, yDomain: yDomainPrimary, ...marksOf(plot.layers) },

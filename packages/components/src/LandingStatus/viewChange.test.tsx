@@ -10,6 +10,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { drawFramesByHand, styledPlace } from "../test/movingFrames";
 import { settlePathRequest } from "../test/settlePathRequest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import {
@@ -21,7 +22,7 @@ import { entryScene } from "./__fixtures__/entry/entryScene";
 import { FLIGHTS } from "./__fixtures__/entry/flights";
 import { CHANGE_MS } from "./ChangingPlots";
 import { LandingStatusComponent } from "./index";
-import { SETTLED_MS } from "./useViewChange";
+import { GATHER_MS, SETTLED_MS } from "./useViewChange";
 
 settlePathRequest();
 
@@ -35,11 +36,7 @@ const below = (altitude: number) =>
 /** The entry's plots are 400 px wide and the board's 150, each with its heading above it. jsdom lays nothing out. */
 function placeOf(this: HTMLElement): DOMRect {
   const wide = this.closest("[data-entry-plots]") !== null;
-  if (this.closest("[data-moving-plot]")) {
-    const px = (v: string) => Number.parseFloat(v) || 0;
-    const { left, top, width, height } = this.style;
-    return new DOMRect(px(left), px(top), px(width), px(height));
-  }
+  if (this.closest("[data-moving-plot]")) return styledPlace(this);
   if (this.matches("[data-plot-square]"))
     return wide
       ? new DOMRect(40, 30, 400, 200)
@@ -51,31 +48,13 @@ function placeOf(this: HTMLElement): DOMRect {
 
 describe("the change between the entry's plots and the ground's", () => {
   let undo: (() => void)[];
-  let now: number;
-  let queued: Map<number, FrameRequestCallback>;
+  let frame: ReturnType<typeof drawFramesByHand>;
 
   beforeEach(() => {
     for (const b of PerfBudget.getAll()) b.reset();
     registerStockBodies();
     registerCoreReckoners();
-    now = 10_000;
-    queued = new Map();
-    let id = 0;
-    vi.useFakeTimers({
-      shouldAdvanceTime: true,
-      toFake: ["setTimeout", "clearTimeout"],
-    });
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((draw) => {
-      id += 1;
-      queued.set(id, draw);
-      return id;
-    });
-    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((n) => {
-      queued.delete(n);
-    });
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      placeOf,
-    );
+    frame = drawFramesByHand(placeOf);
     undo = [];
   });
 
@@ -85,16 +64,6 @@ describe("the change between the entry's plots and the ground's", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
-
-  /** One drawn frame, `ms` after the last. */
-  const frame = (ms: number) =>
-    act(async () => {
-      now += ms;
-      await vi.advanceTimersByTimeAsync(ms);
-      const due = [...queued.values()];
-      queued.clear();
-      for (const draw of due) draw(now);
-    });
 
   async function open(
     at: number,
@@ -179,11 +148,17 @@ describe("the change between the entry's plots and the ground's", () => {
     };
     await flyTo(at);
     if (settled) await frame(SETTLED_MS + 1);
+    /** Flies on to `t` and past the moment in which plots that come or go together are gathered. */
+    const turnAt = async (t: number, height?: number) => {
+      await flyTo(t, height);
+      await frame(GATHER_MS + 1);
+    };
     const moving = (subject: string) =>
       container.querySelector<HTMLElement>(`[data-moving-plot="${subject}"]`);
     return {
       container,
       flyTo,
+      turnAt,
       changing: () => container.querySelector("[data-view-change]") !== null,
       moving,
       /** The left edge and the width a plot is drawn at on its way. */
@@ -214,7 +189,7 @@ describe("the change between the entry's plots and the ground's", () => {
     const on = await open(ABOVE);
     expect([on.entryUp(), on.changing()]).toEqual([true, false]);
 
-    await on.flyTo(UNDER);
+    await on.turnAt(UNDER);
     expect(on.changing()).toBe(true);
     expect(on.boxOf("descent-profile")).toEqual([40, 400]);
     expect(on.hidden("descent-profile")).toBe(true);
@@ -232,13 +207,13 @@ describe("the change between the entry's plots and the ground's", () => {
 
   it("goes back the same way for a bounce above 12 km", async () => {
     const on = await open(ABOVE);
-    await on.flyTo(UNDER);
+    await on.turnAt(UNDER);
     await frame(16);
     await frame(CHANGE_MS);
     expect(on.changing()).toBe(false);
 
     await frame(SETTLED_MS);
-    await on.flyTo(UNDER + 4, 12_500);
+    await on.turnAt(UNDER + 4, 12_500);
     expect(on.changing()).toBe(true);
     expect(on.boxOf("descent-profile")).toEqual([240, 150]);
     await frame(16);
@@ -251,7 +226,7 @@ describe("the change between the entry's plots and the ground's", () => {
 
   it("keeps drawing what is received on the way", async () => {
     const on = await open(ABOVE);
-    await on.flyTo(UNDER);
+    await on.turnAt(UNDER);
     await frame(16);
     await frame(CHANGE_MS / 4);
     const path = () =>
@@ -292,7 +267,7 @@ describe("the change between the entry's plots and the ground's", () => {
       room: false,
     });
     expect(on.container.textContent).not.toContain("Trajectory");
-    await on.flyTo(UNDER);
+    await on.turnAt(UNDER);
     expect(on.moving("descent-profile")).not.toBeNull();
     expect(on.moving("landing-cross-section")).toBeNull();
     expect(on.hidden("landing-cross-section")).toBe(false);

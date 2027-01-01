@@ -89,6 +89,12 @@ const NOTHING_ABOUT_THE_GROUND = {
   suicideBurnCountdown: null,
 } as const;
 
+/** A point of a body's surface, in degrees. */
+export interface SurfacePoint {
+  latitude: number;
+  longitude: number;
+}
+
 /** The descent as the widget reads it: every topic, the burn solve on them, the delay clocks, and the predicted site. */
 export interface LandingModel {
   flight: TopicPayload<"vessel.flight"> | undefined;
@@ -144,6 +150,10 @@ export interface LandingModel {
   heightFromTerrain: Value<"m"> | null | undefined;
   usingComDatum: boolean;
   aglReading: Reading<Value<"m">>;
+  /** The point of the body the craft is over. */
+  craftAt: SurfacePoint | undefined;
+  /** The predicted touchdown point. */
+  siteAt: SurfacePoint | undefined;
   siteDrift: ReturnType<typeof greatCircle> | null;
   hazardVerdict: HazardResult;
   /** The crash that ended the flight, while it is recent: the record the mod keeps once the vessel is gone. */
@@ -651,18 +661,25 @@ export function useLandingModel(): LandingModel {
     touchdownLimit: landed ? descent.limit : limitNow,
   });
   const hazardVerdict = useStandingVerdict(figuresVerdict, unflown && !landed);
+  const craftAt =
+    latitude !== undefined && flight?.longitude != null
+      ? { latitude, longitude: flight.longitude.magnitude }
+      : undefined;
+  const siteAt =
+    landing?.predictedLatitude != null && landing.predictedLongitude != null
+      ? {
+          latitude: landing.predictedLatitude.magnitude,
+          longitude: landing.predictedLongitude.magnitude,
+        }
+      : undefined;
   // Sub-vessel to predicted site: the bearing slices the cross-section, the distance is the downrange readout.
   const siteDrift =
-    latitude !== undefined &&
-    flight?.longitude != null &&
-    landing?.predictedLatitude != null &&
-    landing?.predictedLongitude != null &&
-    body?.radius != null
+    craftAt && siteAt && body?.radius != null
       ? greatCircle(
-          latitude,
-          flight.longitude.magnitude,
-          landing.predictedLatitude.magnitude,
-          landing.predictedLongitude.magnitude,
+          craftAt.latitude,
+          craftAt.longitude,
+          siteAt.latitude,
+          siteAt.longitude,
           body.radius,
         )
       : null;
@@ -701,6 +718,8 @@ export function useLandingModel(): LandingModel {
     heightFromTerrain,
     usingComDatum,
     aglReading,
+    craftAt,
+    siteAt,
     siteDrift,
     hazardVerdict,
     crash,

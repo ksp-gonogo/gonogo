@@ -59,6 +59,16 @@ const G0 = 9.80665;
 /** The mod reads the ground once the craft would reach it within this, s. */
 const GROUND_READ_WITHIN = 180;
 
+/** Ground at one height all round the site, in the shape the mod samples it. */
+const levelGround = (height: number) => ({
+  groundTrackDistances: Array.from({ length: 48 }, (_, i) => i * 25 - 200),
+  groundTrackElevations: Array<number>(48).fill(height),
+  siteHeights: Array<number>(24 * 24).fill(height),
+  siteHeightsSize: 24,
+  siteHeightsExtentMeters: 352,
+  horizonAngles: Array<number>(72).fill(0),
+});
+
 /** The nth value of a run's figure, which is one entry long where it never changes. */
 const nth = (column: readonly (number | null)[] | undefined, i: number) =>
   column?.[column.length === 1 ? 0 : i] ?? undefined;
@@ -168,6 +178,7 @@ function readingsAt(
             predictedSlopeHeading: 120,
             predictedRoughness: 0,
             predictedBiome: "Water",
+            ...levelGround(ground),
             parachuteState: chute === null ? null : chute,
             parachuteDeployment: chute,
             parachuteDeploySafety:

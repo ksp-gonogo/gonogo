@@ -117,8 +117,6 @@ export function useEntry(
   stillDrawn: boolean,
 ): {
   view: DescentView;
-  /** The craft came to the view from the other one: see {@link ViewHeld}. */
-  through: boolean;
   entry: Entry | undefined;
 } {
   const identity = lastValue(useTelemetry("vessel.identity"));
@@ -234,8 +232,7 @@ export function useEntry(
     () => (path && body ? alongGround(path, body.radius) : undefined),
     [path, body?.radius, body],
   );
-  if (!shown || !path)
-    return { view: "site", through: false, entry: undefined };
+  if (!shown || !path) return { view: "site", entry: undefined };
   const parachutes =
     hasParachute(partsNow) ||
     run?.events?.some((e) => e.kind === "parachute") === true;
@@ -257,7 +254,7 @@ export function useEntry(
       ceiling: airDepth * (close ? CLOSE_CEILING : ENTRY_TOP),
     },
   };
-  return { view: view.view, through: view.through, entry };
+  return { view: view.view, entry };
 }
 
 /** The speed the craft survives coming down at: as the game gives it now, or as the run carries it. */

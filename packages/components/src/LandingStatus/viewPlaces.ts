@@ -19,7 +19,7 @@ export interface ReadoutPlace extends Place {
   display: string;
 }
 
-/** Where everything that moves between the two views stands on screen. */
+/** Where everything that moves between two sets of plots stands on screen. */
 export interface Places {
   /** By the plot's subject. */
   plots: ReadonlyMap<string, PlotPlace>;

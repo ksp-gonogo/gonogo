@@ -21,7 +21,7 @@ const WIDGETS_THAT_BLOCKED_AN_UPLINK_PAGE = [
   "space-center-status",
   "astronaut-complex",
   /**
-   * Draws `landing-status.badges`, and mounts `PlotBoard` in its body, so it is
+   * Draws `landing-status.badges`, and draws contributed plots in its body, so it is
    * also the widget that draws a contribution on the app-wide `plots` slot.
    */
   "landing-status",

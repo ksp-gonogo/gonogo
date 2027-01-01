@@ -34,8 +34,6 @@ export interface ViewHeld {
   view: DescentView;
   /** The terrain plots have been up on this descent, so they stay through a bounce back above the height they arrive at. */
   siteReached: boolean;
-  /** The craft came to this view from the other one on the same descent, through the height between them. */
-  through: boolean;
   vesselId: string | undefined;
   timeline: unknown;
 }
@@ -56,14 +54,9 @@ export function nextView(
     before !== undefined &&
     before.vesselId === vesselId &&
     Object.is(before.timeline, timeline);
-  const at = (
-    view: DescentView,
-    siteReached: boolean,
-    through = false,
-  ): ViewHeld => ({
+  const at = (view: DescentView, siteReached: boolean): ViewHeld => ({
     view,
     siteReached,
-    through,
     vesselId,
     timeline,
   });
@@ -74,16 +67,9 @@ export function nextView(
   const nearGround = height?.lessThan(ATMOSPHERIC_SITE_GATE_M) === true;
   const siteKept =
     same && before.siteReached && height?.lessThan(SITE_KEPT_BELOW_M) === true;
-  if (nearGround || siteKept)
-    return at(
-      "site",
-      true,
-      same && (before.view === "entry" || before.through),
-    );
+  if (nearGround || siteKept) return at("site", true);
 
   const falling = now.verticalSpeed?.lessThan(0) === true;
   const begun = same && before.view === "entry";
-  const bounced =
-    same && (before.through || (before.view === "site" && before.siteReached));
-  return at(falling || begun ? "entry" : "site", false, bounced);
+  return at(falling || begun ? "entry" : "site", false);
 }

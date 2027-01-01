@@ -27,10 +27,8 @@ import {
 import {
   DrawnPlots,
   fittedBoardSize,
-  PlotBoard,
-  type PlotSlot,
   plotRowWidth,
-  usePlotSlots,
+  useContributedPlots,
 } from "../Plots/PlotBoard";
 import { AltitudeRail } from "./AltitudeRail";
 import {
@@ -49,7 +47,12 @@ import {
   HeightSection,
   VelocitySection,
 } from "./DescentSections";
-import { EntryPlots, entryWidth } from "./EntryPlots";
+import {
+  EntryPlots,
+  entryWidth,
+  PROFILE_SUBJECT,
+  SIDE_SUBJECT,
+} from "./EntryPlots";
 import { EntrySection } from "./EntrySection";
 import read from "./landing-status.declarations.g";
 import { PlanningLandingStatus } from "./PlanningLanding";
@@ -63,8 +66,9 @@ import { SolutionReadouts } from "./SolutionReadouts";
 import { ATMOSPHERIC_SITE_GATE_M } from "./siteGate";
 import { useEntry } from "./useEntry";
 import { useFoldSnap } from "./useFoldSnap";
+import { useKeptPlots } from "./useKeptPlots";
 import { useLandingModel } from "./useLandingModel";
-import { useViewChange, useViewOnScreen } from "./useViewChange";
+import { entryOnScreen, useViewChange, useViewOnScreen } from "./useViewChange";
 // The widget's own plots, registered into `plots` like any Uplink's; imported here so no module ordering can drop them. They draw in this order, the descent profile last: it is the one that leaves at touchdown, and a plot leaving from the end of the row moves none of the others.
 import "./crossSectionPlot";
 import "./vesselViewPlot";
@@ -75,6 +79,14 @@ import { useLandingEssentials } from "./useLandingEssentials";
 export type { FlightReading } from "./CarriedAltitude";
 
 type LandingStatusConfig = Record<string, never>;
+
+/** The order the widget's own plots stand in. The view and the map that projects it sit side by side, so a point is matched across a gutter and not a row. */
+const BOARD_ORDER: readonly string[] = [
+  "vessel-view",
+  "touchdown-site",
+  SIDE_SUBJECT,
+  PROFILE_SUBJECT,
+];
 
 /** The smallest a plot is drawn: below it the touchdown site's heading and compass labels run into each other. */
 const MIN_LEGIBLE_PLOT_PX = 200;
@@ -93,7 +105,8 @@ const READOUTS_MIN_PX = 200;
  * readouts, with the altitude rail down the side and any height left over
  * below the readouts, or the readouts beside plots `besideReadoutsPx` wide. In
  * a short, wide window the header, the plots and the readouts sit side by
- * side, the plots one row as tall as the window.
+ * side, the plots one row as tall as the window. With no plots the readouts
+ * take their room.
  */
 function landingLayout(
   rail: boolean,
@@ -105,6 +118,16 @@ function landingLayout(
 } {
   const lead = rail ? "rail " : "";
   const spare = besideReadoutsPx === undefined ? "." : ". .";
+  const none = plots.count === 0;
+  const stackedAreas = [
+    "header",
+    ...(none ? [] : ["plots"]),
+    "readouts",
+    spare,
+  ];
+  const plotsColumn = none
+    ? ""
+    : ` minmax(0, ${plotRowWidth(plots.count, plots.wide)})`;
   return {
     narrow:
       besideReadoutsPx === undefined
@@ -113,11 +136,11 @@ function landingLayout(
             gridTemplateColumns: rail
               ? "auto minmax(0, 1fr)"
               : "minmax(0, 1fr)",
-            gridTemplateAreas: ["header", "plots", "readouts", spare]
+            gridTemplateAreas: stackedAreas
               .map((area) => `"${lead}${area}"`)
               .join(" "),
             // The last row is the flexible one, so the rail's window-tall height spans it and the spare height collects under the readouts rather than being shared between the rows above.
-            gridTemplateRows: "auto auto auto 1fr",
+            gridTemplateRows: `${none ? "auto auto" : "auto auto auto"} 1fr`,
             alignContent: "start",
             minHeight: "100cqh",
             gap: "var(--gap-section)",
@@ -135,8 +158,8 @@ function landingLayout(
           },
     wide: {
       // The plots take up to one row as tall as the window and no more than the width the header and the readouts leave them.
-      gridTemplateColumns: `${rail ? "auto " : ""}fit-content(${HEADER_BESIDE_MAX_PX}px) minmax(0, ${plotRowWidth(plots.count, plots.wide)}) minmax(${READOUTS_MIN_PX}px, 1fr)`,
-      gridTemplateAreas: `"${lead}header plots readouts"`,
+      gridTemplateColumns: `${rail ? "auto " : ""}fit-content(${HEADER_BESIDE_MAX_PX}px)${plotsColumn} minmax(${READOUTS_MIN_PX}px, 1fr)`,
+      gridTemplateAreas: `"${lead}header ${none ? "" : "plots "}readouts"`,
       gridTemplateRows: "100cqh",
     },
   };
@@ -192,10 +215,7 @@ function LiveLandingStatus({
 }: Readonly<ComponentProps<LandingStatusConfig>>) {
   const model = useLandingModel();
   const onScreen = useViewOnScreen();
-  const wanted = useEntry(
-    model,
-    onScreen[0].drawn === "entry" || onScreen[0].change !== undefined,
-  );
+  const wanted = useEntry(model, entryOnScreen(onScreen[0]));
   const windowBox = useElementSize({ w: 0, h: 0 });
   const headerBox = useElementSize({ w: 0, h: 0 });
   const readoutsStack = useRef<HTMLDivElement>(null);
@@ -227,14 +247,57 @@ function LiveLandingStatus({
   const showScope = width >= 6;
   // Below this width a plot is narrower than legible; each plot still decides for itself whether it exists.
   const showPlots = width >= 8;
-  const { view, change, reached, finish } = useViewChange(
+  // The crash that ended the flight, shown after the game has left the flight scene: a record of the last flight, with nothing live beside it.
+  const heldOpen = useHeldOpen();
+  const recordOnly = crash !== undefined && heldOpen === "crash-ending";
+  // Whether the craft is on its way down to the ground, which the burn figures rest on.
+  const descending = !recordOnly && !(board === "not-descending" && !landed);
+  // The readouts stand up front whenever a vessel is reporting: the widget exists to make a landing prediction, so they are there before one exists. Only a flight with nothing reporting gives way to the notice.
+  const showBoard = !recordOnly && (descending || flight !== undefined);
+
+  const kept = useKeptPlots(useContributedPlots(), model, BOARD_ORDER);
+  // A crash ends the descent and takes the vessel's readings with it: the plots stay, holding what they last drew.
+  const plotsAllowed = showBoard || (crash !== undefined && showPlots);
+  const inEntry = wanted.view === "entry";
+  const { standing, change, reached, finish } = useViewChange(
     onScreen,
-    wanted,
+    {
+      view: plotsAllowed ? wanted.view : "site",
+      // Another author's plots stand through the entry as they do through the rest of the descent.
+      plots: plotsAllowed
+        ? kept.plots
+            .map((plot) => plot.subject)
+            .filter((subject) => !inEntry || !BOARD_ORDER.includes(subject))
+        : [],
+      flight: kept.flight,
+    },
     windowBox.ref,
     readoutsStack,
-    showPlots,
+    showPlots &&
+      (onScreen[0].drawn?.view !== "entry" || wanted.entry !== undefined),
   );
+  const { view } = standing;
   const entry = view === "entry" ? wanted.entry : undefined;
+  // The speed it touched down at is a figure only this widget holds, so it is written on the plot here.
+  const touchdownSpeed = landed ? model.touchdownSpeed : null;
+  const pictures = new Map(
+    [...kept.pictures].map(([subject, plot]) => [
+      subject,
+      subject === PROFILE_SUBJECT && touchdownSpeed !== null
+        ? {
+            ...plot,
+            layers: [
+              ...plot.layers,
+              touchdownCaption(touchdownSpeed, "neutral"),
+            ],
+          }
+        : plot,
+    ]),
+  );
+  const plots = standing.plots.flatMap(
+    (subject) => pictures.get(subject) ?? [],
+  );
+  const plotsShown = plots.length > 0 || (entry !== undefined && showPlots);
   // The altitude rail is a gauge, so it is chrome rather than a contributed plot.
   const showRail = showScope;
   // An atmospheric site is described under the same altitude gate its terrain plots draw under; on a vacuum board a sample is enough.
@@ -252,62 +315,28 @@ function LiveLandingStatus({
   const scopeShown =
     (board === "vacuum-solved" || landed || atmosphericPlotsShown) && showScope;
 
-  // The crash that ended the flight, shown after the game has left the flight scene: a record of the last flight, with nothing live beside it.
-  const heldOpen = useHeldOpen();
-  const recordOnly = crash !== undefined && heldOpen === "crash-ending";
-  // Whether the craft is on its way down to the ground, which the burn figures rest on.
-  const descending = !recordOnly && !(board === "not-descending" && !landed);
-  // The board stands up front whenever a vessel is reporting: the widget exists to make a landing prediction, so it is there before one exists and says what it lacks. Only a flight with nothing reporting gives way to the notice.
-  const showBoard = !recordOnly && (descending || flight !== undefined);
   // With delay switched off there is no round trip to state; out of contact the row stays, with a dash.
   const roundTripShown =
     clocks.roundTripSeconds == null ||
     delayVisibility(clocks.roundTripSeconds / 2) === "shown";
 
-  // Each plot keeps its place through the whole descent: before its data arrives, and after it has no more to say, its frame stays and says so.
   // With the board up the descent already keeps a row for the body, so the crash takes that row's place and nothing above the plots grows.
   const crashInContext =
     crash !== undefined && showBoard && bodyName !== undefined;
   const bodyLine = `${bodyName} · ${inAtmosphere ? "atmospheric" : "vacuum"}`;
-  const idle = crash
-    ? "Crashed"
-    : landed
-      ? model.onPad
-        ? "Pre-Launch"
-        : splashed
-          ? "Splashed"
-          : "Landed"
-      : descending
-        ? "Awaiting data"
-        : "Awaiting a landing prediction";
-  const reservedPlots: PlotSlot[] = [
-    // The view and the map that projects it sit side by side, so a point is matched across a gutter and not a row.
-    { subject: "vessel-view", title: "Touchdown view", note: idle },
-    { subject: "touchdown-site", title: "Touchdown site", note: idle },
-    {
-      subject: "landing-cross-section",
-      title: "Side view",
-      note: idle,
-      wide: true,
-    },
-    // Only an atmosphere has a descent profile to wait for.
-    ...(atmospheric
-      ? [{ subject: "descent-profile", title: "Descent profile", note: idle }]
-      : []),
-  ];
-
-  const plotSlots = usePlotSlots(reservedPlots);
-  const stacked = stackedPlots(windowBox, headerBox.size, (width, room) =>
-    entry
-      ? Math.ceil(Math.min(width, entryWidth(room)))
-      : fittedBoardSize(
-          plotSlots.length,
-          width,
-          room,
-          plotSlots.some((slot) => slot.plot?.held !== undefined),
-          true,
-        ).width,
-  );
+  const stacked = plotsShown
+    ? stackedPlots(windowBox, headerBox.size, (width, room) =>
+        entry
+          ? Math.ceil(Math.min(width, entryWidth(room)))
+          : fittedBoardSize(
+              plots.length,
+              width,
+              room,
+              plots.some((plot) => plot.held !== undefined),
+              standing.plots.includes(SIDE_SUBJECT),
+            ).width,
+      )
+    : undefined;
   // Beside the plots the readouts flow into columns instead of one tall stack, so a short, wide tile shows them whole: each block stays in one column, the velocity and the board come first and the burn figures run across all the columns under them. In the stack the burn figures follow the velocity.
   const readoutsBeside =
     windowBox.size.h > 0 &&
@@ -316,35 +345,11 @@ function LiveLandingStatus({
     windowBox.size.h > 0 &&
     windowBox.size.w / windowBox.size.h < BESIDE_HEADER_ASPECT &&
     windowBox.size.h < COMPACT_HEADER_BELOW_PX;
-  // Contributed plots: each decides for itself whether it has anything to say, and the board lays out what comes back.
-  const contributedPlots = (
-    // gonogo:reads none
-    <PlotBoard
-      reserve={reservedPlots}
-      minPlotPx={MIN_LEGIBLE_PLOT_PX}
-      fitHeight={stacked?.room}
-      added={
-        model.landed && model.touchdownSpeed !== null
-          ? {
-              "descent-profile": [
-                touchdownCaption(model.touchdownSpeed, "neutral"),
-              ],
-            }
-          : undefined
-      }
-    />
-  );
-
-  // Another author's plots stand through the entry as they do through the rest of the descent.
-  const ownSubjects = new Set(reservedPlots.map((slot) => slot.subject));
-  const othersPlots = plotSlots.flatMap(({ plot }) =>
-    plot && !ownSubjects.has(plot.subject) ? [plot] : [],
-  );
   const heldGrade =
     flightReading.state === "held" ? flightReading.grade : undefined;
-  const entryPlots = entry && (
+  const plotEls = (
     <>
-      {showPlots && (
+      {entry && showPlots && (
         <EntryPlots
           drawing={entry.drawing}
           fitHeight={stacked?.room}
@@ -359,7 +364,12 @@ function LiveLandingStatus({
       )}
       {/* The plots arrive already built, so drawing them fetches no Topic */}
       {/* gonogo:reads none */}
-      <DrawnPlots plots={othersPlots} minPlotPx={MIN_LEGIBLE_PLOT_PX} />
+      <DrawnPlots
+        plots={plots}
+        minPlotPx={MIN_LEGIBLE_PLOT_PX}
+        fitHeight={entry ? undefined : stacked?.room}
+        wide={SIDE_SUBJECT}
+      />
     </>
   );
 
@@ -426,8 +436,6 @@ function LiveLandingStatus({
   );
 
   const railShown = showRail && showBoard;
-  // A crash ends the descent and takes the vessel's readings with it: the touchdown plots stay, holding what they last drew.
-  const plotsShown = showBoard || (crash !== undefined && showPlots);
   const readoutEls = (wrapped: boolean) => {
     const block = (node: ReactNode, span = false) =>
       wrapped ? <ReadoutBlock span={span}>{node}</ReadoutBlock> : node;
@@ -468,8 +476,8 @@ function LiveLandingStatus({
     railShown,
     // Two plots one above the other take one square's width.
     entry
-      ? { count: 1 + othersPlots.length, wide: false }
-      : { count: plotSlots.length, wide: true },
+      ? { count: 1 + plots.length, wide: false }
+      : { count: plots.length, wide: standing.plots.includes(SIDE_SUBJECT) },
     showPlots ? stacked?.besideReadoutsPx : undefined,
   );
 
@@ -622,7 +630,7 @@ function LiveLandingStatus({
                       } as CSSProperties
                     }
                   >
-                    {entryPlots ?? contributedPlots}
+                    {plotEls}
                   </ContainerBreak>
                 )}
                 {showBoard && (
@@ -682,13 +690,13 @@ function LiveLandingStatus({
                   </ContainerBreak>
                 )}
               </ContainerBreak>
-              {change && wanted.entry && (
+              {change && (
                 <ChangingPlots
                   key={change.id}
                   change={change}
-                  drawing={wanted.entry.drawing}
+                  drawing={wanted.entry?.drawing}
                   held={heldGrade}
-                  slots={plotSlots}
+                  pictures={pictures}
                   window={windowBox.ref}
                   stack={readoutsStack}
                   reached={reached}

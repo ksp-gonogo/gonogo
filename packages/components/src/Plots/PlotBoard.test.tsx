@@ -11,10 +11,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { GraphView } from "../Graph";
 import { drawnProps } from "../test/drawnProps";
 import {
+  DrawnPlots,
   fittedBoardSize,
-  PlotBoard,
-  type PlotSlot,
   plotRowWidth,
+  useContributedPlots,
 } from "./PlotBoard";
 
 /**
@@ -34,33 +34,44 @@ const ONE_MARK: PlotEntry["layers"] = [
   { kind: "rule", id: "ceiling", along: "y", value: 500, label: "ceiling" },
 ];
 
-const RESERVE: PlotSlot[] = [
-  { subject: "first", title: "First", note: "Awaiting data" },
-  { subject: "second", title: "Second", note: "Awaiting data" },
-];
-
-function ReservingHost() {
-  return (
-    <WidgetMetaContext.Provider
-      value={{ componentId: "host-widget", contributionSlots: ["plots"] }}
-    >
-      <ContributionsProvider>
-        <PlotBoard reserve={RESERVE} />
-      </ContributionsProvider>
-    </WidgetMetaContext.Provider>
-  );
+/** What a widget that draws contributed plots does with them. */
+function PlotBoard({ wide }: { wide?: string }) {
+  return <DrawnPlots plots={[...useContributedPlots()]} wide={wide} />;
 }
 
-function Host({ componentId = "host-widget" }: { componentId?: string }) {
+function Host({
+  componentId = "host-widget",
+  wide,
+}: {
+  componentId?: string;
+  wide?: string;
+}) {
   return (
     <WidgetMetaContext.Provider
       value={{ componentId, contributionSlots: ["plots"] }}
     >
       <ContributionsProvider>
-        <PlotBoard />
+        <PlotBoard wide={wide} />
       </ContributionsProvider>
     </WidgetMetaContext.Provider>
   );
+}
+
+/** Two plots, each from an author of its own. */
+function contributeTwo() {
+  for (const title of ["First", "Second"])
+    registerContribution({
+      id: `${title}-plot`,
+      contributes: "plots",
+      compute: () => [
+        {
+          subject: title.toLowerCase(),
+          title,
+          frame: FRAME,
+          layers: ONE_MARK,
+        },
+      ],
+    });
 }
 
 // `beforeEach` only: two tests register the same id, and an `afterEach` clear would notify a still-mounted tree outside `act`.
@@ -90,33 +101,17 @@ describe("PlotBoard", () => {
     await act(async () => {});
   });
 
-  it("leaves a plot and a waiting frame undrawn when the board renders with the same things to show", async () => {
-    registerContribution({
-      id: "first-plot",
-      contributes: "plots",
-      compute: () => [
-        { subject: "first", title: "First", frame: FRAME, layers: ONE_MARK },
-      ],
-    });
-    // The host builds its reserved places again on every render, as Landing Status does.
-    const board = () => (
-      <WidgetMetaContext.Provider
-        value={{ componentId: "host-widget", contributionSlots: ["plots"] }}
-      >
-        <ContributionsProvider>
-          <PlotBoard reserve={RESERVE.map((slot) => ({ ...slot }))} />
-        </ContributionsProvider>
-      </WidgetMetaContext.Provider>
-    );
-    const { container, rerender } = render(board());
+  it("leaves its plots undrawn when the board renders with the same things to show", async () => {
+    contributeTwo();
+    const { container, rerender } = render(<Host />);
     await act(async () => {});
-    const [host] = drawnProps(container, PlotBoard);
+    const [host] = drawnProps(container, DrawnPlots);
     const charts = drawnProps(container, GraphView);
     expect(charts).toHaveLength(2);
 
-    rerender(board());
+    rerender(<Host />);
     await act(async () => {});
-    expect(drawnProps(container, PlotBoard)[0]).not.toBe(host);
+    expect(drawnProps(container, DrawnPlots)[0]).not.toBe(host);
     drawnProps(container, GraphView).forEach((props, i) => {
       expect(props).toBe(charts[i]);
     });
@@ -271,12 +266,13 @@ describe("PlotBoard", () => {
 
 describe("the board's layout", () => {
   it("draws every plot in a square cell of one grid, its heading above the square", async () => {
-    const { container } = render(<ReservingHost />);
+    contributeTwo();
+    const { container } = render(<Host />);
 
     await act(async () => {});
     const board = container.querySelector<HTMLElement>("[data-plot-board]");
     const cells = board?.querySelectorAll("[data-plot-cell]") ?? [];
-    expect(cells).toHaveLength(RESERVE.length);
+    expect(cells).toHaveLength(2);
     for (const cell of cells) {
       expect(cell.querySelector("[data-plot-heading]")).not.toBeNull();
       expect(cell.querySelector("[data-plot-square]")?.childElementCount).toBe(
@@ -324,7 +320,7 @@ describe("the board's layout", () => {
     });
   });
 
-  describe("a wide slot", () => {
+  describe("the wide place", () => {
     const show = async (yDomain: [number, number]) => {
       const frame: PlotEntry["frame"] = {
         kind: "spatial",
@@ -345,24 +341,7 @@ describe("the board's layout", () => {
           },
         ],
       });
-      const { container } = render(
-        <WidgetMetaContext.Provider
-          value={{ componentId: "host-widget", contributionSlots: ["plots"] }}
-        >
-          <ContributionsProvider>
-            <PlotBoard
-              reserve={[
-                {
-                  subject: "wide",
-                  title: "Wide",
-                  note: "Awaiting",
-                  wide: true,
-                },
-              ]}
-            />
-          </ContributionsProvider>
-        </WidgetMetaContext.Provider>,
-      );
+      const { container } = render(<Host wide="wide" />);
       await act(async () => {});
       const drawn = container.querySelector<HTMLElement>("[data-plot-square]");
       return drawn?.style.aspectRatio;
@@ -419,34 +398,5 @@ describe("the board's layout", () => {
       .map((el) => el.textContent)
       .join("\n");
     expect(css).toContain("@container (width < 128px)");
-  });
-
-  describe("reserved slots", () => {
-    it("keeps a heading and frame for every reserved plot while none has anything to draw", () => {
-      render(<ReservingHost />);
-      expect(screen.getByText("First")).toBeInTheDocument();
-      expect(screen.getByText("Second")).toBeInTheDocument();
-    });
-
-    it("fills a slot in place when its plot arrives, leaving the other where it was", async () => {
-      registerContribution({
-        id: "second-plot",
-        contributes: "plots",
-        compute: () => [
-          {
-            subject: "second",
-            title: "Second",
-            frame: FRAME,
-            layers: ONE_MARK,
-          },
-        ],
-      });
-      render(<ReservingHost />);
-      await act(async () => {});
-      const headings = screen
-        .getAllByText(/^(First|Second)$/)
-        .map((h) => h.textContent);
-      expect(headings).toEqual(["First", "Second"]);
-    });
   });
 });

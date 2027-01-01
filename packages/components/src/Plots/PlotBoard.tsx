@@ -1,5 +1,4 @@
 import { useContributions } from "@ksp-gonogo/core";
-import type { PlotLayer } from "@ksp-gonogo/sitrep-sdk";
 import {
   Grid,
   HeldFigure,
@@ -29,7 +28,7 @@ export const MIN_PLOT_PX = 120;
 /** The height of a plot's heading row with the held mark on the title, which the row keeps without one so a mark arriving moves nothing below it. */
 const HEADING_ROW_PX = 17;
 
-/** The narrowest square whose heading holds a reserved plot's whole title: below it the heading row is given to the plot, and the title stays in the plot's accessible name and tooltip. */
+/** The narrowest square whose heading holds a plot's whole title: below it the heading row is given to the plot, and the title stays in the plot's accessible name and tooltip. */
 const TITLED_PLOT_PX = 128;
 
 /** The gap between plots and under a heading as a px figure, for working out an arrangement. */
@@ -102,128 +101,50 @@ export function plotRowWidth(plots: number, wide = false): string {
   return `calc(${count} * 100cqh + ${count - 1} * var(--gap-related))`;
 }
 
-/** The plots a board draws: the host's reserved slots, then any contributed beyond them. */
-export function usePlotSlots(reserve: readonly PlotSlot[] = []) {
+/** Every contributed plot, in the order its authors placed it, with two contributions that describe one plot drawn as one. */
+export function useContributedPlots(): readonly MergedPlot[] {
   const contributed = useContributions("plots");
-  // Grouped by subject, so two contributions describing one plot draw as one.
-  const plots = useMemo(() => mergePlots(contributed), [contributed]);
-  return slotsOf(plots, reserve);
+  return useMemo(() => mergePlots(contributed), [contributed]);
 }
 
-/** A place the board keeps for a plot whether or not it has anything to draw: its frame stays, and `note` is what the frame says until the plot arrives. */
-export interface PlotSlot {
-  /** The subject of the plot that fills the slot. */
-  subject: string;
-  /** The heading above the slot while its plot is absent. */
-  title: string;
-  /** What the empty frame says. */
-  note: string;
-  /** Whether the slot is twice as wide as the others. One slot of a board may be. A plot whose frame is a square is drawn square in it. */
-  wide?: boolean;
-}
-
-export interface PlotBoardProps {
+export interface DrawnPlotsProps {
+  /** In the order they stand. With none, nothing is drawn. */
+  plots: readonly MergedPlot[];
   /** Rendered above the plots when there is at least one. Omit when the host already wrote a heading. */
   title?: string;
   /** The smallest a plot is drawn, for a host whose plots carry corner readouts that crowd one another below it. Defaults to `MIN_PLOT_PX`. */
   minPlotPx?: number;
   /** The height in px the board fits its plots into, as large as that room allows and no larger than they need, for a host that sets the plots under other content in a window that should show them whole. Without it the board grows into the height of its size container. */
   fitHeight?: number;
-  /** Plots the host expects through its whole life, in the order they sit: each keeps its place, drawn as an empty frame while its plot is absent, so a plot arriving or leaving moves nothing. Plots contributed beyond them follow. */
-  reserve?: readonly PlotSlot[];
-  /** Marks the host adds to a contributed plot, by its subject, for a figure only the host holds. */
-  added?: Readonly<Record<string, readonly PlotLayer[]>>;
+  /** The subject of the one plot drawn twice as wide as the others. A plot whose frame is a square is drawn square in that place. */
+  wide?: string;
 }
 
-interface Slot {
-  key: string;
-  plot?: MergedPlot;
-  empty?: PlotSlot;
-}
-
-function slotsOf(
-  plots: readonly MergedPlot[],
-  reserve: readonly PlotSlot[],
-): Slot[] {
-  const reserved = new Set(reserve.map((r) => r.subject));
-  return [
-    ...reserve.map((r) => ({
-      key: r.subject,
-      plot: plots.find((p) => p.subject === r.subject),
-      empty: r,
-    })),
-    ...plots
-      .filter((p) => !reserved.has(p.subject))
-      .map((p) => ({ key: p.key, plot: p })),
-  ];
-}
-
-export function PlotBoard({
-  title,
-  minPlotPx = MIN_PLOT_PX,
-  fitHeight,
-  reserve = [],
-  added,
-}: Readonly<PlotBoardProps>) {
-  const slots = usePlotSlots(reserve).map((slot) => {
-    const extra = slot.plot && added?.[slot.plot.subject];
-    return slot.plot && extra
-      ? {
-          ...slot,
-          plot: { ...slot.plot, layers: [...slot.plot.layers, ...extra] },
-        }
-      : slot;
-  });
-  if (slots.length === 0) return null;
-  return (
-    <PlotGrid
-      slots={slots}
-      title={title}
-      minPlotPx={minPlotPx}
-      fitHeight={fitHeight}
-    />
-  );
-}
-
-/** The plots a host draws from its own data, laid out as a board lays out its own, for a host whose plots are not contributed. */
+/** The plots a host gives it, each the same square, in as many columns as draws them largest. */
 export function DrawnPlots({
   plots,
+  minPlotPx = MIN_PLOT_PX,
   ...rest
-}: Readonly<
-  Pick<PlotBoardProps, "title" | "minPlotPx" | "fitHeight"> & {
-    plots: readonly MergedPlot[];
-  }
->) {
+}: Readonly<DrawnPlotsProps>) {
   if (plots.length === 0) return null;
-  return (
-    <PlotGrid
-      slots={plots.map((p) => ({ key: p.key, plot: p }))}
-      minPlotPx={rest.minPlotPx ?? MIN_PLOT_PX}
-      title={rest.title}
-      fitHeight={rest.fitHeight}
-    />
-  );
+  return <PlotGrid plots={plots} minPlotPx={minPlotPx} {...rest} />;
 }
 
 function PlotGrid({
-  slots,
+  plots,
   title,
   minPlotPx,
   fitHeight,
-}: Readonly<{
-  slots: readonly Slot[];
-  title?: string;
-  minPlotPx: number;
-  fitHeight?: number;
-}>) {
+  wide,
+}: Readonly<DrawnPlotsProps & { minPlotPx: number }>) {
   const { ref, size } = useElementSize({ w: 0, h: 0 });
   // A held mark has to be seen, so while any plot carries one every heading row stays and the squares stay level.
-  const keepHeadings = slots.some((slot) => slot.plot?.held !== undefined);
-  const wideAt = slots.findIndex((slot) => slot.empty?.wide);
+  const keepHeadings = plots.some((plot) => plot.held !== undefined);
+  const wideAt = plots.findIndex((plot) => plot.subject === wide);
   const fitted =
     fitHeight !== undefined && size.w > 0
       ? fittedBoardSize(
-          slots.length,
+          plots.length,
           size.w,
           fitHeight,
           keepHeadings,
@@ -260,18 +181,14 @@ function PlotGrid({
         style={fitted === undefined ? undefined : { maxWidth: fitted.width }}
         data-plot-board=""
       >
-        {slots.map((slot) =>
-          slot.plot ? (
-            <Plot
-              key={slot.key}
-              plot={slot.plot}
-              aspect={slot.empty?.wide ? frameAspect(slot.plot.frame) : 1}
-              wide={slot.empty?.wide}
-            />
-          ) : slot.empty ? (
-            <EmptyPlot key={slot.key} slot={slot.empty} />
-          ) : null,
-        )}
+        {plots.map((plot, i) => (
+          <Plot
+            key={plot.key}
+            plot={plot}
+            aspect={i === wideAt ? frameAspect(plot.frame) : 1}
+            wide={i === wideAt}
+          />
+        ))}
       </Grid>
     </div>
   );
@@ -294,29 +211,7 @@ export function plotConfig(frame: MergedPlot["frame"]): GraphViewConfig {
   };
 }
 
-/** The chart's set-up for a slot with no plot. */
-export const EMPTY_CONFIG: GraphViewConfig = {
-  series: [],
-  windowSec: 0,
-  xDomain: [-1, 1],
-  spatial: true,
-  yDomainPrimary: [-1, 1],
-};
-
-/** What a slot with no plot draws: what it waits for, across its frame. */
-export function noteLayers(note: string): PlotLayer[] {
-  return [
-    {
-      kind: "caption",
-      id: "awaiting",
-      anchor: "top-left",
-      text: note,
-      tone: "neutral",
-    },
-  ];
-}
-
-/** How many times as wide as tall a plot is drawn in a wide slot: twice, unless its frame is a true-scale one that is not. */
+/** How many times as wide as tall a plot is drawn in the wide place: twice, unless its frame is a true-scale one that is not. */
 function frameAspect({ kind, xDomain, yDomain }: MergedPlot["frame"]): 1 | 2 {
   if (kind !== "spatial" || !xDomain || !yDomain) return 2;
   const across = Math.abs(Number(xDomain[1]) - Number(xDomain[0]));
@@ -339,7 +234,7 @@ function PlotCell({
   subject: string;
   heading: ReactNode;
   aspect?: 1 | 2;
-  /** Whether the cell is a wide slot's, where a square stands at the left under the plots above it. */
+  /** Whether the cell is the wide one, where a square stands at the left under the plots above it. */
   wide?: boolean;
   children: ReactNode;
 }) {
@@ -431,29 +326,6 @@ const Plot = memo(function Plot({
         aria-label={plot.title}
         layers={plot.layers}
         config={plotConfig(plot.frame)}
-      />
-    </PlotCell>
-  );
-}, sameContent);
-
-/** A reserved slot with no plot: the same heading and square as a plot, its frame drawn empty with the note across it. */
-const EmptyPlot = memo(function EmptyPlot({ slot }: { slot: PlotSlot }) {
-  return (
-    <PlotCell
-      subject={slot.subject}
-      aspect={slot.wide ? 2 : 1}
-      heading={
-        <SectionTitle style={ONE_LINE} data-tooltip={slot.title}>
-          {slot.title}
-        </SectionTitle>
-      }
-    >
-      <GraphView
-        chrome="bare"
-        aria-label={`${slot.title}: ${slot.note}`}
-        // The note is a caption, so the frame has a layer and the chart draws it rather than its own "configure series" notice, whose placement would move with the plot's size.
-        layers={noteLayers(slot.note)}
-        config={EMPTY_CONFIG}
       />
     </PlotCell>
   );

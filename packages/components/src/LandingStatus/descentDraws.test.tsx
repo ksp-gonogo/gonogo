@@ -150,6 +150,8 @@ interface Frame {
   draws: number;
   solves: number;
   plotsMoved: number;
+  /** Whether a plot came or went, which the widget is laid out once more for. */
+  laidOut: boolean;
 }
 
 /** The widget through the recording from `from` to `to` seconds, a frame every tenth, with what each frame cost. */
@@ -173,7 +175,7 @@ function framesOf(
   const replay = startRigReplay(delayed(fixture), {
     delayAuthority: authority,
   });
-  const { unmount } = render(
+  const { container, unmount } = render(
     <replay.Provider>
       <DashboardItemContext.Provider value={{ instanceId: "rig" }}>
         <WidgetContributions Widget={LandingStatusComponent}>
@@ -184,6 +186,7 @@ function framesOf(
     </replay.Provider>,
   );
   const frames: Frame[] = [];
+  const plotsUp = () => container.querySelectorAll("[data-plot-cell]").length;
   // The path is asked for again on real seconds, and asking draws: held still, no frame after the first asks.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
@@ -192,8 +195,9 @@ function framesOf(
       // The replay runs far faster than the seconds the budgets are counted over.
       for (const budget of PerfBudget.getAll()) budget.reset();
       Object.assign(counted, { draws: 0, solves: 0, plotsMoved: 0 });
+      const before = plotsUp();
       act(() => replay.advanceTo(at));
-      frames.push({ at, ...counted });
+      frames.push({ at, ...counted, laidOut: plotsUp() !== before });
     }
   } finally {
     unmount();
@@ -216,7 +220,10 @@ describe("what a frame of a descent costs", () => {
     const drawn = frames.filter((f) => f.draws > 0);
 
     expect(drawn.length).toBeGreaterThan(100);
-    expect(frames.filter((f) => f.draws > 1 + f.plotsMoved)).toEqual([]);
+    expect(
+      frames.filter((f) => f.draws > 1 + f.plotsMoved + Number(f.laidOut)),
+    ).toEqual([]);
+    expect(frames.filter((f) => f.laidOut).length).toBeLessThanOrEqual(2);
     expect(frames.filter((f) => f.solves > 1)).toEqual([]);
   });
 

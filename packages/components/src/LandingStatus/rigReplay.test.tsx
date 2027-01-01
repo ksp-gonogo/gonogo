@@ -226,7 +226,6 @@ describe("Landing Status over the rig's recorded landings", () => {
       for (const f of lowPass.slice(40)) {
         expect(f.text, `at ${f.second} s`).toContain("NO LANDING PREDICTION");
         expect(f.text).toContain("Mun · vacuum");
-        expect(f.text).toContain("Awaiting a landing prediction");
         expect(f.text).not.toContain("No landing in progress");
         expect(f.text).not.toContain("CRASHED");
         expect(f.text).not.toContain("LANDED");
@@ -241,9 +240,10 @@ describe("Landing Status over the rig's recorded landings", () => {
       }
     });
 
-    it("keeps the touchdown plots up as frames that say what they lack", () => {
+    it("draws no plot, and no empty frame for one", () => {
       for (const f of lowPass.slice(40)) {
-        expect(f.layers.has("awaiting"), `at ${f.second} s`).toBe(true);
+        expect(f.layers.size, `at ${f.second} s`).toBe(0);
+        expect(f.text).not.toContain("Awaiting a landing prediction");
       }
     });
 
