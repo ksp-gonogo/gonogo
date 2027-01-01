@@ -90,8 +90,6 @@ export const CONTRACT_READER_DEBT: Record<string, string> = {
   "field:vessel.physics.mode.mode": "no reader found",
   "field:robotics.servos.traverseVelocity":
     "kept: unit follows the servo kind and is undeclared, so no widget can draw it honestly",
-  "field:vessel.landing.outcome":
-    "nothing an operator acts on during a landing: remove with the next contract Major",
   "field:vessel.landing.slopeSampleRadiusMeters":
     "nothing an operator acts on during a landing: remove with the next contract Major",
   "field:recovery.hasRecent.recent":

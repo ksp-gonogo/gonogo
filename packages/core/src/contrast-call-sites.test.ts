@@ -65,10 +65,7 @@ const NOT_DRAWN_TOGETHER: Readonly<Record<string, string>> = {
 };
 
 /** Token literals the scan cannot follow to what paints them, each with why. */
-const UNTRACED: Readonly<Record<string, string>> = {
-  "components/LandingStatus/descentLayers.ts info-mark":
-    "the haze tint travels in a plot layer the widget contributes through a registry, not a component it renders",
-};
+const UNTRACED: Readonly<Record<string, string>> = {};
 
 const BALANCE = join(src("components"), "VesselSchematic/balanceOverlay.tsx");
 const PARTS = join(src("components"), "VesselSchematic/partShape.tsx");

@@ -189,6 +189,8 @@ const WidePlot = memo(function WidePlot({
         </SectionTitle>
       </div>
       <div style={{ height, display: "flex", flexDirection: "column" }}>
+        {/* The layers carry values already read, and with no series GraphView fetches no Topic */}
+        {/* gonogo:reads none */}
         <GraphView
           chrome="bare"
           aria-label={title}

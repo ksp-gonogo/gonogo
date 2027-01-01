@@ -336,6 +336,8 @@ function LiveLandingStatus({
           }
         />
       )}
+      {/* The plots arrive already built, so drawing them fetches no Topic */}
+      {/* gonogo:reads none */}
       <DrawnPlots plots={othersPlots} minPlotPx={MIN_LEGIBLE_PLOT_PX} />
     </>
   );
