@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { siteWorthPlotting } from "../src/LandingStatus/siteGate";
 import { listAppWidgets } from "./appWidgets";
 import { sceneFixtures, type WidgetRenderConfig } from "./widgetRenderHarness";
 import { listWidgets } from "./widgets";
@@ -25,8 +26,6 @@ const KNOWN_UNFED: readonly string[] = [
  * one is drawn with its site panels empty. None joins this list.
  */
 const KNOWN_WITHOUT_SITE: readonly string[] = [
-  "LandingStatus/__fixtures__/kerbin-reentry-atmospheric.json",
-  "LandingStatus/__render_atmospheric__/accelerating.json",
   "LandingStatus/__render_atmospheric__/at-terminal.json",
   "LandingStatus/__render_atmospheric__/chute-armed.json",
   "LandingStatus/__render_atmospheric__/chute-semi-deployed.json",
@@ -51,16 +50,43 @@ function isUnfed(data: Readonly<Record<string, unknown>>): boolean {
   return Object.keys(data).some((key) => key !== "_meta");
 }
 
-/** Whether a scene sends a landing group with no site in it. */
+/** The last value a scene sends on `channel`, or null where it sends none. */
+function lastSent(
+  data: Readonly<Record<string, unknown>>,
+  channel: string,
+): object | null {
+  let last: object | null = null;
+  for (const emit of emitsOf(data._stream)) {
+    if (typeof emit !== "object" || emit === null) continue;
+    if (!("channel" in emit && "value" in emit)) continue;
+    if (emit.channel !== channel) continue;
+    last = typeof emit.value === "object" ? emit.value : null;
+  }
+  return last;
+}
+
+/**
+ * Whether a scene sends a landing group with no site in it, where the widget
+ * would draw one. High in an atmosphere it draws the way down through the air
+ * and no site, so a scene there needs none.
+ */
 function landsWithoutSite(data: Readonly<Record<string, unknown>>): boolean {
-  return emitsOf(data._stream).some((emit) => {
-    if (typeof emit !== "object" || emit === null) return false;
-    if (!("channel" in emit && "value" in emit)) return false;
-    if (emit.channel !== "vessel.landing") return false;
-    const { value } = emit;
-    if (typeof value !== "object" || value === null) return false;
-    return !("siteHeights" in value && "groundTrackElevations" in value);
-  });
+  const landing = lastSent(data, "vessel.landing");
+  if (landing === null) return false;
+  if ("siteHeights" in landing && "groundTrackElevations" in landing)
+    return false;
+  const inAir =
+    "outcome" in landing &&
+    typeof landing.outcome === "string" &&
+    landing.outcome.startsWith("atmospher");
+  const flight = lastSent(data, "vessel.flight");
+  const height =
+    flight !== null &&
+    "altitudeTerrain" in flight &&
+    typeof flight.altitudeTerrain === "number"
+      ? flight.altitudeTerrain
+      : 0;
+  return siteWorthPlotting(inAir, height);
 }
 
 /** Every drawn file of `configs` that `faulty` picks out, by path under `src`. */
@@ -112,6 +138,23 @@ describe("the scenes the render harness draws", () => {
       landsWithoutSite(scene({ siteHeights: [], groundTrackElevations: [] })),
     ).toBe(false);
     expect(landsWithoutSite(scene(null))).toBe(false);
+  });
+
+  it.each([
+    [
+      "needs no site high in an atmosphere",
+      "atmosphere-modelled",
+      16_581,
+      false,
+    ],
+    ["needs one low in an atmosphere", "atmosphere-modelled", 9_000, true],
+    ["needs one at any height with no air", "terrain-assessed", 16_581, true],
+  ])("%s", (_what, outcome, altitudeTerrain, faulty) => {
+    const emits = [
+      { channel: "vessel.flight", value: { altitudeTerrain } },
+      { channel: "vessel.landing", value: { outcome } },
+    ];
+    expect(landsWithoutSite({ _stream: { emits } })).toBe(faulty);
   });
 
   it("catches a file of raw test data and passes a fed or deliberately empty one", async () => {
