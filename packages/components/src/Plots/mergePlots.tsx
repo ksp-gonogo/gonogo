@@ -129,7 +129,8 @@ function widenToFit(
 ): NonNullable<PlotEntry["frame"]> {
   // Never a spatial frame: its axes are held at equal scale, and a mark outside a map's window is off the map.
   if (frame.kind === "spatial") return frame;
-  let [x0, x1] = frame.xDomain;
+  const turned = frame.xDomain[0] > frame.xDomain[1];
+  let [x0, x1] = turned ? [...frame.xDomain].reverse() : frame.xDomain;
   let [y0, y1] = frame.yDomain;
   for (const layer of layers) {
     const extent = plotLayerExtent(layer);
@@ -145,16 +146,17 @@ function widenToFit(
       if (y > y1) y1 = y;
     }
   }
+  const xDomain: [number, number] = turned ? [x1, x0] : [x0, x1];
   if (
-    x0 === frame.xDomain[0] &&
-    x1 === frame.xDomain[1] &&
+    xDomain[0] === frame.xDomain[0] &&
+    xDomain[1] === frame.xDomain[1] &&
     y0 === frame.yDomain[0] &&
     y1 === frame.yDomain[1]
   ) {
     // Referentially unchanged when nothing moved, so a plot that needed no widening does not hand the chart a fresh object every frame.
     return frame;
   }
-  return { ...frame, xDomain: [x0, x1], yDomain: [y0, y1] };
+  return { ...frame, xDomain, yDomain: [y0, y1] };
 }
 
 /**

@@ -89,7 +89,12 @@ export interface PlotFrame {
    * one that supplied the frame is used, and the difference is logged.
    */
   kind?: "cartesian" | "spatial";
-  /** `[min, max]` on the X axis, in `xUnit`'s units. */
+  /**
+   * `[left, right]` on the X axis, in `xUnit`'s units: the values at the two
+   * edges of the plot. Usually the smaller comes first. Giving the larger first
+   * turns the axis round, for a plot of something that falls as it goes on,
+   * such as the speed of a craft coming down.
+   */
   xDomain: [number, number];
   /** `[min, max]` on the primary Y axis, in `yUnit`'s units. */
   yDomain: [number, number];

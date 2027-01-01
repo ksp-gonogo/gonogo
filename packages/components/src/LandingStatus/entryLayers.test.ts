@@ -3,7 +3,13 @@ import type { PlotLayer } from "@ksp-gonogo/sitrep-sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import { drawingAt } from "./__fixtures__/entry/entrySeen";
 import { FLIGHTS } from "./__fixtures__/entry/flights";
-import { isClear, labelBox, type Spot } from "./captionPlacing";
+import {
+  type Box,
+  boxAround,
+  isClear,
+  labelBox,
+  type Spot,
+} from "./captionPlacing";
 import {
   type EntryPlot,
   entryHeight,
@@ -34,6 +40,48 @@ const words = (plot: EntryPlot) =>
       l.kind === "marker" && l.shape === "none",
   );
 
+/** The room the corner readouts take, and the words a region has up an edge of the plot. */
+function fixedWords(plot: EntryPlot, size: PlotSize) {
+  const found: { id: string; box: Box }[] = [];
+  const turned = plot.xDomain[0] > plot.xDomain[1];
+  const named = plot.layers.filter((l) => l.kind === "region" && l.label);
+  for (const l of named) {
+    if (l.kind !== "region") continue;
+    const onLeft = (l.side === "left") !== turned;
+    const x = onLeft ? 7 : size.width - 7;
+    found.push({
+      id: `${l.id}-edge`,
+      box: boxAround({ x, y: size.height / 2 }, 9, (l.label ?? "").length * 6),
+    });
+  }
+  const filled = new Map<string, number>();
+  for (const l of plot.layers) {
+    if (l.kind !== "caption") continue;
+    const lines = l.caption ? 2 : 1;
+    const from = filled.get(l.anchor) ?? 6;
+    filled.set(l.anchor, from + lines * 12);
+    const width = Math.max(l.text.length, l.caption?.length ?? 0) * 5.4 + 2;
+    const height = lines * 12 - 2;
+    const inset = 6 + 13;
+    found.push({
+      id: l.id,
+      box: boxAround(
+        {
+          x: l.anchor.endsWith("left")
+            ? inset + width / 2
+            : size.width - inset - width / 2,
+          y: l.anchor.startsWith("top")
+            ? from + height / 2
+            : size.height - from - height / 2,
+        },
+        width,
+        height,
+      ),
+    });
+  }
+  return found;
+}
+
 /** Each word drawn that lies over a line, over another or off the edge. */
 function touching(plot: EntryPlot, size: PlotSize): string[] {
   const toPx = (p: { x: number; y: number }): Spot => ({
@@ -51,10 +99,13 @@ function touching(plot: EntryPlot, size: PlotSize): string[] {
     const y = l.value;
     return [plot.xDomain.map((x) => toPx({ x, y }))];
   });
-  const labels = words(plot).map((l) => ({
-    id: l.id,
-    box: labelBox(toPx(l.at), l.label ?? ""),
-  }));
+  const labels = [
+    ...words(plot).map((l) => ({
+      id: l.id,
+      box: labelBox(toPx(l.at), l.label ?? ""),
+    })),
+    ...fixedWords(plot, size),
+  ];
   return labels.flatMap(({ id, box }) => {
     /* A hair in, so words placed edge to edge do not read as touching. */
     const inner = {
@@ -105,6 +156,16 @@ describe("what the plots of an entry draw", () => {
     expect(worded({ width: 120, height: 70 }).length).toBeLessThan(
       worded(SIZES[0]).length,
     );
+  });
+
+  it("keeps the touchdown speed at the default size on a body with the top of its air in every clear corner", () => {
+    const end = FLIGHTS.duna.run.columns.t.at(-1) ?? 0;
+    const plot = entryProfile(
+      drawingAt(FLIGHTS.duna, { at: end * 0.1 }),
+      SIZES[0],
+    );
+    expect(ids(plot)).toEqual(expect.arrayContaining(["touchdown", "air"]));
+    expect(touching(plot, SIZES[0])).toEqual([]);
   });
 
   it("writes a parachute set to open at a kilometre as opening at one", () => {

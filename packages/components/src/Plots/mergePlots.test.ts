@@ -143,6 +143,24 @@ describe("mergePlots", () => {
     // Categorical fields stay the owner's.
     expect(merged[0].frame.xUnit).toBe("m/s");
   });
+  it("widens a range given highest first at its own end, and keeps it that way round", () => {
+    const merged = mergePlots([
+      entry("core:host", {
+        subject: "descent-profile",
+        frame: { xDomain: [400, 0], yDomain: [0, 1000], xUnit: "m/s" },
+        layers: [{ kind: "marker", id: "mine", at: { x: 100, y: 100 } }],
+      }),
+      entry("guest:faster", {
+        subject: "descent-profile",
+        // The craft reaches 800 m/s and 2 km, past the host's window.
+        layers: [{ kind: "marker", id: "theirs", at: { x: 800, y: 2000 } }],
+      }),
+    ]);
+    expect(merged[0].frame.xDomain).toEqual([800, 0]);
+    expect(merged[0].frame.yDomain).toEqual([0, 2000]);
+    // Categorical fields stay the owner's.
+    expect(merged[0].frame.xUnit).toBe("m/s");
+  });
 
   it("only ever widens, so a guest cannot hide the host's own marks", () => {
     const merged = mergePlots([

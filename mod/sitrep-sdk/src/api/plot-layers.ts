@@ -132,6 +132,8 @@ export interface PlotRuleLayer extends PlotLayerBase {
  *
  * The one-sided forms shade "everything right of this curve" without knowing
  * the plot's range: the widget closes the shape along the plot's own edges.
+ * `"right"` is the side of the larger X and `"left"` the side of the smaller,
+ * on a plot whose range is given largest first too.
  *
  * @category Plots
  */

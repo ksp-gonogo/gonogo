@@ -70,9 +70,11 @@ export interface PlotSize {
 const FLOWN_WEIGHT = 1.8;
 const THREE_G = 3;
 const LOAD_CURVE_WEIGHT = 1;
+/** A series as thin as a rule across the plot. */
+const RULE_WEIGHT = 2 / 3;
 const CHUTE_SAFE_OPACITY = 0.16;
 const MARK_SCALE = 0.8;
-/** Room right of the fastest the craft goes. */
+/** Room past the fastest the craft goes. */
 const SPEED_HEADROOM = 1.12;
 /** Room past the touchdown, as a share of the way to it, which the words at the foot of the trajectory are written in. */
 const PAST_TOUCHDOWN = 0.3;
@@ -302,19 +304,25 @@ function cornerBox(
   };
 }
 
-/** The first corner clear for a caption, which it then takes. */
+/** The first corner clear for a caption, which it then takes: one clear of `avoiding` too where there is one, since those lines can stop short of the words. */
 function takeCorner(
   corners: readonly Corner[],
   chars: number,
   lines: number,
   size: PlotSize,
   taken: Taken,
-): Corner | undefined {
-  const corner = corners.find((c) =>
-    isClear(cornerBox(c, chars, lines, size), taken),
-  );
-  if (corner) taken.boxes.push(cornerBox(corner, chars, lines, size));
-  return corner;
+  avoiding: readonly Spot[][],
+): { anchor: Corner; box: Box } | undefined {
+  const places = corners.map((anchor) => ({
+    anchor,
+    box: cornerBox(anchor, chars, lines, size),
+  }));
+  const strict = { ...taken, curves: [...taken.curves, ...avoiding] };
+  const place =
+    places.find(({ box }) => isClear(box, strict)) ??
+    places.find(({ box }) => isClear(box, taken));
+  if (place) taken.boxes.push(place.box);
+  return place;
 }
 
 /** The room a region's own words take, up the middle of the plot's edge. */
@@ -430,17 +438,38 @@ function isClose({ ceiling, body }: EntryDrawing): boolean {
   return ceiling < body.airDepth;
 }
 
-/** The top of the air and its words, above the line where they fit and wherever along it they fit. */
-function airTop(
+/** The line across the top of the air in pixels, where it is in the plot. */
+function airLine(
   { body, ceiling }: EntryDrawing,
+  { width, height }: PlotSize,
+): Spot[][] {
+  if (body.airDepth >= ceiling) return [];
+  const y = height * (1 - body.airDepth / ceiling);
+  return [[0, width].map((x) => ({ x, y }))];
+}
+
+/** The top of the air and its words, above the line where they fit and wherever along it they fit. The line stops short of a readout in the corner it would run through. */
+function airTop(
+  drawing: EntryDrawing,
   plot: Pick<EntryPlot, "xDomain" | "yDomain">,
   size: PlotSize,
   taken: Taken,
+  readout?: Box,
 ): PlotLayer[] {
-  if (body.airDepth >= ceiling) return [];
-  const { toPx, fromPx } = scalesOf(plot, size);
-  const text = `AIR ${entryHeight(body.airDepth)}`;
-  const line = toPx({ x: plot.xDomain[0], y: body.airDepth }).y;
+  const [across] = airLine(drawing, size);
+  if (!across) return [];
+  const { airDepth } = drawing.body;
+  const { fromPx } = scalesOf(plot, size);
+  const text = `AIR ${entryHeight(airDepth)}`;
+  const line = across[0].y;
+  const cut = readout && line > readout.y0 && line < readout.y1;
+  const [from, to] = !cut
+    ? [0, size.width]
+    : readout.x0 === 0
+      ? [readout.x1, size.width]
+      : [0, readout.x0];
+  const drawn = [from, to].map((x) => ({ x, y: line }));
+  taken.curves.push(drawn);
   const spots = [-8, 9].flatMap((off) =>
     [0.93, 0.8, 0.65, 0.5, 0.35, 0.2, 0.08].map((share) => ({
       x: Math.min(
@@ -451,21 +480,27 @@ function airTop(
     })),
   );
   const at = placeAt(spots, text, taken);
-  /* The words placed from here on keep off the line too. */
-  taken.curves.push([
-    { x: 0, y: line },
-    { x: size.width, y: line },
-  ]);
+  const description = `the top of the air, ${entryHeight(airDepth)}`;
   return [
-    {
-      kind: "rule",
-      id: "air",
-      along: "y",
-      value: body.airDepth,
-      tone: "neutral",
-      dashed: true,
-      description: `the top of the air, ${entryHeight(body.airDepth)}`,
-    },
+    cut
+      ? {
+          kind: "series",
+          id: "air",
+          points: drawn.map(fromPx),
+          tone: "neutral",
+          dashed: true,
+          weight: RULE_WEIGHT,
+          description,
+        }
+      : {
+          kind: "rule",
+          id: "air",
+          along: "y",
+          value: airDepth,
+          tone: "neutral",
+          dashed: true,
+          description,
+        },
     ...(at ? [wordsAt("air-words", fromPx(at), text, "bright")] : []),
   ];
 }
@@ -479,7 +514,7 @@ function within<P extends Curve>(
   return first <= 0 ? points : points.slice(first - 1);
 }
 
-/** The descent profile through the air: speed across, height up. */
+/** The descent profile through the air: speed across from the fastest to none, height up. */
 export function entryProfile(drawing: EntryDrawing, size: PlotSize): EntryPlot {
   const { path, moments, body, ceiling, craft, chuteSafe } = drawing;
   const urgency = urgencyOf(drawing);
@@ -492,8 +527,9 @@ export function entryProfile(drawing: EntryDrawing, size: PlotSize): EntryPlot {
     1,
     ...[...flown, ...ahead].filter((p) => p.y <= ceiling).map((p) => p.x),
   );
+  const fastestShown = fastest * SPEED_HEADROOM;
   const plot: Pick<EntryPlot, "xDomain" | "yDomain"> = {
-    xDomain: [0, fastest * SPEED_HEADROOM],
+    xDomain: [fastestShown, 0],
     yDomain: [0, ceiling],
   };
   const { toPx, fromPx } = scalesOf(plot, size);
@@ -502,7 +538,7 @@ export function entryProfile(drawing: EntryDrawing, size: PlotSize): EntryPlot {
     drawing,
     THREE_G,
     moments.chutesPart?.altitude ?? 0,
-  ).filter((p) => p.x <= plot.xDomain[1] * 1.5);
+  ).filter((p) => p.x <= fastestShown * 1.5);
   const taken: Taken = {
     ...size,
     curves: [flown, ahead, terminal, threeG].map((c) => c.map(toPx)),
@@ -519,7 +555,7 @@ export function entryProfile(drawing: EntryDrawing, size: PlotSize): EntryPlot {
 
   const layers = [...skyLayers(body.tint, ceiling, body.airAt, body.airDepth)];
   if (chuteSafe) {
-    const edge = edgeWords("left", "CHUTE SAFE", size);
+    const edge = edgeWords("right", "CHUTE SAFE", size);
     const fits = isClear(edge, taken);
     if (fits) taken.boxes.push(edge);
     layers.push({
@@ -535,10 +571,10 @@ export function entryProfile(drawing: EntryDrawing, size: PlotSize): EntryPlot {
     });
   }
   const slowing = "DECELERATING";
-  const edge = edgeWords("right", slowing, size);
+  const edge = edgeWords("left", slowing, size);
   /* A curve that lies wholly off the plot leaves nothing for the words to name. */
   const named = terminal.some(
-    (p) => p.x < plot.xDomain[1] && p.y <= plot.yDomain[1],
+    (p) => p.x < fastestShown && p.y <= plot.yDomain[1],
   );
   const atEdge = named && isClear(edge, taken);
   if (terminal.length > 1) {
@@ -553,7 +589,7 @@ export function entryProfile(drawing: EntryDrawing, size: PlotSize): EntryPlot {
         opacity: DECEL_WASH_OPACITY,
         ...(atEdge ? { label: slowing } : {}),
         description:
-          "right of the terminal curve drag exceeds weight, so the craft is slowing",
+          "at speeds above the terminal curve drag exceeds weight, so the craft is slowing",
       },
       {
         kind: "series",
@@ -578,21 +614,24 @@ export function entryProfile(drawing: EntryDrawing, size: PlotSize): EntryPlot {
     });
   layers.push(...trackLayers(tone, flown, ahead));
 
+  let readout: Box | undefined;
   if (drawing.touchdownSpeed !== undefined) {
-    const corner = takeCorner(
-      ["bottom-right", "top-left", "top-right"],
+    const place = takeCorner(
+      ["bottom-left", "top-right", "top-left"],
       "TOUCHDOWN SPEED".length,
       3,
       size,
       taken,
+      airLine(drawing, size),
     );
-    if (corner)
-      layers.push(...(urgency ? [{ ...urgency, anchor: corner }] : []), {
+    readout = place?.box;
+    if (place)
+      layers.push(...(urgency ? [{ ...urgency, anchor: place.anchor }] : []), {
         ...touchdownCaption(drawing.touchdownSpeed, tone),
-        anchor: corner,
+        anchor: place.anchor,
       });
   }
-  layers.push(...airTop(drawing, plot, size, taken));
+  layers.push(...airTop(drawing, plot, size, taken, readout));
   layers.push(
     ...momentLayers(
       drawing,
@@ -603,11 +642,11 @@ export function entryProfile(drawing: EntryDrawing, size: PlotSize): EntryPlot {
       plot,
       size,
       taken,
-      ["above-left", "below-right", "left", "right", "below", "above"],
+      ["above-right", "below-left", "right", "left", "below", "above"],
     ),
   );
-  /* From the right, where the curve has most room round it. */
-  for (const p of threeG.filter((c) => c.x < plot.xDomain[1] * 0.9).reverse()) {
+  /* From the fastest, where the curve has most room round it. */
+  for (const p of threeG.filter((c) => c.x < fastestShown * 0.9).reverse()) {
     const at = placeBeside(toPx(p), "3 g", ["below", "above"], taken);
     if (!at) continue;
     layers.push(wordsAt("three-g-words", fromPx(at), "3 g"));
@@ -616,15 +655,15 @@ export function entryProfile(drawing: EntryDrawing, size: PlotSize): EntryPlot {
   if (named && !atEdge) {
     const spots: Spot[] = [];
     for (let y = size.height * 0.5; y < size.height - 12; y += 8)
-      for (const share of [0.88, 0.8, 0.7, 0.6, 0.5])
+      for (const share of [0.12, 0.2, 0.3, 0.4, 0.5])
         spots.push({ x: share * size.width, y });
     const inRegion = spots.filter((s) => {
-      const left = fromPx({
-        x: s.x - (slowing.length * CORNER_CHAR_PX) / 2,
+      const slowest = fromPx({
+        x: s.x + (slowing.length * CORNER_CHAR_PX) / 2,
         y: s.y - 6,
       });
-      const edgeSpeed = curveAt(terminal, left.y);
-      return edgeSpeed !== undefined && left.x > edgeSpeed;
+      const edgeSpeed = curveAt(terminal, slowest.y);
+      return edgeSpeed !== undefined && slowest.x > edgeSpeed;
     });
     const at = placeAt(inRegion, slowing, taken);
     if (at) layers.push(wordsAt("decelerating-words", fromPx(at), slowing));
@@ -688,19 +727,22 @@ export function trajectory(
     ...skyLayers(body.tint, ceiling, body.airAt, body.airDepth),
     ...trackLayers(tone, flown, ahead),
   ];
+  let readout: Box | undefined;
   if (touchesDown && craftAt) {
-    const corner = takeCorner(
+    const place = takeCorner(
       ["bottom-left", "top-right", "bottom-right"],
       "TO TOUCHDOWN".length,
       2,
       size,
       taken,
+      airLine(drawing, size),
     );
-    if (corner)
+    readout = place?.box;
+    if (place)
       layers.push({
         kind: "caption",
         id: "to-touchdown",
-        anchor: corner,
+        anchor: place.anchor,
         caption: "TO TOUCHDOWN",
         text: entryHeight(last.x - craftAt.x),
         tone: "neutral",
@@ -715,7 +757,7 @@ export function trajectory(
       description: "where the craft comes down",
     });
   }
-  layers.push(...airTop(drawing, plot, size, taken));
+  layers.push(...airTop(drawing, plot, size, taken, readout));
   layers.push(
     ...momentLayers(drawing, (m) => placeAtUt(m.ut), plot, size, taken, [
       "right",

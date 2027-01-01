@@ -51,9 +51,10 @@ describe("descentFrame", () => {
     const frame = descentFrame(ENTRY);
     expect(frame?.yDomain[0]).toBe(0);
     expect(frame?.yDomain[1]).toBeGreaterThan(28_000);
-    expect(frame?.xDomain[0]).toBe(0);
+    // Fastest at the left edge, standing still at the right.
+    expect(frame?.xDomain[1]).toBe(0);
     // The vessel is the fastest thing in play, so it sets the span and must not sit on the frame.
-    expect(frame?.xDomain[1]).toBeGreaterThan(2200);
+    expect(frame?.xDomain[0]).toBeGreaterThan(2200);
   });
 });
 
@@ -139,7 +140,7 @@ describe("buildDescentLayers", () => {
     expect(byId(safe, "terminal-curve")?.tone).toBe("neutral");
   });
 
-  it("shades the DECELERATING half-plane to the right of the curve", () => {
+  it("shades the DECELERATING half-plane on the faster side of the curve", () => {
     const region = byId(buildDescentLayers(ENTRY), "decelerating");
     expect(region).toMatchObject({ kind: "region", side: "right" });
     // The wash is named: it is the boundary the plot is built around.
@@ -318,15 +319,70 @@ describe("buildDescentLayers", () => {
     expect(readout.text).toContain("m/s");
   });
 
-  it("keeps the urgency word off the corners where the terminal curve starts and ends, stacked with the touchdown speed", () => {
-    const captions = buildDescentLayers(ENTRY).filter(
-      (l): l is Extract<PlotLayer, { kind: "caption" }> => l.kind === "caption",
-    );
-    const anchorOf = (id: string) => captions.find((l) => l.id === id)?.anchor;
-    expect(anchorOf("touchdown")).toBe("bottom-right");
-    expect(anchorOf("urgency")).toBe("bottom-right");
-    expect(captions.map((l) => l.anchor)).not.toContain("bottom-left");
-    expect(captions.map((l) => l.anchor)).not.toContain("top-left");
+  /** A fall down to `altitude` at terminal speed, through air that thins with height. */
+  const fallAt = (altitude: number): DescentProfileInputs => {
+    const terminalVelocity = 8.5 * Math.exp(altitude / 2400);
+    return {
+      ...ENTRY,
+      currentAltitude: altitude,
+      currentSpeed: terminalVelocity,
+      terminalVelocity,
+      projectedTouchdownSpeed: 8.5,
+    };
+  };
+
+  it.each([
+    ["all the way down at the default size", 155, 95, 42, []],
+    // The lines cross the middle of so small a plot between these heights, and no corner is clear of them.
+    ["high up and low down at phone width", 111, 61, 54, [2400, 6000]],
+  ])("keeps the touchdown speed and its urgency clear of the lines %s", (_, size, width, height, [
+    from = 0,
+    to = 0,
+  ]) => {
+    const PAD = 3;
+    /** The region's own words, up the left edge. */
+    const STRIP = 13;
+    for (let altitude = 9000; altitude > 1; altitude *= 0.9) {
+      if (altitude > from && altitude < to) continue;
+      const inputs = fallAt(altitude);
+      const layers = buildDescentLayers(inputs);
+      const anchors = layers.flatMap((l) =>
+        l.kind === "caption" ? [l.anchor] : [],
+      );
+      expect(new Set(anchors).size).toBe(1);
+      const [anchor] = anchors;
+      const { xDomain, yDomain } = descentFrame(inputs) ?? {
+        xDomain: [1, 0],
+        yDomain: [0, 1],
+      };
+      const crossed = layers.flatMap((l) =>
+        l.kind !== "series"
+          ? []
+          : l.points.filter((p) => {
+              const x = size * (1 - p.x / xDomain[0]);
+              const fromTop = size * (1 - p.y / yDomain[1]);
+              const across = anchor.endsWith("left")
+                ? x < PAD + STRIP + width
+                : x > size - PAD - width;
+              const y = anchor.startsWith("top") ? fromTop : size - fromTop;
+              return across && y < PAD + height;
+            }),
+      );
+      expect({ altitude, anchor, crossed: crossed.length }).toEqual({
+        altitude,
+        anchor,
+        crossed: 0,
+      });
+    }
+  });
+
+  it("has the touchdown speed at the left high up, and off the upright line at the left once it is low", () => {
+    const anchorAt = (altitude: number) =>
+      buildDescentLayers(fallAt(altitude)).flatMap((l) =>
+        l.kind === "caption" ? [l.anchor] : [],
+      );
+    expect(anchorAt(9000)).toEqual(["bottom-left", "bottom-left"]);
+    expect(anchorAt(5)).toEqual(["bottom-right", "bottom-right"]);
   });
 });
 

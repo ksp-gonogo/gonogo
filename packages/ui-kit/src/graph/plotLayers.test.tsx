@@ -399,6 +399,7 @@ describe("plot layers", () => {
 
 describe("closeHalfPlane", () => {
   const frame = {
+    scaleX: (x: number) => x,
     plotX0: 50,
     plotX1: 400,
     plotY0: 10,
@@ -762,5 +763,204 @@ describe("the label of an annotation beside a corner readout", () => {
     const { container: alone } = chart([mark(5, 60)]);
     const { container: beside } = chart([mark(5, 60), ...readouts]);
     expect(labelY(beside)).toBe(labelY(alone));
+  });
+});
+
+describe("the heading of a corner readout", () => {
+  const headings = (width: number) => {
+    const { container } = render(
+      <LineChart
+        series={[]}
+        xDomain={[0, 100]}
+        layers={[
+          {
+            kind: "caption",
+            id: "words",
+            anchor: "bottom-left",
+            caption: "TOUCHDOWN SPEED",
+            text: "9 m/s",
+          },
+        ]}
+        aria-label="Narrow plot"
+        width={width}
+        height={width}
+      />,
+    );
+    const area = Number(
+      container.querySelector("[data-plot-area]")?.getAttribute("width"),
+    );
+    const words = drawn(container, "words")?.querySelector("text");
+    const lines = [...(words?.querySelectorAll("tspan") ?? [])];
+    return {
+      area,
+      heading: (lines.length > 0 ? lines : [words]).map((t) =>
+        t?.textContent?.trim(),
+      ),
+    };
+  };
+
+  it("runs on one line where it leaves the plot room beside it", () => {
+    expect(headings(300).heading).toEqual(["TOUCHDOWN SPEED"]);
+  });
+
+  it("breaks at its spaces on a plot it would take most of the width of", () => {
+    const { area, heading } = headings(175);
+    expect(area).toBeLessThan(145);
+    expect(heading).toEqual(["TOUCHDOWN", "SPEED"]);
+  });
+});
+
+describe("a plot whose range is given highest first", () => {
+  /** x falls from 100 at the left edge to 0 at the right. */
+  const turned = (layers: PlotLayer[]) =>
+    render(
+      <LineChart
+        series={[]}
+        xDomain={[100, 0]}
+        xTickFormat={(v) => `${v} m/s`}
+        layers={layers}
+        aria-label="Turned plot"
+        {...SIZE}
+      />,
+    ).container;
+  const boundary = [
+    { x: 40, y: 0 },
+    { x: 40, y: 1000 },
+  ];
+  const across = (el: Element | null) =>
+    (el?.getAttribute("points") ?? "")
+      .split(" ")
+      .map((p) => Number.parseFloat(p));
+
+  it("shades the side a region names in the data, and words it up that edge", () => {
+    const container = turned([
+      { kind: "region", id: "over", boundary, side: "right", label: "OVER" },
+      { kind: "region", id: "under", boundary, side: "left", label: "UNDER" },
+    ]);
+    const line = across(drawn(container, "over"))[0];
+    expect(Math.min(...across(drawn(container, "over")))).toBeLessThan(line);
+    expect(Math.max(...across(drawn(container, "over")))).toBe(line);
+    expect(Math.min(...across(drawn(container, "under")))).toBe(line);
+    const words = (text: string) =>
+      Number(
+        [...container.querySelectorAll("text")]
+          .find((t) => t.textContent === text)
+          ?.getAttribute("x"),
+      );
+    expect(words("OVER")).toBeLessThan(line);
+    expect(words("UNDER")).toBeGreaterThan(line);
+  });
+
+  it.each([
+    ["has room for its words", 40, true],
+    ["is narrower than its words", 97, false],
+    ["leaves the line along it clear of its words", "touching", false],
+  ])("words a region up its edge only where it %s", (_, at, worded) => {
+    const width = Number(
+      turned([]).querySelector("[data-plot-area]")?.getAttribute("width"),
+    );
+    const x = typeof at === "number" ? at : 100 * (1 - 14 / width);
+    const container = turned([
+      {
+        kind: "region",
+        id: "over",
+        boundary: [
+          { x, y: 0 },
+          { x, y: 1000 },
+        ],
+        side: "right",
+        label: "OVER",
+      },
+      { kind: "caption", id: "words", anchor: "bottom-left", text: "12" },
+    ]);
+    expect(drawn(container, "over")).not.toBeNull();
+    const texts = [...container.querySelectorAll("text")];
+    expect(texts.some((t) => t.textContent === "OVER")).toBe(worded);
+    const readout = Number(
+      drawn(container, "words")?.querySelector("text")?.getAttribute("x"),
+    );
+    const edge = Math.min(...across(drawn(container, "over")));
+    expect(readout - edge > 13).toBe(worded);
+  });
+
+  it("keeps the break between two lines of a right-hand corner out of the space at the edge", () => {
+    const lines = [
+      ...(drawn(
+        turned([
+          {
+            kind: "caption",
+            id: "words",
+            anchor: "bottom-right",
+            text: "a sentence long enough that it has to be broken over two lines or more of the plot",
+          },
+        ]),
+        "words",
+      )?.querySelectorAll("tspan") ?? []),
+    ].map((t) => t.textContent ?? "");
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.filter((l) => l.endsWith(" "))).toEqual([]);
+    expect(lines.join("")).toContain("a sentence long enough that");
+  });
+
+  it("steps a corner's words in from the edge a region is worded up", () => {
+    const caption = (layers: PlotLayer[]) => {
+      const container = turned([
+        ...layers,
+        { kind: "caption", id: "words", anchor: "bottom-left", text: "12" },
+      ]);
+      return Number(
+        drawn(container, "words")?.querySelector("text")?.getAttribute("x"),
+      );
+    };
+    const alone = caption([]);
+    expect(
+      caption([
+        { kind: "region", id: "r", boundary, side: "right", label: "OVER" },
+      ]),
+    ).toBeGreaterThan(alone);
+    expect(
+      caption([
+        { kind: "region", id: "r", boundary, side: "left", label: "UNDER" },
+      ]),
+    ).toBe(alone);
+  });
+
+  it("keeps a caption up an edge clear of the region named there", () => {
+    const layers = (named: boolean): PlotLayer[] => [
+      {
+        kind: "region",
+        id: "over",
+        boundary,
+        side: "right",
+        ...(named ? { label: "OVER" } : {}),
+      },
+      { kind: "caption", id: "note", anchor: "left-edge", text: "NOTE" },
+      { kind: "caption", id: "words", anchor: "bottom-left", text: "12" },
+    ];
+    const x = (container: HTMLElement, text: string) =>
+      Number(
+        [...container.querySelectorAll("text")]
+          .find((t) => t.textContent === text)
+          ?.getAttribute("x"),
+      );
+    const alone = x(turned(layers(false)), "NOTE");
+    const both = turned(layers(true));
+    expect(x(both, "NOTE")).toBeGreaterThanOrEqual(alone + 12);
+    expect(x(both, "12")).toBeGreaterThan(x(both, "NOTE"));
+  });
+
+  it("writes its ticks from the left edge to the right without mirroring one", () => {
+    const container = turned([]);
+    const tick = (text: string) =>
+      [...container.querySelectorAll("text")].find(
+        (t) => t.textContent === text,
+      );
+    const fastest = tick("100 m/s");
+    const none = tick("0 m/s");
+    expect(Number(fastest?.getAttribute("x"))).toBeLessThan(
+      Number(none?.getAttribute("x")),
+    );
+    expect(fastest?.getAttribute("text-anchor")).toBe("start");
+    expect(none?.getAttribute("text-anchor")).toBe("end");
   });
 });

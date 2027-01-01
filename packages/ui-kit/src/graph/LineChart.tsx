@@ -971,7 +971,15 @@ export function LineChart({
     2,
     Math.min(8, Math.round(plotW / PX_PER_X_TICK)),
   );
-  const xTicks = axisTicks(xDomain[0], xDomain[1], xTickCount, "linear");
+  const ascendingXTicks = axisTicks(
+    xDomain[0],
+    xDomain[1],
+    xTickCount,
+    "linear",
+  );
+  /* In the order they stand across the plot, which the thinning and the edge anchors go by. */
+  const xTicks =
+    xDomain[0] > xDomain[1] ? [...ascendingXTicks].reverse() : ascendingXTicks;
 
   // Labels are thinned so none overlap or clip; the endpoints are edge-anchored.
   const xTickLabels = useMemo(() => {

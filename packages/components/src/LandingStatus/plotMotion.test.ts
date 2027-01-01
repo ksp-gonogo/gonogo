@@ -65,6 +65,26 @@ describe("the ranges of two plots that turn into each other", () => {
     }
   });
 
+  it.each([
+    { craft: { x: 300, y: 9_000 }, touchdown: { x: 8, y: 0 } },
+    { craft: { x: 300, y: 9_000 } },
+    {},
+  ])("keeps two plots that fall to the right falling to the right, with %o to go by", (marks) => {
+    const wide: Framed = {
+      xDomain: [700, 0],
+      yDomain: [0, 11_000],
+      ...marks,
+    };
+    const square: Framed = {
+      xDomain: [340, 0],
+      yDomain: [0, 10_500],
+      ...marks,
+    };
+    for (let share = 0; share <= 1; share += 0.1)
+      for (const { xDomain } of domainsBetween(wide, square, share))
+        expect(xDomain[0]).toBeGreaterThan(xDomain[1]);
+  });
+
   it("keeps the craft in one place where there is no touchdown to keep", () => {
     const [a, b] = domainsBetween(
       { ...WIDE, touchdown: undefined },

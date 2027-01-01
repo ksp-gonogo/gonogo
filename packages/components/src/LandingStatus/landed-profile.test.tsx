@@ -144,6 +144,33 @@ describe("the descent profile once the craft is down", () => {
   });
 });
 
+describe("the way round the descent profile is drawn", () => {
+  it("has a slower craft nearer the right edge, and the touchdown speed clear of the upright line at the left", async () => {
+    const { sample, view } = await parachuteLanding();
+    const craft = () =>
+      Number(
+        view.container
+          .querySelector(
+            '[data-plot-subject="descent-profile"] [data-plot-layer="vessel"]',
+          )
+          ?.getAttribute("cx"),
+      );
+    await sample(97, Situation.Flying, 40, 30, UNDER_CHUTE);
+    const fast = craft();
+    await sample(98, Situation.Flying, 20, 12, UNDER_CHUTE);
+    await waitFor(() => expect(craft()).not.toBe(fast));
+    const slower = craft();
+    // The fastest thing drawn sets the range, so the slow craft is read against a range its own speed does not set.
+    await sample(99, Situation.Flying, 9, 2, UNDER_CHUTE);
+    await waitFor(() => expect(craft()).not.toBe(slower));
+    expect(craft()).toBeGreaterThan(slower);
+
+    const words = view.container.querySelector('[data-plot-layer="touchdown"]');
+    expect(words?.getAttribute("text-anchor")).toBe("end");
+    await act(async () => {});
+  });
+});
+
 /** The lowest part survives less than the parachute brings it down at, and the game still has the craft whole. */
 const HARD_UNDER_CHUTE = {
   ...UNDER_CHUTE,

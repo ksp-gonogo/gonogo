@@ -205,6 +205,82 @@ describe("the change between the entry's plots and the ground's", () => {
     expect(on.leftOver()).toEqual([]);
   });
 
+  const BOTH = ["descent-profile", "landing-cross-section"];
+
+  /** Where a mark of a plot is drawn, in the plot's own pixels. */
+  const markIn = (plot: Element | null, id: string) => {
+    const mark = plot?.querySelector(`[data-plot-layer="${id}"]`);
+    const [x, y] = ["cx", "cy"].map((a) =>
+      Number.parseFloat(mark?.getAttribute(a) ?? ""),
+    );
+    return { x, y };
+  };
+
+  /* Each pair of heights stands in one range of the plot, which closes in as the craft comes down. */
+  it.each(
+    BOTH.flatMap((subject) => [
+      { subject, from: 40_000, to: 39_000 },
+      { subject, from: 20_000, to: 19_000 },
+      { subject, from: 12_000, to: 11_000 },
+    ]),
+  )("moves the craft right and down in the plot of $subject as it falls from $from m to $to m", async ({
+    subject,
+    from,
+    to,
+  }) => {
+    const on = await open(below(from));
+    const craft = () =>
+      markIn(
+        on.container.querySelector(`[data-plot-subject="${subject}"]`),
+        "vessel",
+      );
+    const first = craft();
+    await on.flyTo(below(to));
+    expect(craft().x).toBeGreaterThan(first.x);
+    expect(craft().y).toBeGreaterThan(first.y);
+  });
+
+  it("has the peak heat, the load and the parachutes in the same order in both plots, left to right", async () => {
+    const on = await open(below(40_000));
+    for (const subject of BOTH) {
+      const plot = on.container.querySelector(
+        `[data-plot-subject="${subject}"]`,
+      );
+      const across = ["peak-heat", "peak-load", "chutes-part"].map(
+        (id) => markIn(plot, id).x,
+      );
+      expect(across[0]).toBeLessThan(across[1]);
+      expect(across[1]).toBeLessThan(across[2]);
+    }
+  });
+
+  it("keeps both plots the same way round on the way", async () => {
+    const on = await open(ABOVE);
+    /** How far right of the craft the way ahead of it ends, which turns negative in a plot that turns over. */
+    const aheadOf = (plot: Element | null) => {
+      const across = (
+        plot
+          ?.querySelector('[data-plot-layer="trace-estimate"]')
+          ?.getAttribute("d") ?? ""
+      )
+        .split(/[ML ]+/)
+        .filter(Boolean)
+        .map((p) => Number.parseFloat(p));
+      return (across.at(-1) ?? Number.NaN) - across[0];
+    };
+    for (const subject of BOTH)
+      expect(
+        aheadOf(on.container.querySelector(`[data-plot-subject="${subject}"]`)),
+      ).toBeGreaterThan(0);
+    await on.turnAt(UNDER);
+    await frame(16);
+    for (let i = 0; i < 4; i++) {
+      for (const subject of BOTH)
+        expect(aheadOf(on.moving(subject))).toBeGreaterThan(0);
+      await frame(CHANGE_MS / 5);
+    }
+  });
+
   it("goes back the same way for a bounce above 12 km", async () => {
     const on = await open(ABOVE);
     await on.turnAt(UNDER);

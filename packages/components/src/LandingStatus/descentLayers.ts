@@ -215,9 +215,9 @@ export function descentFrame(inputs: Readonly<DescentProfileInputs>): {
   const slowed = (deploy?.touchdownSpeed ?? 0) / projectedTouchdownSpeed;
   return {
     xDomain: [
-      0,
       Math.max(terminalVelocity, projectedTouchdownSpeed, speed ?? 0) *
         SPEED_HEADROOM,
+      0,
     ],
     yDomain: [0, currentAltitude * ALTITUDE_HEADROOM],
     altitude: currentAltitude,
@@ -273,15 +273,57 @@ function plain(reading: Value | null | undefined): number | null {
   return reading?.magnitude ?? null;
 }
 
+type ReadoutCorner = "bottom-left" | "top-right" | "bottom-right";
+
+/** The share of the plot's height the readout in a corner takes, and of its width, which is more at the left: the region's own words run up that edge. */
+const READOUT_HEIGHT_SHARE = 0.3;
+const READOUT_WIDTH_SHARE = { left: 0.72, right: 0.64 };
+
+/**
+ * The corner of the descent profile its lines leave room in for the touchdown
+ * speed: the first with enough of it, or the one with the most. High up the
+ * lines end at the bottom right; low down the air is the same all the way, so
+ * they stand upright at the left.
+ */
+function readoutCorner(layers: readonly PlotLayer[]): ReadoutCorner {
+  const drawn = layers.flatMap((l) => (l.kind === "series" ? l.points : []));
+  const marks = layers.flatMap((l) => (l.kind === "marker" ? [l.at] : []));
+  const points = [...drawn, ...marks];
+  const top = Math.max(...points.map(({ y }) => y));
+  // The curve runs on above the craft, past the speeds the plot shows.
+  const upToCraft = points.filter(({ y }) => y * ALTITUDE_HEADROOM <= top);
+  const fastest = Math.max(...upToCraft.map(({ x }) => x)) * SPEED_HEADROOM;
+  const shares = points.map(({ x, y }) => ({
+    x: 1 - x / fastest,
+    y: y / top,
+  }));
+  const low = shares.filter(({ y }) => y <= READOUT_HEIGHT_SHARE);
+  const high = shares.filter(({ y }) => y >= 1 - READOUT_HEIGHT_SHARE);
+  const fromLeft = (near: typeof shares) =>
+    Math.min(1, ...near.map(({ x }) => x));
+  const fromRight = (near: typeof shares) =>
+    Math.min(1, ...near.map(({ x }) => 1 - x));
+  const room: [ReadoutCorner, number][] = [
+    ["bottom-left", fromLeft(low) / READOUT_WIDTH_SHARE.left],
+    ["bottom-right", fromRight(low) / READOUT_WIDTH_SHARE.right],
+    ["top-right", fromRight(high) / READOUT_WIDTH_SHARE.right],
+  ];
+  const enough = room.find(([, share]) => share >= 1);
+  const [corner] =
+    enough ?? room.reduce((best, next) => (next[1] > best[1] ? next : best));
+  return corner;
+}
+
 /** The "TOUCHDOWN SPEED" corner of the descent profile. */
 export function touchdownCaption(
   speed: number,
   tone: Tone,
+  anchor: ReadoutCorner = "bottom-left",
 ): PlotLayer & { kind: "caption" } {
   return {
     kind: "caption",
     id: "touchdown",
-    anchor: "bottom-right",
+    anchor,
     caption: "TOUCHDOWN SPEED",
     text: fmtSpeed(speed),
     tone,
@@ -319,7 +361,7 @@ export function landedProfile(
     });
   return speed === null
     ? marks
-    : [...marks, touchdownCaption(speed, "neutral")];
+    : [...marks, touchdownCaption(speed, "neutral", readoutCorner(marks))];
 }
 
 /** The word for how urgent a touchdown at `speed` m/s is, in the corner of the descent profile. */
@@ -332,7 +374,7 @@ export function urgencyCaption(
   return {
     kind: "caption",
     id: "urgency",
-    anchor: "bottom-right",
+    anchor: "bottom-left",
     text: URGENCY_WORD[urgency],
     tone: URGENCY_TONE[urgency],
   };
@@ -425,7 +467,7 @@ export function buildDescentLayers(
     );
   }
 
-  // Right of the curve the vessel is faster than terminal and slowing; neutral, since colour on this plot means action urgency.
+  // At speeds above the curve the vessel is faster than terminal and slowing; neutral, since colour on this plot means action urgency.
   layers.push({
     kind: "region",
     id: "decelerating",
@@ -435,7 +477,7 @@ export function buildDescentLayers(
     opacity: DECEL_WASH_OPACITY,
     label: "DECELERATING",
     description:
-      "the region right of the terminal curve is decelerating: drag exceeds weight there",
+      "at speeds above the terminal curve the vessel is decelerating: drag exceeds weight there",
   });
 
   // A neutral reference tone, not the accent green of a SAFE mark, so the mark reads as sitting on the line.
@@ -575,18 +617,18 @@ export function buildDescentLayers(
   }
 
   // The vessel mark's position against the labelled Y axis is the height, so no corner readout repeats it.
-  // Both in the bottom-right, stacked: the plot's other corners are where the curve starts and ends.
   // A prediction for a craft already down describes a fall it is not making.
   if (vtGround === null || inputs.landed) return layers;
+  const anchor = readoutCorner(layers);
   layers.push(
     {
       kind: "caption",
       id: "urgency",
-      anchor: "bottom-right",
+      anchor,
       text: URGENCY_WORD[urgency],
       tone,
     },
-    touchdownCaption(vtGround, tone),
+    touchdownCaption(vtGround, tone, anchor),
   );
 
   return layers;

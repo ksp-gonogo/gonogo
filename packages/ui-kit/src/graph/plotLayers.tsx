@@ -32,9 +32,15 @@ const CAPTION_LINE = 12;
 /** Width of one bold caption character at {@link CAPTION_SIZE}, and the padding the backing leaves round the words. */
 const CAPTION_CHAR_PX = 6.2;
 const CAPTION_BACK_PAD = 4;
+/** The most of a plot's width a corner readout's heading takes on one line. */
+const HEADING_WIDTH_SHARE = 0.65;
 const REGION_LABEL_SIZE = 9;
 /** Width a rotated edge word takes, for a corner readout to clear. */
 const EDGE_STRIP_PX = 13;
+/** Length of one letter of a region's edge words, with the spacing after it. */
+const REGION_CHAR_PX = 6.7;
+/** Half the thickness of the heaviest line that runs along a region's boundary, and a little air. */
+const LINE_ROOM_PX = 4;
 const DEFAULT_REGION_OPACITY = 0.1;
 /** Cuts a plot's own lines and fills away under its words, so a label crossing a ring or an edge stays readable. */
 const TEXT_HALO = {
@@ -188,6 +194,16 @@ function stepPathFrom(points: readonly { x: number; y: number }[]): string {
   return parts.join(" ");
 }
 
+/** The edge of the drawing a region's side lies along: "right" is the side of the larger X, which a range given highest first draws on the left. */
+function drawnSide<S extends string>(
+  side: S,
+  { scaleX }: Pick<PlotLayerFrame, "scaleX">,
+): S | "left" | "right" {
+  if (scaleX(1) >= scaleX(0)) return side;
+  if (side === "right") return "left";
+  return side === "left" ? "right" : side;
+}
+
 /** Close a half-plane along the plot edges, appending the boundary's end corner first so the ring never crosses itself. */
 export function closeHalfPlane(
   pts: readonly { x: number; y: number }[],
@@ -199,7 +215,8 @@ export function closeHalfPlane(
   const last = pts[pts.length - 1];
   const out = [...pts];
   if (side === "right" || side === "left") {
-    const edge = side === "right" ? frame.plotX1 : frame.plotX0;
+    const edge =
+      drawnSide(side, frame) === "right" ? frame.plotX1 : frame.plotX0;
     out.push({ x: edge, y: last.y }, { x: edge, y: first.y });
   } else {
     const edge = side === "above" ? frame.plotY0 : frame.plotY1;
@@ -600,6 +617,36 @@ function ReliefLayer({
   );
 }
 
+/** The edge a region is worded up, or undefined where it has no words or its boundary would run through them. */
+function wordedEdge(
+  layer: PlotLayer,
+  frame: PlotLayerFrame,
+): "left" | "right" | undefined {
+  if (layer.kind !== "region" || !layer.label) return undefined;
+  const edge = drawnSide(layer.side, frame);
+  if (edge !== "left" && edge !== "right") return undefined;
+  const scaleY = scaleYOf(frame, layer);
+  const middle = (frame.plotY0 + frame.plotY1) / 2;
+  const half = (layer.label.length * REGION_CHAR_PX) / 2;
+  const [top, bottom] = [middle - half, middle + half];
+  const edgeX = edge === "left" ? frame.plotX0 : frame.plotX1;
+  const line = layer.boundary.map((p) => ({
+    x: frame.scaleX(p.x),
+    y: scaleY(p.y),
+  }));
+  const crossed = line.slice(1).some((b, i) => {
+    const a = line[i];
+    const from = Math.max(top, Math.min(a.y, b.y));
+    const to = Math.min(bottom, Math.max(a.y, b.y));
+    if (from > to) return false;
+    const xAt = (y: number) =>
+      a.y === b.y ? a.x : a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y);
+    const ends = a.y === b.y ? [a.x, b.x] : [xAt(from), xAt(to)];
+    return ends.some((x) => Math.abs(x - edgeX) < EDGE_STRIP_PX + LINE_ROOM_PX);
+  });
+  return crossed ? undefined : edge;
+}
+
 function RegionLayer({
   layer,
   frame,
@@ -622,14 +669,18 @@ function RegionLayer({
   if (layer.side === "between" && !layer.boundaryHigh) return null;
 
   // The region's free edge is the only part reliably clear of what is drawn over it.
+  const edge = drawnSide(layer.side, frame);
   const labelX =
-    layer.side === "right"
+    edge === "right"
       ? frame.plotX1 - 4
-      : layer.side === "left"
+      : edge === "left"
         ? frame.plotX0 + 11
         : boundary[boundary.length - 1].x;
   // Centred on the edge, where it clears both corners and the free edge's curve.
   const labelY = (frame.plotY0 + frame.plotY1) / 2;
+  const worded =
+    (edge !== "left" && edge !== "right") ||
+    wordedEdge(layer, frame) !== undefined;
 
   return (
     <>
@@ -666,7 +717,7 @@ function RegionLayer({
           layer.hatched ? undefined : (layer.opacity ?? DEFAULT_REGION_OPACITY)
         }
       />
-      {frame.labels && layer.label && (
+      {frame.labels && layer.label && worded && (
         <text
           x={labelX}
           y={labelY}
@@ -977,16 +1028,23 @@ function captionWords(
     frame.plotX1 -
     frame.plotX0 -
     CAPTION_PAD -
-    (edges.left ? EDGE_STRIP_PX : 0) -
-    (edges.right ? EDGE_STRIP_PX : 0) -
+    (edges.left + edges.right) * EDGE_STRIP_PX -
     CAPTION_BACK_PAD;
   return wrapCaption(text, Math.floor(room / CAPTION_CHAR_PX));
 }
 
-/** The edges of a plot whose rotated text takes a strip a corner readout must step inboard of. */
+/** A corner readout's heading, on one line unless that would take most of the plot's width. */
+function headingWords(heading: string, frame: PlotLayerFrame): string[] {
+  const room = (frame.plotX1 - frame.plotX0) * HEADING_WIDTH_SHARE;
+  return heading.length * LABEL_CHAR_PX <= room
+    ? [heading]
+    : wrapCaption(heading, Math.floor(room / LABEL_CHAR_PX));
+}
+
+/** How many strips of rotated text run up each edge of a plot, which a corner readout must step inboard of. */
 interface EdgeStrips {
-  left: boolean;
-  right: boolean;
+  left: number;
+  right: number;
 }
 
 type CaptionPlotLayer = Extract<PlotLayer, { kind: "caption" }>;
@@ -1000,12 +1058,13 @@ function cornerCaption(
 ) {
   const top = layer.anchor.startsWith("top");
   const right = layer.anchor.endsWith("right");
-  const inset = (side: boolean) => CAPTION_PAD + (side ? EDGE_STRIP_PX : 0);
+  const inset = (strips: number) => CAPTION_PAD + strips * EDGE_STRIP_PX;
   const x = right
     ? frame.plotX1 - inset(edges.right)
     : frame.plotX0 + inset(edges.left);
   const words = captionWords(layer.text, frame, edges);
-  const lines = words.length + (layer.caption ? 1 : 0);
+  const heading = layer.caption ? headingWords(layer.caption, frame) : [];
+  const lines = words.length + heading.length;
   /* A bottom corner stacks upward, so the last of the words sits on the corner's baseline. */
   const baseY = top
     ? frame.plotY0 + CAPTION_PAD + CAPTION_SIZE + taken
@@ -1013,17 +1072,15 @@ function cornerCaption(
   const width =
     Math.max(
       Math.max(...words.map((w) => w.length)) * CAPTION_CHAR_PX,
-      (layer.caption?.length ?? 0) * LABEL_CHAR_PX,
+      Math.max(0, ...heading.map((w) => w.length)) * LABEL_CHAR_PX,
     ) +
     2 * CAPTION_BACK_PAD;
   const height = lines * CAPTION_LINE + 1;
   const left = right ? x - width + CAPTION_BACK_PAD : x - CAPTION_BACK_PAD;
   const upper =
-    (top ? baseY : baseY - (layer.caption ? CAPTION_LINE : 0)) -
-    CAPTION_SIZE -
-    1;
+    (top ? baseY : baseY - heading.length * CAPTION_LINE) - CAPTION_SIZE - 1;
   const backing = { x: left, y: upper, width, height };
-  return { top, right, x, words, lines, baseY, backing };
+  return { top, right, x, heading, words, lines, baseY, backing };
 }
 
 /** Each caption's place in the stack at its anchor, in draw order, and the backing of those in a corner. */
@@ -1053,6 +1110,23 @@ function stackCaptions(
     });
   }
   return { slots, backings };
+}
+
+/** A readout's words as the lines they were broken into, each starting at `x`. */
+function captionLines(lines: readonly string[], x: number, right: boolean) {
+  if (lines.length === 1) return lines[0];
+  return lines.map((line, i) => (
+    <tspan
+      // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one sentence, which never reorder
+      key={i}
+      x={x}
+      dy={i === 0 ? 0 : CAPTION_LINE}
+    >
+      {/* The space between two lines goes on the side away from the edge, where it moves no words */}
+      {right && i > 0 ? ` ${line}` : line}
+      {!right && i < lines.length - 1 ? " " : ""}
+    </tspan>
+  ));
 }
 
 function CaptionLayer({
@@ -1093,13 +1167,13 @@ function CaptionLayer({
       </text>
     );
   }
-  const { top, right, x, words, baseY, backing } = cornerCaption(
+  const { top, right, x, heading, words, baseY, backing } = cornerCaption(
     layer,
     frame,
     taken,
     edges,
   );
-  const captionY = baseY - CAPTION_LINE;
+  const headingY = top ? baseY : baseY - heading.length * CAPTION_LINE;
   return (
     <g
       data-plot-layer={layer.id}
@@ -1116,19 +1190,19 @@ function CaptionLayer({
       {layer.caption && (
         <text
           x={x}
-          y={top ? baseY : captionY}
+          y={headingY}
           fontSize={CAPTION_LABEL_SIZE}
           letterSpacing="0.05em"
           fill="var(--color-text-faint)"
           stroke="var(--color-surface-raised)"
           {...TEXT_HALO}
         >
-          {layer.caption}
+          {captionLines(heading, x, right)}
         </text>
       )}
       <text
         x={x}
-        y={layer.caption && top ? baseY + CAPTION_LINE : baseY}
+        y={top ? baseY + heading.length * CAPTION_LINE : baseY}
         fontSize={CAPTION_SIZE}
         fontWeight={700}
         fill={toneText(layer)}
@@ -1136,18 +1210,7 @@ function CaptionLayer({
         stroke="var(--color-surface-raised)"
         {...TEXT_HALO}
       >
-        {words.length === 1
-          ? layer.text
-          : words.map((word, i) => (
-              <tspan
-                // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one sentence, which never reorder
-                key={i}
-                x={x}
-                dy={i === 0 ? 0 : CAPTION_LINE}
-              >
-                {i < words.length - 1 ? `${word} ` : word}
-              </tspan>
-            ))}
+        {captionLines(words, x, right)}
       </text>
     </g>
   );
@@ -1202,18 +1265,20 @@ export function PlotLayers({
     ({ layer }) => KIND_PASS[layer.kind] === pass,
   );
 
-  const edges = {
-    left: layers.some(
-      (l) =>
-        (l.kind === "caption" && l.anchor === "left-edge") ||
-        (l.kind === "region" && l.side === "left" && !!l.label),
-    ),
-    right: layers.some(
-      (l) =>
-        (l.kind === "caption" && l.anchor === "right-edge") ||
-        (l.kind === "region" && l.side === "right" && !!l.label),
-    ),
-  };
+  /* The regions named up an edge share its outermost strip, and each caption there takes one of its own inboard of it. */
+  const regionStrip = (edge: "left" | "right") =>
+    layers.some((l) => wordedEdge(l, frame) === edge) ? 1 : 0;
+  const strips = (edge: "left" | "right") =>
+    regionStrip(edge) +
+    layers.filter((l) => l.kind === "caption" && l.anchor === `${edge}-edge`)
+      .length;
+  const edges = { left: strips("left"), right: strips("right") };
+  const edgeStrip = (anchor: string) =>
+    anchor === "left-edge"
+      ? regionStrip("left")
+      : anchor === "right-edge"
+        ? regionStrip("right")
+        : 0;
   const captions = stackCaptions(
     drawOrder.map(({ layer }) => layer),
     frame,
@@ -1260,7 +1325,7 @@ export function PlotLayers({
                 key={key}
                 layer={layer}
                 frame={frame}
-                row={row}
+                row={row + edgeStrip(layer.anchor)}
                 taken={taken}
                 edges={edges}
               />
