@@ -83,13 +83,46 @@ export function cameraAt(
   };
 }
 
+/** How the ground falls away below the craft's level with distance, as the body is round. Every height a plot places on its picture passes through this; the colours are of elevations, which do not. */
+export interface BodyCurve {
+  /** How far the ground at a point, east and north of the site, lies below where flat ground would put it, metres. */
+  fallAt(x: number, y: number): number;
+  /** The fall per square metre of distance from the craft. */
+  perSquareMetre: number;
+  /** Where the craft stands, east and north of the site. */
+  centre: readonly [number, number];
+}
+
+/** The curve of a body of this radius under a craft at `centre`; a body of unknown radius is flat. The fall is `distance² / (2 * radius)`, as the skyline's angles have it. */
+export function bodyCurve(
+  centre: readonly [number, number],
+  radiusMeters: number | null | undefined,
+): BodyCurve {
+  const perSquareMetre =
+    radiusMeters != null && radiusMeters > 0 ? 1 / (2 * radiusMeters) : 0;
+  return {
+    centre,
+    perSquareMetre,
+    fallAt: (x, y) =>
+      perSquareMetre * ((x - centre[0]) ** 2 + (y - centre[1]) ** 2),
+  };
+}
+
+const FLAT = bodyCurve([0, 0], null);
+
 /** The mod's grid of terrain heights, as a surface that can be read anywhere inside it. */
 export interface HeightField {
   /** Half the grid's width, metres. */
   half: number;
-  /** Height at a point, bilinear, or null outside the grid. */
+  /** Where the ground at a point lies, up from the craft's level of zero elevation, bilinear, or null outside the grid. */
   at(x: number, y: number): number | null;
+  /** The ground's elevation at a point, whatever the body's curve does to where it lies, or null outside the grid. */
+  elevationAt(x: number, y: number): number | null;
+  /** The lowest elevation in the grid. */
+  lowest: number;
+  /** No ground lies lower than this. */
   min: number;
+  /** No ground lies higher than this. */
   max: number;
   /** The most the surface rises or falls per metre across it, anywhere: no point a metre away is further up or down than this. */
   steepest: number;
@@ -103,6 +136,7 @@ export function heightField(
   size: number,
   extentMeters: number,
   flatSea: boolean,
+  curve: BodyCurve = FLAT,
 ): HeightField | null {
   if (size < 2 || heights.length < size * size) return null;
   if (!Number.isFinite(extentMeters) || extentMeters <= 0) return null;
@@ -121,12 +155,23 @@ export function heightField(
       north = Math.max(north, Math.abs(grid[i + size] - grid[i]));
     }
   }
+  const lowest = Math.min(...grid);
+  const furthest = Math.hypot(
+    half + Math.abs(curve.centre[0]),
+    half + Math.abs(curve.centre[1]),
+  );
   return {
     half,
-    steepest: Math.hypot(east, north) / cell,
-    min: Math.min(...grid),
+    steepest:
+      Math.hypot(east, north) / cell + 2 * curve.perSquareMetre * furthest,
+    lowest,
+    min: lowest - curve.perSquareMetre * furthest ** 2,
     max: Math.max(...grid),
     at(x, y) {
+      const elevation = this.elevationAt(x, y);
+      return elevation == null ? null : elevation - curve.fallAt(x, y);
+    },
+    elevationAt(x, y) {
       const fc = (x + half) / cell - 0.5;
       const fr = (half - y) / cell - 0.5;
       if (fc < 0 || fr < 0 || fc > size - 1 || fr > size - 1) return null;
@@ -168,6 +213,27 @@ export function elevationOf(d: Vec3): number {
   return Math.atan2(d[2], Math.hypot(d[0], d[1])) / DEG;
 }
 
+/** How far ground may stand over a line of sight before it hides what the line ends on, metres. */
+const GRAZE_M = 0.5;
+
+/**
+ * Whether a line from the eye, `way` times 0 to `reach`, keeps clear of the body itself: of ground at `level` all the way, falling with the body's curve. What lies past the horizon is hidden by this where no survey holds the ground between.
+ */
+function clearOfBody(
+  eye: Vec3,
+  way: Vec3,
+  reach: number,
+  level: number,
+  curve: BodyCurve,
+): boolean {
+  const bend = curve.perSquareMetre * (way[0] ** 2 + way[1] ** 2);
+  if (bend === 0 || way[2] >= 0) return true;
+  // Where the line comes closest to the ground: short of its end, or the end is on the near side of the horizon.
+  const closest = -way[2] / (2 * bend);
+  if (closest >= reach) return true;
+  return eye[2] - level + (way[2] * closest) / 2 >= -GRAZE_M;
+}
+
 /**
  * Whether the ground at `point` is seen from the eye: nothing in the grid stands above the line between them.
  * The grid holds the vessel and the site and the ground between, so whatever can hide a point of the plot from the craft is in it; the skyline lies beyond, behind everything the plot marks.
@@ -190,7 +256,7 @@ export function groundPointVisible(
     const y = eye[1] + (point[1] - eye[1]) * t;
     const z = eye[2] + (point[2] - eye[2]) * t;
     const g = field.at(x, y);
-    if (g != null && g > z + 0.5) return false;
+    if (g != null && g > z + GRAZE_M) return false;
   }
   return true;
 }
@@ -252,7 +318,7 @@ export function renderTerrain(
   size: number,
   cellMeters: number,
 ): TerrainRaster | null {
-  const { camera, field, seen } = scene;
+  const { camera, field, seen, meets } = scene;
   if (!field) return null;
   const values: number[] = [];
   const veil: number[] = [];
@@ -261,18 +327,17 @@ export function renderTerrain(
     const sy = -1 + ((row + 0.5) / size) * 2;
     for (let col = 0; col < size; col++) {
       const sx = ((col + 0.5) / size) * 2 - 1;
-      const hit =
-        Math.hypot(sx, sy) <= 1
-          ? marchGround(camera.eye, camera.ray(sx, sy), field)
-          : null;
+      const hit = Math.hypot(sx, sy) <= 1 ? meets(camera.ray(sx, sy)) : null;
       const shown = hit != null && seen(hit);
       values.push(
         shown
-          ? (field.at(
+          ? (field.elevationAt(
               cellCentre(hit[0], cellMeters),
               cellCentre(hit[1], cellMeters),
-            ) ?? hit[2])
-          : field.min,
+            ) ??
+              field.elevationAt(hit[0], hit[1]) ??
+              field.lowest)
+          : field.lowest,
       );
       veil.push(shown ? VEIL_NONE : VEIL_EMPTY);
     }
@@ -340,6 +405,21 @@ function marchGround(eye: Vec3, d: Vec3, field: HeightField): Vec3 | null {
   return null;
 }
 
+/** Where a ray from the eye meets ground at `level` all the way, falling with the body's curve, or null where it passes over the horizon. */
+function meetLevel(
+  eye: Vec3,
+  d: Vec3,
+  level: number,
+  curve: BodyCurve,
+): Vec3 | null {
+  const over = eye[2] - level;
+  const bend = curve.perSquareMetre * (d[0] ** 2 + d[1] ** 2);
+  const root = d[2] ** 2 - 4 * bend * over;
+  if (d[2] >= 0 || root < 0) return null;
+  const t = (2 * over) / (-d[2] + Math.sqrt(root));
+  return [eye[0] + d[0] * t, eye[1] + d[1] * t, eye[2] + d[2] * t];
+}
+
 /** What the camera needs of a touchdown: where the craft is, where the site is, and the ground between. */
 export interface SceneInputs {
   /** Ground distance from the vessel to the predicted site, metres. */
@@ -362,6 +442,8 @@ export interface SceneInputs {
   hasOcean?: boolean;
   /** Height above terrain, metres: sets the field of view. */
   aglMeters: number | null;
+  /** The body's radius, metres: how soon the ground curves out of sight. Without it the ground is flat. */
+  bodyRadiusMeters?: number | null;
 }
 
 /** The touchdown as the craft sees it, worked out once for the view and for the map that is its projection. */
@@ -369,7 +451,10 @@ export interface TouchdownScene {
   eye: Vec3;
   camera: Camera;
   field: HeightField | null;
+  /** Where the site's ground lies, up from the craft's level of zero elevation: below its elevation by the body's curve. */
   siteGround: number;
+  /** The site's ground elevation, metres. */
+  siteElevation: number;
   height: number;
   fov: number;
   skyline: readonly number[] | null;
@@ -377,6 +462,8 @@ export interface TouchdownScene {
   groundAt(x: number, y: number): Vec3;
   /** Whether the craft sees a point of ground: in the circle it looks through, surveyed, and with nothing standing in the way. Every plot of the ground draws a point by this and nothing else. */
   seen(p: Vec3): boolean;
+  /** The first ground a line of sight from the camera meets, or null for the sky, ground past the horizon and ground not surveyed. */
+  meets(way: Vec3): Vec3 | null;
   /** Whether nothing stands between the craft and a point, in its circle or out of it: how a mark on the ground is drawn. */
   unhidden(p: Vec3): boolean;
 }
@@ -414,6 +501,8 @@ export function touchdownScene(
     return null;
   }
   const height = Math.max(0, i.aglMeters ?? 0);
+  const [craftEast, craftNorth] = craftFrom(driftMeters, driftBearingDeg, 0);
+  const curve = bodyCurve([craftEast, craftNorth], i.bodyRadiusMeters);
   const field =
     i.siteHeights != null &&
     i.siteHeightsSize != null &&
@@ -423,18 +512,20 @@ export function touchdownScene(
           i.siteHeightsSize,
           i.siteHeightsExtentMeters,
           i.hasOcean === true,
+          curve,
         )
       : null;
-  const siteGround =
-    field?.at(0, 0) ??
+  const siteElevation =
+    field?.elevationAt(0, 0) ??
     (i.hasOcean === true
       ? 0
       : (i.siteElevation ??
         (i.altitudeAsl != null ? i.altitudeAsl - height : null)));
   const eyeAltitude =
-    i.altitudeAsl ?? (siteGround != null ? siteGround + height : null);
-  if (siteGround == null || eyeAltitude == null) return null;
-  const eye = craftFrom(driftMeters, driftBearingDeg, eyeAltitude);
+    i.altitudeAsl ?? (siteElevation != null ? siteElevation + height : null);
+  if (siteElevation == null || eyeAltitude == null) return null;
+  const siteGround = siteElevation - curve.fallAt(0, 0);
+  const eye: Vec3 = [craftEast, craftNorth, eyeAltitude];
   const fov = viewFovDegrees(height);
   // A survey read between its samples can put the ground over a craft that stands on it, and a view from under the ground shows none.
   const lens: Vec3 = [
@@ -442,20 +533,42 @@ export function touchdownScene(
     eye[1],
     Math.max(
       eye[2],
-      (field?.at(eye[0], eye[1]) ?? siteGround) + LEAST_EYE_HEIGHT_M,
+      (field?.at(eye[0], eye[1]) ?? siteElevation) + LEAST_EYE_HEIGHT_M,
     ),
   ];
   const camera = cameraAt(lens, [0, 0, siteGround], driftBearingDeg, fov);
-  const unhidden = (p: Vec3) => groundPointVisible(lens, p, field);
+  // Ground nobody surveyed is taken to lie as low as any that is known, so it hides only what the body itself does.
+  const underCraft = Math.max(
+    eyeAltitude - height,
+    i.hasOcean === true ? 0 : Number.NEGATIVE_INFINITY,
+  );
+  const level = field ? Math.min(field.lowest, underCraft) : siteElevation;
+  const clear = (way: Vec3, reach: number) =>
+    clearOfBody(lens, way, reach, level, curve);
+  const unhidden = (p: Vec3) =>
+    clear(sub(p, lens), 1) && groundPointVisible(lens, p, field);
   return {
     eye,
     camera,
     field,
     siteGround,
+    siteElevation,
     height,
     fov,
     skyline: i.horizonAngles ?? null,
-    groundAt: (x, y) => [x, y, field?.at(x, y) ?? siteGround],
+    groundAt: (x, y) => [
+      x,
+      y,
+      field?.at(x, y) ?? siteElevation - curve.fallAt(x, y),
+    ],
+    meets(way) {
+      const met = field
+        ? marchGround(lens, way, field)
+        : meetLevel(lens, way, level, curve);
+      if (!met) return null;
+      const reach = Math.hypot(...sub(met, lens)) / Math.hypot(...way);
+      return clear(way, reach) ? met : null;
+    },
     unhidden,
     seen(p) {
       const at = camera.project(p);
@@ -488,16 +601,12 @@ export function circleOnGround(
   scene: Readonly<TouchdownScene>,
   limit: number,
 ): CircleOnGround {
-  const { camera, field, siteGround } = scene;
+  const { camera } = scene;
   const { eye } = camera;
   const meets = (turn: number): Vec3 | null => {
     const a = turn * 2 * Math.PI;
-    const d = camera.ray(Math.cos(a), Math.sin(a));
-    if (field) return marchGround(eye, d, field);
-    if (d[2] >= 0) return null;
-    const t = (eye[2] - siteGround) / -d[2];
-    const p: Vec3 = [eye[0] + d[0] * t, eye[1] + d[1] * t, siteGround];
-    return Math.max(Math.abs(p[0]), Math.abs(p[1])) > limit ? null : p;
+    const p = scene.meets(camera.ray(Math.cos(a), Math.sin(a)));
+    return p && Math.max(Math.abs(p[0]), Math.abs(p[1])) <= limit ? p : null;
   };
   const leaves = (turn: number): [number, number] => {
     const a = turn * 2 * Math.PI;
@@ -563,15 +672,17 @@ export function zoneRing(
   radiusMeters: number,
   steps: number,
 ): [number, number][] {
-  const { field, siteGround } = scene;
+  const { field, siteElevation } = scene;
   const out: [number, number][] = [];
   for (let i = 0; i <= steps; i++) {
     const a = (i / steps) * 2 * Math.PI;
     const sx = Math.sin(a);
     const sy = Math.cos(a);
     const gap = (d: number) =>
-      Math.hypot(d, (field?.at(sx * d, sy * d) ?? siteGround) - siteGround) -
-      radiusMeters;
+      Math.hypot(
+        d,
+        (field?.elevationAt(sx * d, sy * d) ?? siteElevation) - siteElevation,
+      ) - radiusMeters;
     let lo = 0;
     let hi = radiusMeters;
     for (let k = 0; k < 24; k++) {

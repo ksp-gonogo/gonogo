@@ -143,7 +143,7 @@ export function sideView(
           frame.y0 + ((row + 0.5) / n) * span,
         );
         if (!q) {
-          values.push(field.min);
+          values.push(field.lowest);
           veil.push(VEIL_EMPTY);
           continue;
         }
@@ -153,7 +153,9 @@ export function sideView(
         reach.y1 = Math.max(reach.y1, q[1]);
         // The height at the middle of the ground's own cell, as the other plots of it are coloured.
         values.push(
-          field.at(cellCentre(q[0], pitch), cellCentre(q[1], pitch)) ?? q[2],
+          field.elevationAt(cellCentre(q[0], pitch), cellCentre(q[1], pitch)) ??
+            field.elevationAt(q[0], q[1]) ??
+            field.lowest,
         );
         veil.push(VEIL_NONE);
       }

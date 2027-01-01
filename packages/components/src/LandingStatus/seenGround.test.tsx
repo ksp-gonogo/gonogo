@@ -19,8 +19,10 @@ import {
   installSizedResizeObserver,
   WidgetContributions,
 } from "../test/widgetDomSnapshot";
+import farSiteBurn from "./__fixtures__/recorded/far-site-mun-burn.json";
 import { LandingStatusComponent } from "./index";
 import { SIDE_VIEW_CELLS, sideView } from "./sideView";
+import { sideViewBuilder } from "./sideViewPlot";
 import type { TouchdownInputs } from "./touchdownInputs";
 import { buildTouchdownReticlePlot } from "./touchdownReticlePlot";
 import {
@@ -337,6 +339,122 @@ describe("the three plots of one moment", () => {
     expect(wrong.length, "map: unseen ground drawn").toBeLessThanOrEqual(
       unseen.length * 0.002,
     );
+  });
+});
+
+describe("ground past the body's horizon", () => {
+  // A recorded Mun burn a few degrees down: 43 km from its site, which is past the horizon, and then 16 km from it, which is not.
+  const [far, near] = farSiteBurn.map(
+    (moment): TouchdownInputs => ({ ...inputsAt(0, 0, {}), ...moment }),
+  );
+  /** As far as the craft could see to a point this high, were everything between as low as the lowest ground surveyed: a sphere's own geometry. */
+  const sightTo = (inputs: TouchdownInputs, elevation: number) => {
+    const sea = (inputs.bodyRadiusMeters ?? 0) + lowestOf(inputs);
+    const arc = (over: number) => sea * Math.acos(sea / (sea + over));
+    return (
+      arc((inputs.altitudeAsl ?? 0) - lowestOf(inputs)) +
+      arc(elevation - lowestOf(inputs))
+    );
+  };
+  const lowestOf = (inputs: TouchdownInputs) =>
+    Math.min(
+      (inputs.altitudeAsl ?? 0) - (inputs.aglMeters ?? 0),
+      ...(inputs.siteHeights ?? []),
+    );
+  const pointsOf = (inputs: TouchdownInputs) => {
+    const scene = touchdownScene(inputs);
+    if (!scene?.field) throw new Error("expected a surveyed scene");
+    const { field, groundAt, eye } = scene;
+    const reach = field.half * 0.95;
+    const points = Array.from({ length: 80 * 80 }, (_, i) =>
+      groundAt(
+        (((i % 80) + 0.5) / 40 - 1) * reach,
+        ((Math.floor(i / 80) + 0.5) / 40 - 1) * reach,
+      ),
+    );
+    const beyond = (p: Vec3) =>
+      Math.hypot(p[0] - eye[0], p[1] - eye[1]) >
+      1.02 * sightTo(inputs, field.elevationAt(p[0], p[1]) ?? 0);
+    return { scene, points, beyond };
+  };
+
+  it("is seen in no plot", () => {
+    const inputs = far;
+    const { scene, points, beyond } = pointsOf(inputs);
+    const over = points.filter(beyond);
+    expect(over.length).toBeGreaterThan(100);
+    expect(over.filter(scene.seen)).toEqual([]);
+    expect(points.filter(scene.seen).length).toBeGreaterThan(20);
+    // On flat ground the same craft sees some of it: the horizon is what hides it.
+    const flat = pointsOf({ ...inputs, bodyRadiusMeters: null }).scene;
+    expect(
+      over.filter(([x, y]) => flat.seen(flat.groundAt(x, y))).length,
+    ).toBeGreaterThan(20);
+
+    const map = buildTouchdownReticlePlot(inputs);
+    const at = map?.layers.find((l) => l.id === "site");
+    if (at?.kind !== "marker") throw new Error("expected the site");
+    const heading = ((inputs.driftBearingDeg ?? 0) * Math.PI) / 180;
+    const ground = (x: number, y: number) => {
+      const [u, v] = [x - +at.at.x, y - +at.at.y];
+      return scene.groundAt(
+        u * Math.cos(heading) + v * Math.sin(heading),
+        v * Math.cos(heading) - u * Math.sin(heading),
+      );
+    };
+    expect(shownIn(reliefOf(map)).length).toBeGreaterThan(20);
+    for (const { x, y } of shownIn(reliefOf(map))) {
+      expect(beyond(ground(x, y))).toBe(false);
+    }
+    // The outline stops where the ground does.
+    for (const [x, y] of seriesOf(map, "frame").flat()) {
+      expect(beyond(ground(x, y))).toBe(false);
+    }
+    // In the view, ground stops short of the level and the sky over it is empty.
+    for (const { x, y } of shownIn(reliefOf(buildVesselViewPlot(inputs)))) {
+      const met = scene.meets(scene.camera.ray(x, y));
+      expect(met && beyond(met)).toBe(false);
+    }
+  });
+
+  it("keeps the mark of a site past it, drawn as hidden, in every plot", () => {
+    const scene = touchdownScene(far);
+    expect(scene?.unhidden([0, 0, scene.siteGround])).toBe(false);
+    const side = sideViewBuilder()({
+      ...far,
+      verticalSpeed: 20,
+      horizontalSpeed: 500,
+      burnAccel: null,
+      vesselMarkState: "current",
+    });
+    for (const plot of [
+      buildVesselViewPlot(far),
+      buildTouchdownReticlePlot(far),
+      side,
+    ]) {
+      expect(plot?.layers.some((l) => l.id === "site")).toBe(true);
+    }
+    const inView = buildVesselViewPlot(far)?.layers.find(
+      (l) => l.id === "site",
+    );
+    if (inView?.kind !== "marker") throw new Error("expected the site");
+    expect(inView.tone).toBe("neutral");
+    expect(+inView.at.x).toBeCloseTo(0, 9);
+    expect(+inView.at.y).toBeCloseTo(0, 9);
+  });
+
+  it("colours ground by its elevation, however far below the craft's level it lies", () => {
+    const top = Math.max(...(near.siteHeights ?? []));
+    for (const plot of [
+      buildVesselViewPlot(near),
+      buildTouchdownReticlePlot(near),
+    ]) {
+      const { values } = reliefOf(plot);
+      expect(Math.min(...values)).toBeGreaterThanOrEqual(
+        Math.min(...(near.siteHeights ?? [])),
+      );
+      expect(Math.max(...values)).toBeLessThanOrEqual(top);
+    }
   });
 });
 

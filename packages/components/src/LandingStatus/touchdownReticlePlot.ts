@@ -121,7 +121,6 @@ export function buildTouchdownReticlePlot(
     // The ground at each cell of the map, which is a rotated sample of the grid; a cell is drawn only where the vessel sees its ground.
     const n = TERRAIN_CELLS;
     const pitch = latticePitch(footprintAcross(footprint, driftBearingDeg));
-    const lo = field.min;
     const values: number[] = [];
     const veil: number[] = [];
     for (let row = 0; row < n; row++) {
@@ -137,8 +136,10 @@ export function buildTouchdownReticlePlot(
         const shown = z != null && seen([x, y, z]);
         values.push(
           shown
-            ? (field.at(cellCentre(x, pitch), cellCentre(y, pitch)) ?? z)
-            : field.min,
+            ? (field.elevationAt(cellCentre(x, pitch), cellCentre(y, pitch)) ??
+                field.elevationAt(x, y) ??
+                field.lowest)
+            : field.lowest,
         );
         veil.push(shown ? VEIL_NONE : VEIL_EMPTY);
       }

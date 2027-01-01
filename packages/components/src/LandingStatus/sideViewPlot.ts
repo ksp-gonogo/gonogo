@@ -67,6 +67,7 @@ const GROUND_FIGURES = [
   "siteHeightsSize",
   "siteHeightsExtentMeters",
   "hasOcean",
+  "bodyRadiusMeters",
   "zoneRadiusMeters",
   "slope",
   "biome",
@@ -104,7 +105,7 @@ export function sideViewBuilder(
       craftFrom(
         driftMeters,
         driftBearingDeg,
-        inputs.altitudeAsl ?? scene.siteGround + Math.max(0, aglMeters),
+        inputs.altitudeAsl ?? scene.siteElevation + Math.max(0, aglMeters),
       );
     const last = kept;
     const stands =
@@ -151,7 +152,10 @@ function moved({ scene, view }: Ground, craft: Vec3): boolean {
 /** Whether the predicted site is water: the middle of the survey lies below the surface of a body with an ocean. */
 function siteOnSea(inputs: Readonly<TouchdownInputs>): boolean {
   if (inputs.hasOcean !== true) return false;
-  const floor = touchdownScene({ ...inputs, hasOcean: false })?.field?.at(0, 0);
+  const floor = touchdownScene({
+    ...inputs,
+    hasOcean: false,
+  })?.field?.elevationAt(0, 0);
   return floor != null && floor < 0;
 }
 
