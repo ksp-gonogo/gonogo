@@ -52,6 +52,13 @@ export function runLandingBetween(
     : undefined;
 }
 
+/** The height above sea level, in metres, the run has the craft reach the ground at: the ground there, as the game gave it to the run. `undefined` where the run does not bring the craft down. */
+export function runLandingAltitude(): number | undefined {
+  const run = liveRunForReading();
+  const down = runImpact(run);
+  return down ? run?.stateAt(down.ut)?.altitudeAsl : undefined;
+}
+
 type RunOutcome = RunLanding | null | undefined;
 
 /** A landing a run gave, and the game time and craft it was last given for. */

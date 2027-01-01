@@ -28,6 +28,7 @@ import {
   TrajectoryKind,
   type Value,
   type Vec3Of,
+  value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   buildElements,
@@ -68,7 +69,14 @@ import { siteQuestion, surveyedLanding, useSiteSurvey } from "./siteSurvey";
 import { terrainAheadOf } from "./terrainAhead";
 import { useDescentRecord } from "./useDescentRecord";
 import { useOrbitImpactSeconds } from "./useOrbitImpact";
-import { runLandingBetween, useRunLanding } from "./useRunImpact";
+import {
+  runLandingAltitude,
+  runLandingBetween,
+  useRunLanding,
+} from "./useRunImpact";
+
+/** The least height, in metres, the burn is solved from while the prediction still has the craft falling: at none at all it would count as down, which only a reading says. */
+const STILL_FALLING_M = 0.01;
 
 const NOTHING_ABOUT_THE_GROUND = {
   timeToImpact: null,
@@ -373,8 +381,33 @@ export function useLandingModel(): LandingModel {
   const orbitElements = orbit === undefined ? undefined : buildElements(orbit);
   // An orbit that clears the surface and the atmosphere has no descent to estimate, whatever a few centimetres a second of vertical speed say.
   const inOrbit = useTrajectoryKind() === "orbit";
+  /*
+   * The height the burn is solved from is the craft's at the instant its speed
+   * is for. The height above terrain is only ever a reading, a signal delay
+   * old where the speed is carried on to now, so there it is worked out from
+   * the height above sea level: over the ground the prediction comes down on,
+   * or with no landing predicted over the ground last read under the craft.
+   */
+  const landingAltitude =
+    carriedUt === undefined ? undefined : runLandingAltitude();
+  const readAltitude =
+    flightReading.state === "observed" || flightReading.state === "held"
+      ? flightReading.value.altitudeAsl
+      : undefined;
+  const groundUnder =
+    landingAltitude !== undefined
+      ? value("m", landingAltitude)
+      : heightFromTerrain && readAltitude?.minus(heightFromTerrain);
+  const heightNow =
+    carriedUt === undefined
+      ? heightFromTerrain
+      : groundUnder && flight?.altitudeAsl?.minus(groundUnder);
+  const solveHeight =
+    landingAltitude !== undefined && heightNow
+      ? heightNow.max(value("m", STILL_FALLING_M))
+      : heightNow;
   const burnSolve = useKept<SuicideBurnInputs>({
-    heightFromTerrain: heightFromTerrain?.magnitude,
+    heightFromTerrain: solveHeight?.magnitude,
     altitudeAsl,
     verticalSpeed: verticalSpeedMps,
     surfaceSpeed: flight?.surfaceSpeed?.magnitude,
@@ -392,12 +425,14 @@ export function useLandingModel(): LandingModel {
       trackDistances: landing?.groundTrackDistances,
       trackElevations: landing?.groundTrackElevations,
       altitudeAsl: flight?.altitudeAsl,
-      altitudeTerrain: flight?.altitudeTerrain,
+      altitudeTerrain:
+        carriedUt === undefined ? flight?.altitudeTerrain : heightNow,
       // A strip that has stopped updating describes ground the craft may have left, so only a current one is used.
       secondsSinceTrack:
         flightReading.state === "observed" &&
         landingReading.state === "observed"
-          ? flightReading.atUt.minus(landingReading.atUt).in("s").valueOf()
+          ? (carriedUt === undefined ? mag(flightReading.atUt) : craftUt) -
+            mag(landingReading.atUt)
           : undefined,
     }),
   });

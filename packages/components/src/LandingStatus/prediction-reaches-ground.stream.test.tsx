@@ -201,16 +201,19 @@ interface Watched {
  * Landing Status over the recorded fall, drawn from `delay` seconds away.
  * `armed` is how many readings with fly-by-wire on come before it, through
  * which no prediction can be flown. From the game time `lit` the craft is read
- * with its engine burning and a fifth of the velocity it fell with.
+ * with its engine burning and a fifth of the velocity it fell with. Without
+ * `strip` the ground along its path is never heard of.
  */
 async function watchTheFall({
   delay,
   armed = 0,
   lit = Number.POSITIVE_INFINITY,
+  strip = true,
 }: {
   delay: number;
   armed?: number;
   lit?: number;
+  strip?: boolean;
 }): Promise<Watched> {
   const fixture = setupStreamFixture({
     delaySeconds: delay,
@@ -261,6 +264,7 @@ async function watchTheFall({
   const standing = {
     ...craftTopics,
     ...fall.once,
+    ...(!strip && { "vessel.landing": null }),
   };
   /* Each of these is a second apart, and the last of them half a minute before the recording. */
   for (let left = armed; left > 0; left--) {
@@ -330,11 +334,10 @@ async function watchTheFall({
   return { drawn, impactUt, knownTo: liveRunNow()?.endUt };
 }
 
-/** Every whole second of `counts` that is higher than the one drawn before it. */
+/** Every figure of `counts` that is higher than the one drawn before it. */
 const rises = (counts: (number | undefined)[]) =>
   counts
     .filter((n): n is number => n !== undefined)
-    .map(Math.floor)
     .filter((n, i, all) => i > 0 && n > all[i - 1]);
 
 describe("a fall predicted to end before the news of its end can arrive", () => {
@@ -357,11 +360,28 @@ describe("a fall predicted to end before the news of its end can arrive", () => 
     /* The stores and the link go on being predicted with the craft at rest. */
     expect(knownTo).toBeGreaterThan(impactUt + 60);
     for (const { text, impact } of down) {
-      expect(impact).toBeLessThan(1);
+      expect(impact).toBeLessThan(0.1);
       expect(text).toMatch(/Vertical170/);
       expect(text).toMatch(/Prediction1\.57/);
       expect(text).not.toMatch(/touchdown confirmed|destroyed|crash/i);
     }
+  }, 120_000);
+
+  it.each([
+    { ground: "with the ground ahead heard of", strip: true },
+    { ground: "before the ground ahead is heard of", strip: false },
+  ])("times the fall from the height the craft has now, $ground", async ({
+    strip,
+  }) => {
+    const { drawn, impactUt } = await watchTheFall({ delay: DELAY, strip });
+
+    /* The first frames are drawn before a prediction has been flown. */
+    const falling = drawn.slice(FRAMES).filter((d) => d.ut < impactUt);
+    expect(falling.length).toBeGreaterThan(FRAMES * 5);
+    for (const { ut, impact } of falling)
+      expect(Math.abs((impact ?? Number.NaN) - (impactUt - ut))).toBeLessThan(
+        1.5,
+      );
   }, 120_000);
 
   it("shows the burn once it is heard of, past the predicted impact", async () => {
