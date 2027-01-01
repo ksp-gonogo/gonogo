@@ -15,6 +15,22 @@ namespace Sitrep.Host.Tests
         // ── Measured height from terrain ────────────────────────────────────
 
         [Fact]
+        public void ASplashdownThatDipsUnderTheSeaIsMeasuredFromItsSurfaceAndNotItsFloor()
+        {
+            // A capsule's splashdown as the game gave it: 0.19 m under, over water 1,024 m deep.
+            Assert.Equal(-0.19, LandingModel.HeightAboveSurface(hasOcean: true, altitude: -0.19, radarAltitude: 1023.69));
+        }
+
+        [Theory]
+        [InlineData(true, 0.39, 0.39)]
+        [InlineData(true, 2400.0, 613.99)]
+        [InlineData(false, -120.0, 35.0)]
+        public void AHeightThatIsAlreadyAboveTheSurfaceIsLeftAlone(bool hasOcean, double altitude, double radarAltitude)
+        {
+            Assert.Equal(radarAltitude, LandingModel.HeightAboveSurface(hasOcean, altitude, radarAltitude));
+        }
+
+        [Fact]
         public void AnAirlessBodyDescentInsideTheTerrainEnvelopeCarriesItsMeasuredHeight()
         {
             // Over Mun highlands: 6100 m ASL, 2400 m above the ground, a periapsis

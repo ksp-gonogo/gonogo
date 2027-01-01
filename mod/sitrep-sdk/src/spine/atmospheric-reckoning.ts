@@ -511,8 +511,8 @@ export function atmosphericAdmissibility(
 /**
  * The lowest the craft can be, in metres above sea level, with the input that
  * says so when one does: the terrain it was last seen above, or sea level where
- * that is lower or no terrain height was observed. The terrain height under water is the sea
- * bed's, and a craft stops at the surface.
+ * that is lower or no terrain height was observed. A craft stops at the sea's surface, so
+ * ground below sea level never counts.
  */
 function groundLevelAsl(
   altitudeAsl: number,

@@ -26,6 +26,18 @@ namespace Gonogo.KSP.Tests
         }
 
         [Fact]
+        public void KspsRadarAltitudeIsReadOnlyThroughTheHeightAboveSurfaceRule()
+        {
+            var source = ReadKspHostSource();
+            var reads = Regex.Matches(source, @"\bvessel\.radarAltitude\b").Count;
+            var ruled = Regex.Matches(source, @"LandingModel\.HeightAboveSurface\([^;]*?\bvessel\.radarAltitude\)").Count;
+
+            Assert.True(reads == 1 && ruled == 1,
+                $"KspHost reads vessel.radarAltitude {reads} times, {ruled} of them through LandingModel.HeightAboveSurface. "
+                + "The raw field is the height above the sea floor for a vessel that is below sea level.");
+        }
+
+        [Fact]
         public void TheSurfaceCaptureDoesNotGateOnSituation()
         {
             var body = MethodBody(ReadKspHostSource(), "private static Dictionary<string, object?>? BuildSurface(Vessel vessel, Orbit? orbit, double? lowestPointHeight)");

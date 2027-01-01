@@ -15591,8 +15591,10 @@ export interface VesselFlight
 	*/
 	altitudeAslCentreOfMass?: Value<"m"> | null;
 	/**
-	* Height above terrain (AGL, KSP's `Vessel.radarAltitude`), metres. Not
-	* derivable from orbital elements, so it is streamed as measured.
+	* Height above the surface the vessel would land on, metres: the ground, or
+	* the sea's surface where it is over water. Negative when the vessel is under
+	* water, where it is the same as `VesselFlight.altitudeAsl`. Not derivable
+	* from orbital elements, so it is streamed as measured.
 	*/
 	altitudeTerrain: Value<"m">;
 	/**

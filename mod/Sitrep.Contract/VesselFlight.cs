@@ -75,7 +75,17 @@ public class VesselFlight
     [SitrepDisplayName("Altitude of the centre of mass (sea level)")]
     public double? AltitudeAslCentreOfMass { get; set; }
 
-    /// <summary>Height above terrain (AGL, KSP's <c>Vessel.radarAltitude</c>), metres. Not derivable from orbital elements, so it is streamed as measured.</summary>
+    /// <summary>
+    /// Height above the surface the vessel would land on, metres: the ground, or
+    /// the sea's surface where it is over water. Negative when the vessel is
+    /// under water, where it is the same as <see cref="AltitudeAsl"/>. Not
+    /// derivable from orbital elements, so it is streamed as measured.
+    /// <internal>
+    /// KSP's Vessel.radarAltitude, which turns to the height above the sea floor
+    /// as soon as the vessel is below sea level; LandingModel.HeightAboveSurface
+    /// holds it to the sea's surface.
+    /// </internal>
+    /// </summary>
     [SitrepUnit(Units.Metres)]
     [SitrepDisplayName("Altitude (above terrain)")]
     public double AltitudeTerrain { get; set; }

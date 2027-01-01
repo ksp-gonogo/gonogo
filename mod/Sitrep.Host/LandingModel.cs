@@ -32,6 +32,20 @@ namespace Sitrep.Host
             hasOcean && terrainAltitude < 0.0;
 
         /// <summary>
+        /// The vessel's height above the surface it would land on, from KSP's
+        /// <c>Vessel.radarAltitude</c>. KSP reads that from the sea's surface while
+        /// the vessel is above sea level and from the sea floor once it is below, so
+        /// a splashdown that dips under for one frame jumps by the depth of the
+        /// water. Where the body has an ocean nothing is further above the surface
+        /// than it is above sea level, so the lower of the two is the height, and it
+        /// is negative for a vessel that is under water.
+        /// </summary>
+        /// <param name="altitude">m, the vessel's ASL altitude, KSP's <c>Vessel.altitude</c>.</param>
+        /// <param name="radarAltitude">m, KSP's <c>Vessel.radarAltitude</c>.</param>
+        public static double HeightAboveSurface(bool hasOcean, double altitude, double radarAltitude) =>
+            hasOcean && altitude < radarAltitude ? altitude : radarAltitude;
+
+        /// <summary>
         /// The height of the surface the vessel descends to, at the root part's
         /// origin. Over the sea (<paramref name="overSea"/>) that is the ASL
         /// altitude itself, since the sea surface is at 0 and KSP's ray reads the

@@ -1991,9 +1991,8 @@ namespace Gonogo.KSP
                 ["longitude"] = vessel.longitude,
                 ["altitudeAsl"] = vessel.altitude,
                 ["altitudeAslCentreOfMass"] = CentreOfMassAltitude(vessel),
-                // radarAltitude is KSP's actual height-above-terrain (AGL)
-                // reading - "altitudeTerrain" in the plan's naming.
-                ["altitudeTerrain"] = vessel.radarAltitude,
+                ["altitudeTerrain"] = LandingModel.HeightAboveSurface(
+                    vessel.mainBody != null && vessel.mainBody.ocean, vessel.altitude, vessel.radarAltitude),
                 ["verticalSpeed"] = vessel.verticalSpeed,
                 ["surfaceSpeed"] = vessel.srfSpeed,
                 ["orbitalSpeed"] = vessel.obt_speed,
