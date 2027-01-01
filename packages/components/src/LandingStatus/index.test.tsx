@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { settlePathRequest } from "../test/settlePathRequest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import {
+  flushResizeObservers,
   installSizedResizeObserver,
   WidgetContributions,
 } from "../test/widgetDomSnapshot";
@@ -583,6 +584,7 @@ describe("LandingStatusComponent", () => {
         parachuteState: "stowed",
       });
     });
+    await flushResizeObservers();
     // The aware board shows, but NOT the pinpoint site plot (prediction unsettled).
     expect(
       await screen.findByText("Atmospheric descent (estimate)"),

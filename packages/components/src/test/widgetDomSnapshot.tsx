@@ -518,14 +518,16 @@ export function installSizedResizeObserver(size: {
 }
 
 /**
- * Let the sized-observer callbacks land and the re-render commit. Two turns:
- * the second covers an observer a re-render only then attached.
+ * Let the sized-observer callbacks land and the re-renders commit. Three turns,
+ * since a measured window lays out its plots, and a plot is measured before the
+ * graph inside it draws. Each turn is its own `act`, which commits nothing until
+ * it closes, so an observer the next render attaches has to wait for the next.
  */
 export async function flushResizeObservers(): Promise<void> {
-  await act(async () => {
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  });
+  for (let turn = 0; turn < 3; turn++)
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
 }
 
 /**
