@@ -1,14 +1,15 @@
 /**
- * The geometry of the side view: a viewpoint beside the way the craft travels, looking down across its path at the ground, and which of that ground the craft has in its line of sight.
+ * The geometry of the side view: a viewpoint beside the way the craft travels, looking down across its path at the ground, and which of that ground the craft sees.
  * Ground is in metres east, north and up of the predicted site, as the view from the vessel has it; the picture is in metres with the craft at its origin, true to scale at the craft's own distance.
  */
 
 import type { PlotPoint } from "@ksp-gonogo/sitrep-sdk";
 import {
+  acrossSquare,
   cellCentre,
+  circleOnGround,
   type DotFrame,
   footprintAcross,
-  frameFootprint,
   type GroundLattice,
   groundLattice,
   type HeightField,
@@ -56,11 +57,13 @@ export interface SideView {
   upright: number;
   /** The unit direction of travel, east and north. */
   along: readonly [number, number];
-  /** The corners of the ground the craft's own view frames. */
-  footprint: [number, number][];
+  /** Where the circle the craft looks through falls on the ground, a run for each unbroken stretch. */
+  edge: [number, number][][];
   lattice: GroundLattice;
   /** Whether a point of ground is drawn: seen by the craft, and not behind other ground that is. */
   drawn(p: Vec3): boolean;
+  /** Whether a mark on the ground is drawn: nothing hides it from the craft, and it is not behind ground that is drawn. */
+  marked(p: Vec3): boolean;
   /** Whether a point of ground is clear of the ground drawn in front of it, seen by the craft or not. */
   clear(p: Vec3): boolean;
   /** The two square halves of the picture, left then right: the height of the ground in each cell, and whether the cell has any. */
@@ -73,7 +76,7 @@ export function sideView(
   headingDeg: number,
   tiltDeg: number = SIDE_VIEW_TILT_DEG,
 ): SideView | null {
-  const { eye: craft, field, siteGround, groundAt, seen } = scene;
+  const { eye: craft, field, siteGround, groundAt, seen, unhidden } = scene;
   if (!field) return null;
   const heading = headingDeg * DEG;
   const along = [Math.sin(heading), Math.cos(heading)] as const;
@@ -103,7 +106,10 @@ export function sideView(
     };
   };
 
-  const footprint = frameFootprint(scene, field.half * SURVEY_REACH);
+  const { around: footprint, edge } = circleOnGround(
+    scene,
+    field.half * SURVEY_REACH,
+  );
   const frame = frameAbout([
     { x: 0, y: 0 },
     project([0, 0, siteGround]),
@@ -169,10 +175,11 @@ export function sideView(
     project,
     upright,
     along,
-    footprint,
+    edge,
     lattice: groundLattice(across, reach.x0, reach.x1, reach.y0, reach.y1),
     clear,
     drawn: (p) => seen(p) && clear(p),
+    marked: (p) => unhidden(p) && clear(p),
     halves,
   };
 }
@@ -208,7 +215,7 @@ function groundMet(
   shown: (p: Vec3) => boolean,
 ): Vec3 | null {
   const level = Math.hypot(way[0], way[1]);
-  const inside = span(from, way, field.half);
+  const inside = acrossSquare(from, way, field.half);
   if (!inside || level === 0) return null;
   const closing = field.steepest * level - way[2];
   const least = (LEAST_STEP * field.half) / 12 / level;
@@ -249,21 +256,4 @@ function groundMet(
     t += least;
   }
   return null;
-}
-
-/** Where a line enters and leaves the square of half width `half` about the site, or null when it misses it. */
-function span(from: Vec3, way: Vec3, half: number): [number, number] | null {
-  let enters = 0;
-  let leaves = Infinity;
-  for (const axis of [0, 1] as const) {
-    if (way[axis] === 0) {
-      if (Math.abs(from[axis]) > half) return null;
-      continue;
-    }
-    const a = (-half - from[axis]) / way[axis];
-    const b = (half - from[axis]) / way[axis];
-    enters = Math.max(enters, Math.min(a, b));
-    leaves = Math.min(leaves, Math.max(a, b));
-  }
-  return enters < leaves ? [enters, leaves] : null;
 }

@@ -13,9 +13,8 @@ import {
 } from "./crossSectionPlot";
 import {
   touchdownScene,
-  VEIL_HIDDEN,
+  VEIL_EMPTY,
   VEIL_NONE,
-  VEIL_OUTSIDE,
   VIEW_FOV_FLOOR_DEG,
   viewFovDegrees,
   zoneRing,
@@ -1210,8 +1209,8 @@ describe("touchdown view plot", () => {
   });
 
   it("draws the skyline without letting a mountain beyond the site hide the site", () => {
-    // Terrain at 12 degrees above the level on every bearing is farther than anything the plot marks.
-    const sky = Array.from({ length: 72 }, () => 12);
+    // The craft looks 11 degrees down at the site: terrain that stands higher than that on every bearing is farther than anything the plot marks.
+    const sky = Array.from({ length: 72 }, () => -1);
     const plot = buildVesselViewPlot(low({ horizonAngles: sky }));
     const site = plot?.layers.find((l) => l.id === "site");
     expect(site?.kind === "marker" && site.tone).toBe("info");
@@ -1416,23 +1415,22 @@ describe("touchdown map, the projection of the view", () => {
     return layer;
   };
 
-  it("outlines the frame's footprint and veils the ground outside it, keeping the relief and its colours under it", () => {
+  const shown = (plot: PlotEntry | null) =>
+    relief(plot).veil?.filter((v) => v === VEIL_NONE).length ?? 0;
+
+  it("outlines the ground the circle falls on and draws nothing outside it", () => {
     const plot = buildTouchdownReticlePlot(low());
     expect(ids(plot)).toContain("frame");
-    const terrain = relief(plot);
-    expect(terrain.veil?.some((v) => v === VEIL_OUTSIDE)).toBe(true);
-    expect(terrain.veil?.some((v) => v === VEIL_NONE)).toBe(true);
-    // The heights are untouched by the veil: the ground keeps the colour its height gives it.
-    expect(new Set(terrain.values).size).toBeGreaterThan(0);
+    expect(new Set(relief(plot).veil)).toEqual(
+      new Set([VEIL_NONE, VEIL_EMPTY]),
+    );
   });
 
-  it("darkens the ground behind a ridge as hidden, and none when nothing is in the way", () => {
-    const hidden = (plot: PlotEntry | null) =>
-      relief(plot).veil?.filter((v) => v === VEIL_HIDDEN).length ?? 0;
-    expect(hidden(buildTouchdownReticlePlot(low()))).toBe(0);
-    expect(
-      hidden(buildTouchdownReticlePlot(low(gridWith(45, -150)))),
-    ).toBeGreaterThan(0);
+  it("draws no ground behind a ridge", () => {
+    const open = shown(buildTouchdownReticlePlot(low()));
+    const behind = shown(buildTouchdownReticlePlot(low(gridWith(45, -150))));
+    expect(behind).toBeGreaterThan(0);
+    expect(behind).toBeLessThan(open);
   });
 
   it("colours by absolute height in the same bands as the view, whatever else the grid holds", () => {
@@ -1516,10 +1514,14 @@ describe("touchdown map, the projection of the view", () => {
     const relief = plot?.layers.find((l) => l.id === "terrain");
     if (relief?.kind !== "relief") throw new Error("expected the ground");
     const n = relief.size;
-    const row = (r: number) => relief.values.slice(r * n, (r + 1) * n);
-    const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
     // The relief layer's first row is the foot of the map.
-    expect(mean(row(n - 1))).toBeGreaterThan(mean(row(0)));
+    const mean = (upper: boolean) => {
+      const heights = relief.values.filter(
+        (_, i) => relief.veil?.[i] === VEIL_NONE && i >= (n * n) / 2 === upper,
+      );
+      return heights.reduce((x, y) => x + y, 0) / heights.length;
+    };
+    expect(mean(true)).toBeGreaterThan(mean(false));
   });
 
   it("fills the map's set share with the frame's footprint at each height, more of it near the ground", () => {

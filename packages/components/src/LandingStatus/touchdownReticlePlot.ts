@@ -11,8 +11,8 @@ import {
 import {
   bearingLabel,
   cellCentre,
+  circleOnGround,
   footprintAcross,
-  frameFootprint,
   groundDots,
   groundLattice,
   latticePitch,
@@ -24,22 +24,20 @@ import {
   TERRAIN_CELLS,
   TRACK_MARK,
   touchdownScene,
-  VEIL_HIDDEN,
-  VEIL_NO_DATA,
+  VEIL_EMPTY,
   VEIL_NONE,
-  VEIL_OUTSIDE,
   zoneRing,
 } from "./vesselView";
 
 export { dispersionRadiusMeters } from "./touchdownInputs";
 
 /**
- * The touchdown map as a contributed plot: the view from the vessel seen from above, heading up and locked to it. The frame's footprint on the ground fills a set share of the map at each height, so the map closes in as the field of view narrows and never frames ground the view does not show. The terrain is coloured over the same height range as the view's, ground the craft cannot see is desaturated or tinted, and the ring, the site and the track are drawn the way the view draws them.
+ * The touchdown map as a contributed plot: the ground the vessel sees, from above, heading up and locked to it. The circle the vessel looks through is followed to the ground, and the shape it falls in fills a set share of the map at each height, so the map closes in as the field of view narrows. Ground outside that shape, or hidden from the vessel, is not drawn at all; the ring, the site and the track are drawn the way the view draws them, over ground or none.
  *
  * Bearings are marked round its edge in degrees, since heading up leaves north free to point anywhere, and the heading it points is written in the corner.
  */
 
-/** The share of the map's width the frame's footprint fills at height, in the middle: most of it high up, more as the craft nears the ground, so the footprint and the marks read at the size the map is drawn and the last stretch is not a small square in a wide surround. */
+/** The share of the map's width the circle's ground fills at height, in the middle: most of it high up, more as the craft nears the ground, so the footprint and the marks read at the size the map is drawn and the last stretch is not a small square in a wide surround. */
 const MAP_SHARE_HIGH = 0.52;
 const MAP_SHARE_GROUND = 0.7;
 const MAP_SHARE_KNEE_M = 150;
@@ -71,7 +69,7 @@ export function buildTouchdownReticlePlot(
   if (!siteWorthPlotting(inputs.hasAtmosphere, inputs.aglMeters)) return null;
   const scene = touchdownScene(inputs);
   if (!scene) return null;
-  const { eye, field, camera, seen } = scene;
+  const { eye, field, groundAt, seen } = scene;
 
   // Heading up: the way the craft looks is the way the map points. `(u, v)` is right and forward of the site.
   const heading = (driftBearingDeg * Math.PI) / 180;
@@ -80,9 +78,9 @@ export function buildTouchdownReticlePlot(
   const uOf = (x: number, y: number) => x * cos - y * sin;
   const vOf = (x: number, y: number) => x * sin + y * cos;
 
-  // The map is the frame's footprint, centred, a third of its width across.
+  // The map is centred on where the circle falls.
   const limit = field ? field.half : Math.max(1000, 4 * Math.abs(driftMeters));
-  const footprint = frameFootprint(scene, limit);
+  const { around: footprint, edge } = circleOnGround(scene, limit);
   const fu = footprint.map(([x, y]) => uOf(x, y));
   const fv = footprint.map(([x, y]) => vOf(x, y));
   const cu = (Math.min(...fu) + Math.max(...fu)) / 2;
@@ -120,7 +118,7 @@ export function buildTouchdownReticlePlot(
 
   const layers: PlotLayer[] = [];
   if (field) {
-    // The ground at each cell of the map, which is a rotated sample of the grid; a cell the grid does not carry is dark.
+    // The ground at each cell of the map, which is a rotated sample of the grid; a cell is drawn only where the vessel sees its ground.
     const n = TERRAIN_CELLS;
     const pitch = latticePitch(footprintAcross(footprint, driftBearingDeg));
     const lo = field.min;
@@ -136,19 +134,13 @@ export function buildTouchdownReticlePlot(
         const x = u * cos + v * sin;
         const y = -u * sin + v * cos;
         const z = field.at(x, y);
-        const zc = field.at(cellCentre(x, pitch), cellCentre(y, pitch)) ?? z;
-        if (z == null || zc == null) {
-          values.push(lo);
-          veil.push(VEIL_NO_DATA);
-          continue;
-        }
-        values.push(zc);
-        const at = camera.project([x, y, z]);
-        const inFrame =
-          at != null && Math.abs(at.x) <= 1 && Math.abs(at.y) <= 1;
-        veil.push(
-          !inFrame ? VEIL_OUTSIDE : seen([x, y, z]) ? VEIL_NONE : VEIL_HIDDEN,
+        const shown = z != null && seen([x, y, z]);
+        values.push(
+          shown
+            ? (field.at(cellCentre(x, pitch), cellCentre(y, pitch)) ?? z)
+            : field.min,
         );
+        veil.push(shown ? VEIL_NONE : VEIL_EMPTY);
       }
     }
     layers.push({
@@ -161,7 +153,7 @@ export function buildTouchdownReticlePlot(
       bounds: { x0: -half, y0: -half, x1: half, y1: half },
       bands: TERRAIN_BANDS,
       description:
-        "the ground around the predicted site, seen from above with the vessel's heading up: tinted where the vessel cannot see it",
+        "the ground the vessel sees, from above with the vessel's heading up",
     });
   } else {
     layers.push({
@@ -177,14 +169,20 @@ export function buildTouchdownReticlePlot(
       description: "no ground was sampled around the predicted site",
     });
   }
-  layers.push({
-    kind: "series",
-    id: "frame",
-    points: mapPoints([...footprint, footprint[0]]),
-    tone: "caution",
-    emphasis: "bright",
-    weight: 3,
-    description: `the ground inside the vessel's ${writeQuantity(value("°", scene.fov), { decimals: 0 })} field of view`,
+  edge.forEach((run, n) => {
+    layers.push({
+      kind: "series",
+      id: n === 0 ? "frame" : `frame-${n + 1}`,
+      points: mapPoints(run),
+      tone: "caution",
+      emphasis: "bright",
+      weight: 3,
+      ...(n === 0
+        ? {
+            description: `the ground inside the vessel's ${writeQuantity(value("°", scene.fov), { decimals: 0 })} field of view`,
+          }
+        : {}),
+    });
   });
 
   // A reference fixed to the ground: as the craft moves it slides across the map, which the colours alone do not show.
@@ -198,12 +196,11 @@ export function buildTouchdownReticlePlot(
     centreY - reach,
     centreY + reach,
   );
-  // The map draws the ground the vessel cannot see as well, so no crossing is left out.
   const dots = groundDots(
     reference,
     { x0: -half, x1: half, y0: -half, y1: half },
     onMap,
-    () => true,
+    (x, y) => seen(groundAt(x, y)),
   );
   if (dots) layers.push(dots);
 

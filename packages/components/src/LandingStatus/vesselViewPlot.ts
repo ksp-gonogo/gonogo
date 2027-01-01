@@ -1,4 +1,4 @@
-import type { PlotEntry, PlotLayer } from "@ksp-gonogo/sitrep-sdk";
+import type { PlotEntry, PlotLayer, PlotPoint } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { slopeBand } from "./hazardVerdict";
@@ -12,8 +12,8 @@ import {
 import {
   bearingLabel,
   type Camera,
+  circleOnGround,
   footprintAcross,
-  frameFootprint,
   groundDots,
   groundLattice,
   RING_MARK,
@@ -39,8 +39,11 @@ import {
 /** Points along the ring and along the track. */
 const ZONE_STEPS = 72;
 const TRACK_STEPS = 64;
-/** How far past the screen's edge a line is still projected, so its crossing of the edge is not cut short. */
-const SCREEN_REACH = 2.5;
+/** The circle the craft looks through, which is the edge of the picture. */
+const CIRCLE: readonly PlotPoint[] = Array.from({ length: 121 }, (_, i) => {
+  const a = (i / 120) * 2 * Math.PI;
+  return { x: Math.cos(a), y: Math.sin(a) };
+});
 
 type Point = readonly [number, number];
 
@@ -54,12 +57,21 @@ export function buildVesselViewPlot(
   if (!siteWorthPlotting(inputs.hasAtmosphere, inputs.aglMeters)) return null;
   const scene = touchdownScene(inputs);
   if (!scene) return null;
-  const { camera, eye, field, siteGround, fov, skyline, groundAt, seen } =
-    scene;
+  const {
+    camera,
+    eye,
+    field,
+    siteGround,
+    fov,
+    skyline,
+    groundAt,
+    seen,
+    unhidden,
+  } = scene;
 
   // A reference fixed to the ground, laid over it: as the craft moves it slides across the view, which the colours alone do not show.
   const limit = field ? field.half : Math.max(1000, 4 * Math.abs(driftMeters));
-  const footprint = frameFootprint(scene, limit);
+  const { around: footprint } = circleOnGround(scene, limit);
   const xs = footprint.map(([x]) => x);
   const ys = footprint.map(([, y]) => y);
   const reference = groundLattice(
@@ -70,9 +82,7 @@ export function buildVesselViewPlot(
     Math.max(...ys),
   );
   const layers: PlotLayer[] = [];
-  const terrain = field
-    ? renderTerrain(camera, field, skyline, TERRAIN_CELLS, reference.pitch)
-    : null;
+  const terrain = renderTerrain(scene, TERRAIN_CELLS, reference.pitch);
   if (terrain) {
     layers.push({
       kind: "relief",
@@ -89,6 +99,15 @@ export function buildVesselViewPlot(
       )} field of view`,
     });
   }
+  layers.push({
+    kind: "series",
+    id: "frame",
+    points: CIRCLE,
+    tone: "caution",
+    emphasis: "bright",
+    weight: 2,
+    description: `the vessel's ${writeQuantity(value("°", fov), { decimals: 0 })} field of view`,
+  });
   if (skyline) layers.push(...skylineLayers(camera, skyline));
 
   const drawn = (
@@ -105,7 +124,7 @@ export function buildVesselViewPlot(
       id,
       camera,
       ground.map(([x, y]) => groundAt(x, y)),
-      seen,
+      unhidden,
       mark,
       description,
     );
@@ -169,7 +188,7 @@ export function buildVesselViewPlot(
       at: { x: siteAt.x, y: siteAt.y },
       shape: "cross",
       scale: SITE_MARK_SCALE,
-      tone: seen([0, 0, siteGround]) ? SITE_MARK_TONE : "neutral",
+      tone: unhidden([0, 0, siteGround]) ? SITE_MARK_TONE : "neutral",
       description: siteDescription(
         slope,
         biome,
@@ -195,7 +214,7 @@ export function buildVesselViewPlot(
       ),
     );
     const at = camera.project(groundAt(x, y));
-    if (at) {
+    if (at && Math.hypot(at.x, at.y) <= 1) {
       layers.push({
         kind: "marker",
         id: "impact",
@@ -255,6 +274,46 @@ export function buildVesselViewPlot(
   };
 }
 
+/** The stretches of a line that lie in the circle, each ended on the circle where the line crosses it. A null is a break in the line. */
+function insideCircle(
+  line: readonly (ScreenPoint | null)[],
+): { x: number; y: number }[][] {
+  const runs: { x: number; y: number }[][] = [[]];
+  for (let i = 0; i < line.length; i++) {
+    const a = i > 0 ? line[i - 1] : null;
+    const b = line[i];
+    if (!b) {
+      runs.push([]);
+      continue;
+    }
+    if (!a) {
+      if (Math.hypot(b.x, b.y) <= 1) runs[runs.length - 1].push(b);
+      continue;
+    }
+    // Where the line through the two points crosses the circle, as shares of the way from one to the other.
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const long = dx * dx + dy * dy;
+    const half = a.x * dx + a.y * dy;
+    const root = half * half - long * (a.x * a.x + a.y * a.y - 1);
+    if (long === 0 || root <= 0) continue;
+    const enters = (-half - Math.sqrt(root)) / long;
+    const leaves = (-half + Math.sqrt(root)) / long;
+    if (leaves <= 0 || enters >= 1) continue;
+    const on = (u: number) => ({ x: a.x + dx * u, y: a.y + dy * u });
+    if (enters > 0) runs.push([on(enters)]);
+    if (leaves < 1) {
+      runs[runs.length - 1].push(on(leaves));
+      runs.push([]);
+    } else {
+      runs[runs.length - 1].push({ x: b.x, y: b.y });
+    }
+  }
+  return runs.filter((run) => run.length > 1);
+}
+
+type ScreenPoint = { x: number; y: number };
+
 /**
  * A line on the ground as the marks it draws: the parts the vessel sees, drawn as asked, and the parts behind terrain, drawn faint and thin, so a hidden ring is known to be there.
  */
@@ -262,97 +321,62 @@ function lineLayers(
   id: string,
   camera: Camera,
   ground: readonly Vec3[],
-  seen: (p: Vec3) => boolean,
+  unhidden: (p: Vec3) => boolean,
   mark: { tone: "warn" | "info" | "neutral"; dashed: boolean; weight: number },
   description: string,
 ): PlotLayer[] {
-  const out: PlotLayer[] = [];
-  for (const visible of [true, false]) {
-    let run: { x: number; y: number }[] = [];
-    let n = 0;
-    const flush = () => {
-      if (run.length > 1) {
-        out.push({
-          kind: "series",
-          id: visible
-            ? n === 0
-              ? id
-              : `${id}-${n + 1}`
-            : `${id}-hidden${n === 0 ? "" : `-${n + 1}`}`,
-          points: run,
-          tone: visible ? mark.tone : "neutral",
-          dashed: visible ? mark.dashed : true,
-          weight: visible ? mark.weight : 0.6,
-          ...(n === 0 && description
-            ? {
-                description: visible
-                  ? description
-                  : `${description}, hidden behind terrain`,
-              }
-            : {}),
-        });
-        n++;
-      }
-      run = [];
-    };
-    for (const p of ground) {
-      const at = camera.project(p);
-      if (
-        at &&
-        Math.abs(at.x) < SCREEN_REACH &&
-        Math.abs(at.y) < SCREEN_REACH &&
-        seen(p) === visible
-      ) {
-        run.push({ x: at.x, y: at.y });
-      } else {
-        flush();
-      }
-    }
-    flush();
-  }
-  return out;
-}
-
-/** The skyline as a line across the view, where the profile's bearings fall inside it. */
-function skylineLayers(camera: Camera, angles: readonly number[]): PlotLayer[] {
-  const out: PlotLayer[] = [];
-  let run: { x: number; y: number }[] = [];
-  const flush = () => {
-    if (run.length > 1) {
-      out.push({
+  return [true, false].flatMap((visible) =>
+    insideCircle(
+      ground.map((p) => (unhidden(p) === visible ? camera.project(p) : null)),
+    ).map((points, n): PlotLayer => {
+      const name = visible ? id : `${id}-hidden`;
+      return {
         kind: "series",
-        id: out.length === 0 ? "skyline" : `skyline-${out.length + 1}`,
-        points: run,
-        tone: "neutral",
-        weight: 1,
-        ...(out.length === 0
+        id: n === 0 ? name : `${name}-${n + 1}`,
+        points,
+        tone: visible ? mark.tone : "neutral",
+        dashed: visible ? mark.dashed : true,
+        weight: visible ? mark.weight : 0.6,
+        ...(n === 0 && description
           ? {
-              description:
-                "the skyline the vessel sees: the highest terrain at each bearing",
+              description: visible
+                ? description
+                : `${description}, hidden behind terrain`,
             }
           : {}),
-      });
-    }
-    run = [];
-  };
+      };
+    }),
+  );
+}
+
+/** The skyline as a line across the circle, where the profile's bearings fall inside it. */
+function skylineLayers(camera: Camera, angles: readonly number[]): PlotLayer[] {
   // A bearing every degree, interpolated, so the line is not a polygon of the profile's own steps.
-  for (let deg = 0; deg < 360; deg += 1) {
+  const line = Array.from({ length: 361 }, (_, deg) => {
     const e = (skylineAt(angles, deg) ?? 0) * (Math.PI / 180);
     const az = (deg * Math.PI) / 180;
-    const eye = camera.eye;
-    const at = camera.project([
+    const { eye } = camera;
+    return camera.project([
       eye[0] + Math.sin(az) * Math.cos(e) * 1e6,
       eye[1] + Math.cos(az) * Math.cos(e) * 1e6,
       eye[2] + Math.sin(e) * 1e6,
     ]);
-    if (at && Math.abs(at.x) < SCREEN_REACH && Math.abs(at.y) < SCREEN_REACH) {
-      run.push({ x: at.x, y: at.y });
-    } else {
-      flush();
-    }
-  }
-  flush();
-  return out;
+  });
+  return insideCircle(line).map(
+    (points, n): PlotLayer => ({
+      kind: "series",
+      id: n === 0 ? "skyline" : `skyline-${n + 1}`,
+      points,
+      tone: "neutral",
+      weight: 1,
+      ...(n === 0
+        ? {
+            description:
+              "the skyline the vessel sees: the highest terrain at each bearing",
+          }
+        : {}),
+    }),
+  );
 }
 
 registerTouchdownPlot("vessel-view", buildVesselViewPlot);

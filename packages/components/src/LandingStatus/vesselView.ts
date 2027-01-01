@@ -201,15 +201,9 @@ export const TERRAIN_CELLS = 44;
 /** Elevation bands both terrain reliefs are drawn in. */
 export const TERRAIN_BANDS = 9;
 
-/** The states ground is shown in, the same in the view and in the map: it keeps its colour, so no state darkens it. */
+/** A cell of a plot whose ground the craft sees. */
 export const VEIL_NONE = 0;
-/** Outside the field of view: desaturated. */
-export const VEIL_OUTSIDE = 1;
-/** In the field of view but hidden by terrain: desaturated and tinted red. */
-export const VEIL_HIDDEN = 2;
-/** No data: flat grey. */
-export const VEIL_NO_DATA = 3;
-/** Nothing drawn: the plot's background shows. */
+/** A cell with nothing drawn in it: the plot's background shows. */
 export const VEIL_EMPTY = 4;
 
 /** Metres of height in one colour band, the same in the view and in the map: a height is one colour whatever the grid around it holds, so descending never invents new colours. */
@@ -241,7 +235,7 @@ const LATTICE_ACROSS = 9;
 /** The site cross is the landmark that matches the two plots, so it is drawn larger than a plain mark. */
 export const SITE_MARK_SCALE = 2.8;
 
-/** A terrain raster: heights coloured by an absolute range, and how much of each cell's colour it keeps. */
+/** A terrain raster: the height in each cell, and whether the cell shows ground. */
 export interface TerrainRaster {
   /** One height per cell, row by row from the bottom of the screen: the relief layer's first row is its lowest. */
   values: number[];
@@ -250,83 +244,98 @@ export interface TerrainRaster {
 }
 
 /**
- * The ground as the camera sees it, on a `size` by `size` raster of the screen, each cell the height of the ground cell (`cellMeters` across, centred on the lattice's points) its ray first meets: a boundary between heights lies on the lattice's lines. A ray that leaves the grid, or never meets it, is not guessed at: it is far ground below the skyline or sky above it, and takes the lowest height under the no-data veil, far ground desaturated.
- * Null when no ray meets the grid.
+ * The ground as the camera sees it, on a `size` by `size` raster of the screen, each cell the height of the ground cell (`cellMeters` across, centred on the lattice's points) its ray first meets: a boundary between heights lies on the lattice's lines. A cell outside the circle, or whose ray meets no surveyed ground, is empty.
+ * Null when no ground is seen.
  */
 export function renderTerrain(
-  camera: Camera,
-  field: HeightField,
-  skyline: readonly number[] | null,
+  scene: Readonly<TouchdownScene>,
   size: number,
   cellMeters: number,
 ): TerrainRaster | null {
-  const [ex, ey, ez] = camera.eye;
-  const lo = field.min;
+  const { camera, field, seen } = scene;
+  if (!field) return null;
   const values: number[] = [];
   const veil: number[] = [];
-  let anyHit = false;
   for (let row = 0; row < size; row++) {
     // The relief layer reads its first row as the bottom of the plot, so the raster starts at the foot of the screen.
     const sy = -1 + ((row + 0.5) / size) * 2;
     for (let col = 0; col < size; col++) {
       const sx = ((col + 0.5) / size) * 2 - 1;
-      const d = camera.ray(sx, sy);
-      const hit = marchGround(ex, ey, ez, d, field);
-      if (hit != null) {
-        anyHit = true;
-        values.push(
-          field.at(
-            cellCentre(hit[0], cellMeters),
-            cellCentre(hit[1], cellMeters),
-          ) ?? hit[2],
-        );
-        veil.push(VEIL_NONE);
-      } else {
-        const sky = skylineAt(skyline, bearingOf(d));
-        values.push(lo);
-        // Far ground is ground the grid does not hold, seen from afar; sky is no ground at all.
-        veil.push(
-          sky != null && elevationOf(d) < sky ? VEIL_OUTSIDE : VEIL_NO_DATA,
-        );
-      }
+      const hit =
+        Math.hypot(sx, sy) <= 1
+          ? marchGround(camera.eye, camera.ray(sx, sy), field)
+          : null;
+      const shown = hit != null && seen(hit);
+      values.push(
+        shown
+          ? (field.at(
+              cellCentre(hit[0], cellMeters),
+              cellCentre(hit[1], cellMeters),
+            ) ?? hit[2])
+          : field.min,
+      );
+      veil.push(shown ? VEIL_NONE : VEIL_EMPTY);
     }
   }
-  return anyHit ? { size, values, veil } : null;
+  return veil.includes(VEIL_NONE) ? { size, values, veil } : null;
 }
 
-/** The first ground along a ray from the eye, east, north and height, or null if it leaves the grid or never meets it. */
-function marchGround(
-  ex: number,
-  ey: number,
-  ez: number,
-  d: Vec3,
-  field: HeightField,
-): Vec3 | null {
-  const cell = (2 * field.half) / 24;
-  const reach = 8 * field.half + 1000;
-  let t = 0;
-  let before = 0;
-  while (t <= reach) {
-    const z = ez + d[2] * t;
-    const g = field.at(ex + d[0] * t, ey + d[1] * t);
-    if (g != null && z <= g) {
-      // Between the last step and this one the ray went under the ground: home in on where.
-      let lo = before;
-      let hi = t;
-      for (let k = 0; k < 6; k++) {
-        const mid = (lo + hi) / 2;
-        const gm = field.at(ex + d[0] * mid, ey + d[1] * mid);
-        if (gm != null && ez + d[2] * mid <= gm) hi = mid;
-        else lo = mid;
-      }
-      const x = ex + d[0] * hi;
-      const y = ey + d[1] * hi;
-      return [x, y, field.at(x, y) ?? g];
+/** Where a line enters and leaves the square of half width `half` about the site, as multiples of `way`, or null when it misses it. */
+export function acrossSquare(
+  from: Vec3,
+  way: Vec3,
+  half: number,
+): [number, number] | null {
+  let enters = 0;
+  let leaves = Infinity;
+  for (const axis of [0, 1] as const) {
+    if (way[axis] === 0) {
+      if (Math.abs(from[axis]) > half) return null;
+      continue;
     }
-    // A ray climbing clear of the highest ground never meets it.
-    if (d[2] >= 0 && z > field.max) return null;
-    before = t;
-    t += Math.max(cell / 3, t * 0.01, 1);
+    const a = (-half - from[axis]) / way[axis];
+    const b = (half - from[axis]) / way[axis];
+    enters = Math.max(enters, Math.min(a, b));
+    leaves = Math.min(leaves, Math.max(a, b));
+  }
+  return enters < leaves ? [enters, leaves] : null;
+}
+
+/** The first surveyed ground along a ray from the eye, or null if it meets none. The cut edge of the survey is not a surface, so a ray that comes in under it meets nothing there. */
+function marchGround(eye: Vec3, d: Vec3, field: HeightField): Vec3 | null {
+  const inside = acrossSquare(eye, d, field.half);
+  if (!inside) return null;
+  const cell = (2 * field.half) / 24;
+  const over = (t: number) => {
+    const g = field.at(eye[0] + d[0] * t, eye[1] + d[1] * t);
+    return g == null ? null : eye[2] + d[2] * t - g;
+  };
+  // A ray straight down never leaves the square: it ends under the lowest ground.
+  const end =
+    d[2] < 0
+      ? Math.min(inside[1], (eye[2] - field.min) / -d[2] + cell)
+      : inside[1];
+  let above: number | null = null;
+  for (let t = inside[0]; t <= end; t += Math.max(cell / 3, t * 0.01, 1)) {
+    const gap = over(t);
+    if (gap == null) continue;
+    if (gap > 0) {
+      // A ray climbing clear of the highest ground never meets it.
+      if (d[2] >= 0 && eye[2] + d[2] * t > field.max) return null;
+      above = t;
+      continue;
+    }
+    if (above == null) continue;
+    let lo: number = above;
+    let hi = t;
+    for (let k = 0; k < 10; k++) {
+      const mid = (lo + hi) / 2;
+      if ((over(mid) ?? 1) > 0) lo = mid;
+      else hi = mid;
+    }
+    const x = eye[0] + d[0] * hi;
+    const y = eye[1] + d[1] * hi;
+    return [x, y, field.at(x, y) ?? eye[2] + d[2] * hi];
   }
   return null;
 }
@@ -366,9 +375,16 @@ export interface TouchdownScene {
   skyline: readonly number[] | null;
   /** A point of the ground at an east and north from the site. */
   groundAt(x: number, y: number): Vec3;
-  /** Whether the grid lets the craft see a point of ground. */
+  /** Whether the craft sees a point of ground: in the circle it looks through, surveyed, and with nothing standing in the way. Every plot of the ground draws a point by this and nothing else. */
   seen(p: Vec3): boolean;
+  /** Whether nothing stands between the craft and a point, in its circle or out of it: how a mark on the ground is drawn. */
+  unhidden(p: Vec3): boolean;
 }
+
+/** The lowest the camera stands over the ground under the craft, metres. */
+const LEAST_EYE_HEIGHT_M = 2;
+/** The circle the craft looks through, in the screen's own units, with room for a point that lies on it. */
+const CIRCLE_EDGE = 1 + 1e-6;
 
 /** Where the craft is, with the site as the origin: back from it along the way it came, at `altitude`. */
 export function craftFrom(
@@ -420,93 +436,123 @@ export function touchdownScene(
   if (siteGround == null || eyeAltitude == null) return null;
   const eye = craftFrom(driftMeters, driftBearingDeg, eyeAltitude);
   const fov = viewFovDegrees(height);
+  // A survey read between its samples can put the ground over a craft that stands on it, and a view from under the ground shows none.
+  const lens: Vec3 = [
+    eye[0],
+    eye[1],
+    Math.max(
+      eye[2],
+      (field?.at(eye[0], eye[1]) ?? siteGround) + LEAST_EYE_HEIGHT_M,
+    ),
+  ];
+  const camera = cameraAt(lens, [0, 0, siteGround], driftBearingDeg, fov);
+  const unhidden = (p: Vec3) => groundPointVisible(lens, p, field);
   return {
     eye,
-    camera: cameraAt(eye, [0, 0, siteGround], driftBearingDeg, fov),
+    camera,
     field,
     siteGround,
     height,
     fov,
     skyline: i.horizonAngles ?? null,
     groundAt: (x, y) => [x, y, field?.at(x, y) ?? siteGround],
-    seen: (p) => groundPointVisible(eye, p, field),
+    unhidden,
+    seen(p) {
+      const at = camera.project(p);
+      return (
+        at != null &&
+        Math.hypot(at.x, at.y) <= CIRCLE_EDGE &&
+        (field == null || field.at(p[0], p[1]) != null) &&
+        unhidden(p)
+      );
+    },
   };
 }
 
-/**
- * Where a ray from the eye meets the ground, east and north of the site. A ray that meets none inside the square of half width `limit` about the site, as at the horizon or over the grid's edge, ends where it leaves that square, so a ray changing from one kind to the other moves its end smoothly.
- */
-function groundHit(
-  eye: Vec3,
-  d: Vec3,
-  field: HeightField | null,
-  siteGround: number,
-  limit: number,
-): [number, number] {
-  const reach = 8 * limit + 1000;
-  let before = 0;
-  let t = 0;
-  let last: [number, number] = [
-    Math.max(-limit, Math.min(limit, eye[0])),
-    Math.max(-limit, Math.min(limit, eye[1])),
-  ];
-  while (t <= reach) {
-    const x = eye[0] + d[0] * t;
-    const y = eye[1] + d[1] * t;
-    const z = eye[2] + d[2] * t;
-    if (Math.abs(x) > limit || Math.abs(y) > limit) break;
-    last = [x, y];
-    const g = field ? field.at(x, y) : siteGround;
-    if (g != null && z <= g) {
-      let lo = before;
-      let hi = t;
-      for (let k = 0; k < 6; k++) {
-        const mid = (lo + hi) / 2;
-        const gm = field
-          ? field.at(eye[0] + d[0] * mid, eye[1] + d[1] * mid)
-          : siteGround;
-        if (gm != null && eye[2] + d[2] * mid <= gm) hi = mid;
-        else lo = mid;
-      }
-      return [eye[0] + d[0] * hi, eye[1] + d[1] * hi];
-    }
-    before = t;
-    t += Math.max(1, t * 0.01);
-  }
-  return last;
+/** Rays round the circle, and how many times the turn between two of them is halved to follow ground that runs away. */
+const EDGE_RAYS = 96;
+const EDGE_HALVINGS = 8;
+/** The longest stretch of the edge drawn as one line, as a share of the circle's width on the ground: a longer one that no ray between its ends shortens is a gap. */
+const EDGE_STRETCH = 1 / 24;
+
+/** Where the circle the craft looks through falls on the ground, east and north of the site. */
+export interface CircleOnGround {
+  /** The ground each ray round the circle meets, one after another; a ray that meets none ends where it leaves the square it is followed in, so a picture framed about these moves smoothly as the horizon comes into view. */
+  around: [number, number][];
+  /** The edge itself: an unbroken run of ground for each stretch of the circle that falls on any, closed when it is whole. It breaks where a ridge cuts the view off and where the circle looks at the sky or past the survey. */
+  edge: [number, number][][];
 }
 
-/**
- * The frame's footprint on the ground, as east and north of the site, counter-clockwise: where the four edges of the screen meet the ground, held within `limit` of the site since beyond the grid nothing is known.
- */
-export function frameFootprint(
-  scene: TouchdownScene,
+/** The circle followed along its rays to the ground. Rays are followed within `limit` of the site, since beyond the survey nothing is known; with no survey the ground is level. */
+export function circleOnGround(
+  scene: Readonly<TouchdownScene>,
   limit: number,
-): [number, number][] {
-  const { camera, eye, field, siteGround } = scene;
-  const hit = (sx: number, sy: number): [number, number] =>
-    groundHit(eye, camera.ray(sx, sy), field, siteGround, limit);
-  const steps = 16;
-  const corners: [number, number][] = [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ];
-  const ring: [number, number][] = [];
-  for (let c = 0; c < 4; c++) {
-    const [ax, ay] = corners[c];
-    const [bx, by] = corners[(c + 1) % 4];
-    for (let i = 0; i < steps; i++) {
-      const u = i / steps;
-      ring.push(hit(ax + (bx - ax) * u, ay + (by - ay) * u));
+): CircleOnGround {
+  const { camera, field, siteGround } = scene;
+  const { eye } = camera;
+  const meets = (turn: number): Vec3 | null => {
+    const a = turn * 2 * Math.PI;
+    const d = camera.ray(Math.cos(a), Math.sin(a));
+    if (field) return marchGround(eye, d, field);
+    if (d[2] >= 0) return null;
+    const t = (eye[2] - siteGround) / -d[2];
+    const p: Vec3 = [eye[0] + d[0] * t, eye[1] + d[1] * t, siteGround];
+    return Math.max(Math.abs(p[0]), Math.abs(p[1])) > limit ? null : p;
+  };
+  const leaves = (turn: number): [number, number] => {
+    const a = turn * 2 * Math.PI;
+    const d = camera.ray(Math.cos(a), Math.sin(a));
+    const t = acrossSquare(eye, d, limit)?.[1] ?? 0;
+    const held = (v: number) => Math.max(-limit, Math.min(limit, v));
+    return [held(eye[0] + d[0] * t), held(eye[1] + d[1] * t)];
+  };
+  const turns = Array.from({ length: EDGE_RAYS + 1 }, (_, i) => i / EDGE_RAYS);
+  const hits = turns.map((turn) => meets(turn % 1));
+  const around = hits
+    .slice(0, EDGE_RAYS)
+    .map((hit, i): [number, number] =>
+      hit ? [hit[0], hit[1]] : leaves(turns[i]),
+    );
+
+  const met = hits.flatMap((hit) => (hit ? [hit] : []));
+  const extent = (axis: 0 | 1) =>
+    Math.max(...met.map((p) => p[axis])) - Math.min(...met.map((p) => p[axis]));
+  const stretch =
+    met.length > 1 ? Math.max(extent(0), extent(1)) * EDGE_STRETCH : 0;
+  const runs: [number, number][][] = [[]];
+  const add = (p: Vec3) => runs[runs.length - 1].push([p[0], p[1]]);
+  const follow = (
+    from: number,
+    a: Vec3 | null,
+    to: number,
+    b: Vec3 | null,
+    halvings: number,
+  ) => {
+    if (!a && !b) return;
+    if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) <= stretch) {
+      add(b);
+      return;
     }
+    if (halvings === 0) {
+      runs.push([]);
+      if (b) add(b);
+      return;
+    }
+    const mid = (from + to) / 2;
+    const m = meets(mid);
+    follow(from, a, mid, m, halvings - 1);
+    follow(mid, m, to, b, halvings - 1);
+  };
+  if (hits[0]) add(hits[0]);
+  for (let i = 0; i < EDGE_RAYS; i++) {
+    follow(turns[i], hits[i], turns[i + 1], hits[i + 1], EDGE_HALVINGS);
   }
-  const area = ring.reduce((sum, p, i) => {
-    const q = ring[(i + 1) % ring.length];
-    return sum + (p[0] * q[1] - q[0] * p[1]);
-  }, 0);
-  return area < 0 ? ring.reverse() : ring;
+  // The circle has no beginning: the run it was started in goes on from the run it ended in.
+  if (runs.length > 1 && hits[0]) {
+    const last = runs.pop() ?? [];
+    runs[0] = [...last, ...runs[0].slice(1)];
+  }
+  return { around, edge: runs.filter((run) => run.length > 1) };
 }
 
 /**

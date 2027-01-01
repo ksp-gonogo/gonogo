@@ -1,76 +1,21 @@
 import type { PlotEntry, PlotLayer } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { rigFixture } from "../test/replayRig";
+import {
+  acrossTheCircle,
+  EXTENT,
+  GROUND,
+  heightAt,
+  inTheCircle,
+  LATTICE,
+  standsOver,
+} from "../test/craterSurvey";
 import { SIDE_VIEW_CELLS, SIDE_VIEW_TILT_DEG, sideView } from "./sideView";
 import { type SideViewInputs, sideViewBuilder } from "./sideViewPlot";
 import { touchdownScene, VEIL_EMPTY, type Vec3 } from "./vesselView";
 
 /**
- * The side view over ground a real flight surveyed: the terrain grids the recorded crash from a 6 km orbit carried, with the craft set where each case needs it.
- * What is hidden is worked out again here from the grid alone, by walking the line from the craft in fine steps, so the plot is never checked against its own sight lines.
+ * The side view over ground a real flight surveyed, with the craft set where each case needs it.
  */
-
-interface Survey {
-  siteHeights: number[];
-  siteHeightsSize: number;
-  siteHeightsExtentMeters: number;
-}
-
-function isSurvey(payload: unknown): payload is Survey {
-  return (
-    typeof payload === "object" &&
-    payload !== null &&
-    "siteHeights" in payload &&
-    Array.isArray(payload.siteHeights) &&
-    "siteHeightsSize" in payload &&
-    "siteHeightsExtentMeters" in payload
-  );
-}
-
-const SURVEYS: readonly Survey[] = rigFixture(
-  "landing-crashfall",
-).frames.flatMap((raw) => {
-  const frame: unknown = JSON.parse(raw);
-  return typeof frame === "object" &&
-    frame !== null &&
-    "payload" in frame &&
-    isSurvey(frame.payload)
-    ? [frame.payload]
-    : [];
-});
-
-/** The widest survey of the flight: 4.6 km of crater ground. */
-const [GROUND] = SURVEYS;
-const SIZE = GROUND.siteHeightsSize;
-const EXTENT = GROUND.siteHeightsExtentMeters;
-
-/** The surveyed height at a point, metres east and north of the site, read between the four samples about it; null outside them. */
-function heightAt(east: number, north: number): number | null {
-  const col = ((east + EXTENT / 2) * SIZE) / EXTENT - 0.5;
-  const row = ((EXTENT / 2 - north) * SIZE) / EXTENT - 0.5;
-  const [c, r] = [Math.floor(col), Math.floor(row)];
-  if (c < 0 || r < 0 || c >= SIZE - 1 || r >= SIZE - 1) return null;
-  const h = (i: number, j: number) => GROUND.siteHeights[j * SIZE + i];
-  const top = h(c, r) + (h(c + 1, r) - h(c, r)) * (col - c);
-  const foot = h(c, r + 1) + (h(c + 1, r + 1) - h(c, r + 1)) * (col - c);
-  return top + (foot - top) * (row - r);
-}
-
-/** How far the ground stands over the line from the craft to a point at its highest, metres: negative where nothing reaches the line. */
-function standsOver(eye: Vec3, p: Vec3): number {
-  let most = Number.NEGATIVE_INFINITY;
-  const steps = 800;
-  for (let i = 1; i < steps; i++) {
-    const t = i / steps;
-    const ground = heightAt(
-      eye[0] + (p[0] - eye[0]) * t,
-      eye[1] + (p[1] - eye[1]) * t,
-    );
-    if (ground != null)
-      most = Math.max(most, ground - (eye[2] + (p[2] - eye[2]) * t));
-  }
-  return most;
-}
 
 const SITE = heightAt(0, 0) ?? Number.NaN;
 const DRIFT = EXTENT * 0.35;
@@ -155,14 +100,6 @@ const craftOf = (plot: PlotEntry | null) => {
   return mark.at;
 };
 
-/** Every ground point of a fine lattice over the survey. */
-const LATTICE: Vec3[] = Array.from({ length: 140 * 140 }, (_, i): Vec3[] => {
-  const east = ((i % 140) / 139 - 0.5) * EXTENT;
-  const north = (Math.floor(i / 140) / 139 - 0.5) * EXTENT;
-  const up = heightAt(east, north);
-  return up == null ? [] : [[east, north, up]];
-}).flat();
-
 describe("the ground on the side view", () => {
   const scene = touchdownScene(inputs());
   if (!scene) throw new Error("expected a scene");
@@ -181,14 +118,18 @@ describe("the ground on the side view", () => {
   };
   const onPicture = ([col, row]: number[]) =>
     col > 0 && row > 0 && col < 2 * n - 1 && row < n - 1;
-  const seen = LATTICE.filter((p) => standsOver(scene.eye, p) < -0.5);
+  const seen = LATTICE.filter(
+    (p) =>
+      standsOver(scene.eye, p) < -0.5 &&
+      inTheCircle(scene.eye, SHALLOW, p, -0.01),
+  );
   const near = ([col, row]: number[]) =>
     [-1, 0, 1].flatMap((dy) =>
       [-1, 0, 1].map((dx) => [col + dx, row + dy] as const),
     );
 
   it("is of ground with both kinds in it, or the cases under it prove nothing", () => {
-    expect(seen.length).toBeGreaterThan(LATTICE.length * 0.2);
+    expect(seen.length).toBeGreaterThan(LATTICE.length * 0.05);
     expect(seen.length).toBeLessThan(LATTICE.length * 0.9);
   });
 
@@ -203,7 +144,11 @@ describe("the ground on the side view", () => {
 
   it("leaves a cell empty unless ground the craft can see is there", () => {
     const reached = new Set(
-      LATTICE.filter((p) => standsOver(scene.eye, p) < 1)
+      LATTICE.filter(
+        (p) =>
+          standsOver(scene.eye, p) < 1 &&
+          inTheCircle(scene.eye, SHALLOW, p, 0.01),
+      )
         .map(cellOf)
         .flatMap(near)
         .map(([c, r]) => `${c},${r}`),
@@ -244,7 +189,7 @@ describe("the line of ground under the path", () => {
       })
       .map((l) => l.kind === "series" && l.dashed === true);
 
-  it("is dashed where the ground is hidden from the craft and whole where it is not", () => {
+  it("is dashed where the craft does not see the ground and whole where it does", () => {
     if (!scene || !view) throw new Error("expected a side view");
     const wrong: number[] = [];
     const counted = { hidden: 0, seen: 0 };
@@ -252,7 +197,9 @@ describe("the line of ground under the path", () => {
       const over = standsOver(scene.eye, p);
       // A metre either side of grazing is neither.
       if (Math.abs(over) < 1) continue;
-      const hidden = over > 0;
+      const across = acrossTheCircle(scene.eye, SHALLOW, p);
+      if (Math.abs(across - 1) < 0.01) continue;
+      const hidden = over > 0 || across > 1;
       counted[hidden ? "hidden" : "seen"]++;
       const drawn = dashedAt(+view.project(p).x);
       if (!drawn.includes(hidden)) wrong.push(+view.project(p).x);

@@ -34,14 +34,13 @@ import {
 } from "./vesselView";
 
 /**
- * The descent from beside it: all the surveyed ground the craft has in its line of sight, as it was surveyed, with the craft above it at its real height, the line to the predicted site and the ground along the track.
- * Ground that is hidden from the craft, or was never surveyed, is not drawn; the line of ground along the track runs through it, dashed.
+ * The descent from beside it: the ground the craft sees, as it was surveyed, with the craft above it at its real height, the line to the predicted site and the ground along the track.
+ * Ground outside the circle the craft looks through, hidden from it, or never surveyed, is not drawn; the line of ground along the track runs through it, dashed.
  */
 
-/** Points along the touchdown ring, along the track, and along each edge of the outline of the craft's view. */
+/** Points along the touchdown ring and along the track. */
 const ZONE_STEPS = 72;
 const TRACK_STEPS = 80;
-const EDGE_STEPS = 8;
 /** Points along the line of ground under the track, and how far it runs either side of the site as a multiple of the survey's half width: past its corners. */
 const SECTION_STEPS = 400;
 const SECTION_REACH = 1.5;
@@ -164,7 +163,7 @@ function drawGround(
   const scene = touchdownScene(inputs);
   const view = scene && sideView(scene, headingDeg, tiltDeg);
   if (!scene || !view) return null;
-  const { eye, groundAt, seen, siteGround } = scene;
+  const { eye, groundAt, unhidden, siteGround } = scene;
   const { frame, project } = view;
   const layers: PlotLayer[] = view.halves.map((half, i) => ({
     kind: "relief",
@@ -178,7 +177,7 @@ function drawGround(
     ...(i === 0
       ? {
           description:
-            "the ground in the vessel's line of sight, from beside the way it travels",
+            "the ground the vessel sees, from beside the way it travels",
         }
       : {}),
   }));
@@ -191,13 +190,6 @@ function drawGround(
   if (dots) layers.push(dots);
   layers.push(...sectionLayers(scene, view));
 
-  const outline = view.footprint.flatMap((p, i): Point[] => {
-    const q = view.footprint[(i + 1) % view.footprint.length];
-    return Array.from({ length: EDGE_STEPS }, (_, k) => [
-      p[0] + ((q[0] - p[0]) * k) / EDGE_STEPS,
-      p[1] + ((q[1] - p[1]) * k) / EDGE_STEPS,
-    ]);
-  });
   const onGround = (
     ground: readonly Point[],
     shown: (p: Vec3) => boolean,
@@ -233,7 +225,7 @@ function drawGround(
     });
   line(
     "frame",
-    onGround([...outline, outline[0]], view.clear),
+    view.edge.flatMap((run) => onGround(run, view.clear)),
     { tone: "caution", emphasis: "bright", weight: 2 },
     `the ground inside the vessel's ${writeQuantity(value("°", scene.fov), { decimals: 0 })} field of view`,
   );
@@ -241,7 +233,7 @@ function drawGround(
   if (zoneRadiusMeters != null && zoneRadiusMeters > 0) {
     line(
       "landing-zone",
-      onGround(zoneRing(scene, zoneRadiusMeters, ZONE_STEPS), view.drawn),
+      onGround(zoneRing(scene, zoneRadiusMeters, ZONE_STEPS), view.marked),
       RING_MARK,
       `touchdown dispersion ${writeQuantity(value("m", zoneRadiusMeters), { decimals: 0 })} across the predicted point`,
     );
@@ -256,7 +248,7 @@ function drawGround(
           const u = 1 - i / (TRACK_STEPS - 1);
           return [eye[0] * u, eye[1] * u];
         }),
-        view.drawn,
+        view.marked,
       ),
       TRACK_MARK,
       `site ${writeQuantity(roundedHeight(value("m", driftMeters)), { decimals: 0 })} downrange on bearing ${writeQuantity(value("°", headingDeg), { decimals: 0 })}`,
@@ -279,7 +271,7 @@ function drawGround(
       at: site,
       shape: "cross",
       scale: SITE_SCALE,
-      tone: seen([0, 0, siteGround]) ? SITE_MARK_TONE : "neutral",
+      tone: unhidden([0, 0, siteGround]) ? SITE_MARK_TONE : "neutral",
       description: siteDescription(
         inputs.slope,
         inputs.biome,
@@ -345,7 +337,7 @@ function sectionLayers(scene: TouchdownScene, view: SideView): PlotLayer[] {
           ? {
               description: visible
                 ? description
-                : `${description}, hidden behind terrain`,
+                : `${description}, where the vessel cannot see it`,
             }
           : {}),
       };

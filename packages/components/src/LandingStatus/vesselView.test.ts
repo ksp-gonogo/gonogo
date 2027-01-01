@@ -9,6 +9,8 @@ import {
   renderTerrain,
   skylineAt,
   touchdownScene,
+  VEIL_EMPTY,
+  VEIL_NONE,
   viewFovDegrees,
   zoneRing,
 } from "./vesselView";
@@ -81,38 +83,58 @@ describe("the view from the vessel", () => {
     ).toBe(true);
   });
 
-  it("veils a ray that leaves the grid and leaves ground it hits plain", () => {
-    const f = field(100);
-    if (!f) throw new Error("expected a field");
-    const cam = cameraAt([-300, 0, 160], [0, 0, 100], 90, 60);
-    const raster = renderTerrain(cam, f, null, 16, 10);
+  /** The craft 300 m west of the site and 60 m over it, on ground at 100 m with a wall of `wall` more. */
+  function sceneOver(wall = 0) {
+    const size = 24;
+    const across = 800;
+    const cell = across / size;
+    const scene = touchdownScene({
+      driftMeters: 300,
+      driftBearingDeg: 90,
+      altitudeAsl: 160,
+      siteElevation: 100,
+      aglMeters: 60,
+      siteHeights: Array.from({ length: size * size }, (_, i) => {
+        const x = -across / 2 + ((i % size) + 0.5) * cell;
+        return 100 + (Math.abs(x + 150) < cell ? wall : 0);
+      }),
+      siteHeightsSize: size,
+      siteHeightsExtentMeters: across,
+    });
+    if (!scene) throw new Error("expected a scene");
+    return scene;
+  }
+
+  it("leaves a cell empty outside the circle or past the survey, and gives ground it meets its height", () => {
+    const raster = renderTerrain(sceneOver(), 16, 10);
     if (!raster) throw new Error("expected a raster");
-    // A ray that leaves the grid is under a veil; one that meets ground keeps all its colour.
-    expect(Math.max(...raster.values)).toBeCloseTo(100, 6);
-    expect(Math.max(...raster.veil)).toBeGreaterThan(0);
-    expect(Math.min(...raster.veil)).toBe(0);
+    expect(new Set(raster.veil)).toEqual(new Set([VEIL_NONE, VEIL_EMPTY]));
+    raster.values.forEach((height, i) => {
+      if (raster.veil[i] === VEIL_NONE) expect(height).toBeCloseTo(100, 6);
+    });
+  });
+
+  it("does not count ground outside the circle as seen, though nothing hides it", () => {
+    const scene = sceneOver();
+    const aside = [0, 250, 100] as const;
+    expect(scene.unhidden(aside)).toBe(true);
+    expect(scene.seen(aside)).toBe(false);
+    expect(scene.seen([0, 0, 100])).toBe(true);
   });
 
   it("makes every cell the height of the ground cell it falls in, so heights change only on the lattice's lines", () => {
-    const f = field(100, 200);
-    if (!f) throw new Error("expected a field");
-    const cam = cameraAt([-300, 0, 160], [0, 0, 100], 90, 60);
-    const raster = renderTerrain(cam, f, null, 24, 40);
-    if (!raster) throw new Error("expected a raster");
     expect(cellCentre(59, 40)).toBe(40);
     expect(cellCentre(-19, 40)).toBe(0);
     expect(cellCentre(21, 40)).toBe(40);
+    const heights = (cell: number) => {
+      const raster = renderTerrain(sceneOver(200), 24, cell);
+      return new Set(
+        raster?.values.filter((_, i) => raster.veil[i] === VEIL_NONE),
+      );
+    };
     // One cell wider than the whole grid: every ground ray lands in it, so all of them read its one height.
-    const one = renderTerrain(cam, f, null, 24, 5000);
-    const seen = new Set(one?.values.filter((_, i) => one.veil[i] === 0));
-    expect(seen.size).toBe(1);
-    expect(
-      new Set(
-        renderTerrain(cam, f, null, 24, 1)?.values.filter(
-          (_, i) => renderTerrain(cam, f, null, 24, 1)?.veil[i] === 0,
-        ),
-      ).size,
-    ).toBeGreaterThan(1);
+    expect(heights(5000).size).toBe(1);
+    expect(heights(1).size).toBeGreaterThan(1);
   });
 
   it("interpolates the skyline between bearings and wraps at north", () => {
