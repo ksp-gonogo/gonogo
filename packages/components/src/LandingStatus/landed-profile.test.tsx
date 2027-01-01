@@ -58,7 +58,7 @@ async function parachuteLanding() {
     situation: number,
     height: number,
     sink: number,
-    landing: object,
+    landing: object | null,
   ) => {
     await act(async () => {
       const at = { validAt: t };
@@ -118,6 +118,28 @@ describe("the descent profile once the craft is down", () => {
     expect(layer("urgency")).toBeNull();
     expect(visibleText(view.container)).not.toContain("URGENT");
     expect(visibleText(view.container)).not.toContain("DIVERT");
+    await act(async () => {});
+  });
+
+  it.each([
+    ["landed", Situation.Landed],
+    ["splashed", Situation.Splashed],
+  ])("writes one touchdown speed and no urgency on the last picture of a %s craft sent no prediction", async (_, down) => {
+    const { sample, layer, view } = await parachuteLanding();
+    await waitFor(() => expect(layer("urgency")).not.toBeNull());
+    const profile = () =>
+      view.container.querySelector('[data-plot-subject="descent-profile"]')
+        ?.innerHTML ?? "";
+    expect(profile()).toContain("terminal; ");
+
+    await sample(97, down, 0.3, 0.01, null);
+
+    await waitFor(() => expect(layer("urgency")).toBeNull());
+    expect(
+      view.container.querySelectorAll('[data-plot-layer="touchdown"]'),
+    ).toHaveLength(1);
+    expect(layer("touchdown")).toMatch(/^TOUCHDOWN SPEED9\sm\/s$/);
+    expect(profile()).not.toContain("terminal; ");
     await act(async () => {});
   });
 });

@@ -74,7 +74,7 @@ import { entryOnScreen, useViewChange, useViewOnScreen } from "./useViewChange";
 import "./crossSectionPlot";
 import "./vesselViewPlot";
 import "./touchdownReticlePlot";
-import { touchdownCaption } from "./descentLayers";
+import { landedProfile } from "./descentLayers";
 import { useLandingEssentials } from "./useLandingEssentials";
 
 export type { FlightReading } from "./CarriedAltitude";
@@ -302,18 +302,11 @@ function LiveLandingStatus({
   const { view } = standing;
   const entry = view === "entry" ? wanted.entry : undefined;
   // The speed it touched down at is a figure only this widget holds, so it is written on the plot here.
-  const touchdownSpeed = landed ? model.touchdownSpeed : null;
   const pictures = new Map(
     [...kept.pictures].map(([subject, plot]) => [
       subject,
-      subject === PROFILE_SUBJECT && touchdownSpeed !== null
-        ? {
-            ...plot,
-            layers: [
-              ...plot.layers,
-              touchdownCaption(touchdownSpeed, "neutral"),
-            ],
-          }
+      subject === PROFILE_SUBJECT && landed
+        ? { ...plot, layers: landedProfile(plot.layers, model.touchdownSpeed) }
         : plot,
     ]),
   );

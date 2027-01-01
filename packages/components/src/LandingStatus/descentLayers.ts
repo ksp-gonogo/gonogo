@@ -288,6 +288,40 @@ export function touchdownCaption(
   };
 }
 
+/** Stands between where the craft is and how urgent that is, in the words read out for its mark. */
+const URGENCY_JOIN = "; ";
+
+/** The marks of the descent profile coloured by how urgent the descent is. */
+const URGENCY_COLOURED = new Set([
+  "trace-estimate",
+  "trace-settled",
+  "settle",
+  "vessel",
+]);
+
+/**
+ * The descent profile of a craft that is down: the last one drawn in flight
+ * with no urgency in its words or colours, and `speed`, the m/s it touched down
+ * at, in place of the prediction. A null `speed` writes none.
+ */
+export function landedProfile(
+  layers: readonly PlotLayer[],
+  speed: number | null,
+): PlotLayer[] {
+  const marks = layers
+    .filter(({ id }) => id !== "urgency" && id !== "touchdown")
+    .map((layer): PlotLayer => {
+      if (!URGENCY_COLOURED.has(layer.id)) return layer;
+      if (layer.kind !== "marker")
+        return { ...layer, tone: "neutral" } as PlotLayer;
+      const description = layer.description?.split(URGENCY_JOIN)[0];
+      return { ...layer, tone: "neutral", description };
+    });
+  return speed === null
+    ? marks
+    : [...marks, touchdownCaption(speed, "neutral")];
+}
+
 /** The word for how urgent a touchdown at `speed` m/s is, in the corner of the descent profile. */
 export function urgencyCaption(
   speed: number,
@@ -516,7 +550,7 @@ export function buildDescentLayers(
       emphasis: "bright",
       description: `${fmtSpeed(speed)} at ${fmtAlt(altitude)}, ${
         speed > vtNow ? "above" : "below"
-      } terminal${inputs.landed ? "" : `; ${URGENCY_COPY[urgency]}`}`,
+      } terminal${inputs.landed ? "" : `${URGENCY_JOIN}${URGENCY_COPY[urgency]}`}`,
     });
 
     // Drag pulls the vessel back, so the chevron sits above the dot and carries only a size, not a direction.
