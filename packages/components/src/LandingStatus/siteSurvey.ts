@@ -77,10 +77,28 @@ function apart(
   );
 }
 
+/** The angle at the body's centre between neighbouring heights of a square. */
+function spacingAngle(
+  across: Value<"m"> | null | undefined,
+  side: Value<"count"> | null | undefined,
+  bodyRadius: Value<"m">,
+): Value<"rad"> | undefined {
+  if (!across || !side?.greaterThan(0)) return undefined;
+  // The spacing over the body's radius is the angle it covers, and the count of heights cancels
+  return value("rad", 1).times(
+    across
+      .dividedBy(side)
+      .dividedBy(bodyRadius)
+      .times(value("count", 1))
+      .in("1"),
+  );
+}
+
 /**
- * Whether the reading in hand no longer serves: the place or the craft has
- * moved by more than the spacing of the square's heights, or the height that
- * sets how much ground is read has changed by a quarter.
+ * Whether the reading in hand no longer serves: the place has moved by more
+ * than the spacing of the heights about it, the craft by more than the spacing
+ * of the closest heights it was given, or the height that sets how much ground
+ * is read has changed by a quarter.
  */
 export function needsSurvey(
   held: SiteAnswer | undefined,
@@ -89,14 +107,18 @@ export function needsSurvey(
   if (held === undefined) return true;
   const { asked, site } = held;
   if (asked.vesselId !== now.vesselId || asked.body !== now.body) return true;
-  const across = site.siteHeightsExtentMeters;
-  const side = site.siteHeightsSize;
-  const spacing =
-    across && side?.greaterThan(0) ? across.dividedBy(side) : value("m", 0);
-  // The spacing over the body's radius is the angle it covers, and the count of heights cancels
-  const angle = value("rad", 1).times(
-    spacing.dividedBy(now.bodyRadius).times(value("count", 1)).in("1"),
+  const angle =
+    spacingAngle(
+      site.siteHeightsExtentMeters,
+      site.siteHeightsSize,
+      now.bodyRadius,
+    ) ?? value("rad", 0);
+  const viewAngle = spacingAngle(
+    site.viewHeightsExtentMeters,
+    site.viewHeightsSize,
+    now.bodyRadius,
   );
+  const craftAngle = viewAngle?.lessThan(angle) ? viewAngle : angle;
   return (
     apart(
       angle,
@@ -106,7 +128,7 @@ export function needsSurvey(
       now.longitude,
     ) ||
     apart(
-      angle,
+      craftAngle,
       asked.fromLatitude,
       asked.fromLongitude,
       now.fromLatitude,
@@ -202,6 +224,11 @@ export function surveyedLanding<
     siteHeights: site.siteHeights,
     siteHeightsSize: site.siteHeightsSize,
     siteHeightsExtentMeters: site.siteHeightsExtentMeters,
+    viewHeights: site.viewHeights,
+    viewHeightsSize: site.viewHeightsSize,
+    viewHeightsExtentMeters: site.viewHeightsExtentMeters,
+    viewHeightsLatitude: site.viewHeightsLatitude,
+    viewHeightsLongitude: site.viewHeightsLongitude,
     groundTrackDistances: site.groundTrackDistances,
     groundTrackElevations: site.groundTrackElevations,
   };

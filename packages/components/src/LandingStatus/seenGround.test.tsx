@@ -365,7 +365,7 @@ describe("ground past the body's horizon", () => {
     const scene = touchdownScene(inputs);
     if (!scene?.field) throw new Error("expected a surveyed scene");
     const { field, groundAt, eye } = scene;
-    const reach = field.half * 0.95;
+    const reach = field.bounds.x1 * 0.95;
     const points = Array.from({ length: 80 * 80 }, (_, i) =>
       groundAt(
         (((i % 80) + 0.5) / 40 - 1) * reach,

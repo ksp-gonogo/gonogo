@@ -177,6 +177,40 @@ export interface TouchdownReadings {
   body: ReturnType<typeof parentBodyFromTopics>;
 }
 
+/** The ground inside the craft's circle of view, its middle in metres from the site at a latitude and longitude; nothing where any part of it is missing. */
+function viewSurveyOf(
+  landing: TopicPayload<"vessel.landing">,
+  siteLatitude: number,
+  siteLongitude: number,
+  bodyRadius: number,
+): Partial<SceneInputs> {
+  const viewHeights = finiteMagnitudes(landing.viewHeights);
+  const viewHeightsSize = gridSideOf(viewHeights, landing.viewHeightsSize);
+  const extent = magnitudeOf(landing.viewHeightsExtentMeters);
+  const latitude = magnitudeOf(landing.viewHeightsLatitude);
+  const longitude = magnitudeOf(landing.viewHeightsLongitude);
+  if (
+    viewHeights === null ||
+    viewHeightsSize === null ||
+    extent == null ||
+    latitude == null ||
+    longitude == null
+  ) {
+    return {};
+  }
+  const rad = Math.PI / 180;
+  const turn = longitude - siteLongitude;
+  const shortest = turn - 360 * Math.round(turn / 360);
+  return {
+    viewHeights,
+    viewHeightsSize,
+    viewHeightsExtentMeters: extent,
+    viewHeightsEastMeters:
+      shortest * rad * bodyRadius * Math.cos(siteLatitude * rad),
+    viewHeightsNorthMeters: (latitude - siteLatitude) * rad * bodyRadius,
+  };
+}
+
 /** What the touchdown plots draw from, worked out of one set of readings; null while the craft's position, the predicted site or the body is unknown. */
 export function touchdownInputsOf(
   readings: Readonly<TouchdownReadings>,
@@ -242,6 +276,12 @@ export function touchdownInputsOf(
     siteHeightsSize,
     // The grid's world scale for the camera's ray march, in plain metres.
     siteHeightsExtentMeters: magnitudeOf(landing.siteHeightsExtentMeters),
+    ...viewSurveyOf(
+      landing,
+      landing.predictedLatitude.magnitude,
+      landing.predictedLongitude.magnitude,
+      body.radius,
+    ),
     horizonAngles: finiteMagnitudes(landing.horizonAngles),
     trackBehindMeters: track?.at(0) ?? null,
     trackAheadMeters: track?.at(-1) ?? null,

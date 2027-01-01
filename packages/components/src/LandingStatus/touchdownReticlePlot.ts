@@ -79,8 +79,7 @@ export function buildTouchdownReticlePlot(
   const vOf = (x: number, y: number) => x * sin + y * cos;
 
   // The map is centred on where the circle falls.
-  const limit = field ? field.half : Math.max(1000, 4 * Math.abs(driftMeters));
-  const { around: footprint, edge } = circleOnGround(scene, limit);
+  const { around: footprint, edge } = circleOnGround(scene);
   const fu = footprint.map(([x, y]) => uOf(x, y));
   const fv = footprint.map(([x, y]) => vOf(x, y));
   const cu = (Math.min(...fu) + Math.max(...fu)) / 2;
@@ -98,14 +97,19 @@ export function buildTouchdownReticlePlot(
         return 2 * IMPACT_MARGIN * Math.hypot(uOf(x, y) - cu, vOf(x, y) - cv);
       })()
     : 0;
-  // Never wider than the grid: past its edge there is no ground to show, and the map would be mostly blank.
+  // Never wider than the survey: past its edge there is no ground to show, and the map would be mostly blank.
   const width = Math.min(
     Math.max(
       MIN_MAP_METRES,
       across / mapFootprintShare(scene.height),
       impactReach,
     ),
-    field ? 2 * field.half : Number.POSITIVE_INFINITY,
+    field
+      ? Math.max(
+          field.bounds.x1 - field.bounds.x0,
+          field.bounds.y1 - field.bounds.y0,
+        )
+      : Number.POSITIVE_INFINITY,
   );
   const half = width / 2;
   /** A point of the ground, east and north of the site, on the map. */

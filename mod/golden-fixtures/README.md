@@ -50,6 +50,19 @@ The C# side (`mod/Sitrep.Core.Tests/VersionGoldenFixtureTests.cs`) loads
 the file at test-run time via `System.Text.Json`, switches on `fn`, and
 asserts `Sitrep.Core.Semver`'s equivalent method reproduces `expected`.
 
+## `landing-view.json`
+
+The circle of ground a landing craft sees, as Landing Status draws it
+(`packages/components/src/LandingStatus/vesselView.ts`). The mod works out the
+same circle to place its second square of heights, in
+`mod/Sitrep.Host/LandingViewGrid.cs`, and
+`mod/Sitrep.Host.Tests/LandingViewGridTests.cs` holds it to these cases.
+Regenerate with:
+
+```
+pnpm --filter @ksp-gonogo/components exec vitest run src/LandingStatus/viewGrid.golden.test.ts -u
+```
+
 ## Adding a fixture for the next ported piece
 
 1. Write a `<name>.gen.ts` script next to `version.gen.ts` that imports the

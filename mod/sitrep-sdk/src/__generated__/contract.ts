@@ -13879,6 +13879,40 @@ export interface TerrainSite
 	/** The width of the square. */
 	siteHeightsExtentMeters?: Value<"m"> | null;
 	/**
+	* A second square of terrain elevations in metres, over the ground inside the
+	* circle the vessel looks through: `TerrainSite.viewHeightsSize` by
+	* `TerrainSite.viewHeightsSize` values, in the same row order as
+	* `TerrainSite.siteHeights` and to a tenth of a metre, read from the body's
+	* terrain model (ocean floor reads negative). It is centred on
+	* `TerrainSite.viewHeightsLatitude` and `TerrainSite.viewHeightsLongitude`,
+	* and the circle is the one seen from the vessel's position in the request,
+	* aimed at this place. Null when `TerrainSite.siteHeights` holds all of that
+	* ground finely enough. Either square may have its values closer together, so
+	* where the two overlap the one with the smaller spacing shows the ground
+	* better.
+	*/
+	viewHeights?: Value<"m">[] | null;
+	/**
+	* The number of values along each side of `TerrainSite.viewHeights`. Null when
+	* there is no such square.
+	*/
+	viewHeightsSize?: Value<"count"> | null;
+	/**
+	* The full width in metres that `TerrainSite.viewHeights` spans. Null when
+	* there is no such square.
+	*/
+	viewHeightsExtentMeters?: Value<"m"> | null;
+	/**
+	* The latitude of the middle of `TerrainSite.viewHeights`, north positive.
+	* Null when there is no such square.
+	*/
+	viewHeightsLatitude?: Value<"°"> | null;
+	/**
+	* The longitude of the middle of `TerrainSite.viewHeights`, east positive.
+	* Null when there is no such square.
+	*/
+	viewHeightsLongitude?: Value<"°"> | null;
+	/**
 	* Distances along the great circle from beneath the craft through the place,
 	* negative behind the craft.
 	*/
@@ -15927,6 +15961,39 @@ export interface VesselLanding
 	* there is no grid.
 	*/
 	siteHeightsExtentMeters?: Value<"m"> | null;
+	/**
+	* A second square of terrain elevations in metres, over the ground inside the
+	* circle the vessel looks through: `VesselLanding.viewHeightsSize` by
+	* `VesselLanding.viewHeightsSize` values, in the same row order as
+	* `VesselLanding.siteHeights` and to a tenth of a metre, read from the body's
+	* terrain model (ocean floor reads negative). It is centred on
+	* `VesselLanding.viewHeightsLatitude` and
+	* `VesselLanding.viewHeightsLongitude`, and it may be a second old. Null when
+	* `VesselLanding.siteHeights` holds all of that ground finely enough. Either
+	* square may have its values closer together, so where the two overlap the one
+	* with the smaller spacing shows the ground better.
+	*/
+	viewHeights?: Value<"m">[] | null;
+	/**
+	* The number of values along each side of `VesselLanding.viewHeights`. Null
+	* when there is no such square.
+	*/
+	viewHeightsSize?: Value<"count"> | null;
+	/**
+	* The full width in metres that `VesselLanding.viewHeights` spans. Null when
+	* there is no such square.
+	*/
+	viewHeightsExtentMeters?: Value<"m"> | null;
+	/**
+	* The latitude of the middle of `VesselLanding.viewHeights`, north positive.
+	* Null when there is no such square.
+	*/
+	viewHeightsLatitude?: Value<"°"> | null;
+	/**
+	* The longitude of the middle of `VesselLanding.viewHeights`, east positive.
+	* Null when there is no such square.
+	*/
+	viewHeightsLongitude?: Value<"°"> | null;
 	/**
 	* Terminal velocity in m/s at the current altitude and configuration, from the
 	* measured aggregate drag force against local gravity. An estimate that

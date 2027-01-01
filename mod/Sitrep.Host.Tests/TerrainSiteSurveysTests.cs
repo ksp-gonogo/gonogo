@@ -74,6 +74,30 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void GivesTheGroundInTheCircleOfViewWhereTheSquareAboutTheSiteHoldsItCoarsely()
+        {
+            var site = Until(At(1)).Site;
+            Assert.Equal(LandingSiteGrid.Size * LandingSiteGrid.Size, site.ViewHeights!.Length);
+            Assert.Equal(LandingSiteGrid.Size, site.ViewHeightsSize);
+            Assert.True(site.ViewHeightsExtentMeters < site.SiteHeightsExtentMeters);
+            Assert.InRange(site.ViewHeightsLatitude!.Value, 0.99, 1.01);
+            Assert.InRange(site.ViewHeightsLongitude!.Value, 19.9, 20.1);
+        }
+
+        [Fact]
+        public void GivesNoSecondSquareLowOverTheSite()
+        {
+            var low = At(1);
+            low.FromLongitude = 20;
+            low.HeightAboveTerrain = 20;
+            low.SurfaceSpeed = 2;
+            var site = Until(low).Site;
+            Assert.NotNull(site.SiteHeights);
+            Assert.Null(site.ViewHeights);
+            Assert.Null(site.ViewHeightsSize);
+        }
+
+        [Fact]
         public void ReadsNothingForASecondCallInTheSameSlice()
         {
             _surveys.Handle(At(1));

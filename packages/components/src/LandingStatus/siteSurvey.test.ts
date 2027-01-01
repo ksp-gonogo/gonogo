@@ -58,6 +58,37 @@ describe("when the ground is read again", () => {
   });
 });
 
+describe("a reading with closer heights over the ground in view", () => {
+  // 600 m across on 24 heights, a quarter of the spacing about the site
+  const withView = {
+    asked,
+    site: {
+      ...held.site,
+      viewHeightsSize: value("count", 24),
+      viewHeightsExtentMeters: value("m", 600),
+    },
+  };
+
+  it("is read again sooner as the craft moves, and no sooner as the place does", () => {
+    const craft = { ...asked, fromLongitude: value("°", -0.995) };
+    expect(needsSurvey(held, craft)).toBe(false);
+    expect(needsSurvey(withView, craft)).toBe(true);
+    expect(
+      needsSurvey(withView, { ...asked, longitude: value("°", 0.005) }),
+    ).toBe(false);
+  });
+
+  it("is never kept longer for a view wider than the square about the site", () => {
+    const wide = {
+      asked,
+      site: { ...withView.site, viewHeightsExtentMeters: value("m", 9_600) },
+    };
+    expect(
+      needsSurvey(wide, { ...asked, fromLongitude: value("°", -0.98) }),
+    ).toBe(true);
+  });
+});
+
 describe("the ground a reading puts in place of the mod's", () => {
   const landing = {
     sampleSource: "sub-vessel",
@@ -70,6 +101,13 @@ describe("the ground a reading puts in place of the mod's", () => {
     expect(out.predictedTerrainElevation).toEqual(value("m", 50));
     expect(out.sampleSource).toBe("predicted");
     expect(out.timeToImpact).toEqual(value("s", 30));
+  });
+
+  it("drops the mod's own ground in view where the reading has none, since that is about another place", () => {
+    const viewed = { ...landing, viewHeights: [value("m", 1)] };
+    expect(
+      surveyedLanding(viewed, "vessel:a", held).viewHeights,
+    ).toBeUndefined();
   });
 
   it("leaves a craft the reading was not taken for, and a landing with no site", () => {

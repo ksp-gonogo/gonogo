@@ -41,9 +41,8 @@ import {
 /** Points along the touchdown ring and along the track. */
 const ZONE_STEPS = 72;
 const TRACK_STEPS = 80;
-/** Points along the line of ground under the track, and how far it runs either side of the site as a multiple of the survey's half width: past its corners. */
+/** Points along the line of ground under the track. */
 const SECTION_STEPS = 400;
-const SECTION_REACH = 1.5;
 /** The site mark's size beside a plain marker's. */
 const SITE_SCALE = 2.2;
 
@@ -66,6 +65,9 @@ const GROUND_FIGURES = [
   "siteHeights",
   "siteHeightsSize",
   "siteHeightsExtentMeters",
+  "viewHeights",
+  "viewHeightsSize",
+  "viewHeightsExtentMeters",
   "hasOcean",
   "bodyRadiusMeters",
   "zoneRadiusMeters",
@@ -305,9 +307,12 @@ function sectionLayers(scene: TouchdownScene, view: SideView): PlotLayer[] {
   const { field, seen } = scene;
   if (!field) return [];
   const runs: { visible: boolean; points: PlotPoint[] }[] = [];
+  // Out to the survey's furthest corner from the site, either way: past the end of whatever ground lies on the line.
+  const { x0, x1, y0, y1 } = field.bounds;
+  const reach = Math.hypot(Math.max(-x0, x1), Math.max(-y0, y1));
   let run: (typeof runs)[number] | undefined;
   for (let i = 0; i <= SECTION_STEPS; i++) {
-    const s = field.half * SECTION_REACH * ((2 * i) / SECTION_STEPS - 1);
+    const s = reach * ((2 * i) / SECTION_STEPS - 1);
     const x = view.along[0] * s;
     const y = view.along[1] * s;
     const z = field.at(x, y);

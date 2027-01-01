@@ -522,6 +522,11 @@ namespace Sitrep.Contract.Serialization
                         ["siteHeights"] = site.SiteHeights,
                         ["siteHeightsSize"] = site.SiteHeightsSize,
                         ["siteHeightsExtentMeters"] = site.SiteHeightsExtentMeters,
+                        ["viewHeights"] = site.ViewHeights,
+                        ["viewHeightsSize"] = site.ViewHeightsSize,
+                        ["viewHeightsExtentMeters"] = site.ViewHeightsExtentMeters,
+                        ["viewHeightsLatitude"] = site.ViewHeightsLatitude,
+                        ["viewHeightsLongitude"] = site.ViewHeightsLongitude,
                         ["groundTrackDistances"] = site.GroundTrackDistances,
                         ["groundTrackElevations"] = site.GroundTrackElevations,
                     });

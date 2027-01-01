@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sitrep.Contract;
 
 namespace Sitrep.Host
@@ -138,6 +139,8 @@ namespace Sitrep.Host
             private readonly SiteBody _body;
             private readonly double _halfExtent;
             private readonly LandingSiteGrid.Sweep _grid;
+            private LandingViewGrid.Patch? _viewSquare;
+            private LandingSiteGrid.Sweep? _view;
             private bool _aboutDone;
 
             public Survey(TerrainSiteRequest args, SiteBody body)
@@ -166,7 +169,7 @@ namespace Sitrep.Host
                         _args.Latitude, _args.Longitude, args.Latitude, args.Longitude, _body.Radius) <= near
                     && LandingGroundTrack.DistanceMeters(
                         _args.FromLatitude, _args.FromLongitude, args.FromLatitude, args.FromLongitude, _body.Radius)
-                        <= LandingSiteGrid.CellMeters(_halfExtent)
+                        <= LandingSiteGrid.CellMeters(Math.Min(_halfExtent, _viewSquare?.HalfExtent ?? _halfExtent))
                     && Math.Abs(half - _halfExtent) <= LandingSiteGrid.ExtentChangeFraction * _halfExtent;
             }
 
@@ -179,9 +182,54 @@ namespace Sitrep.Host
                     ReadStrip();
                     _aboutDone = true;
                 }
-                _grid.Advance(RowsPerSlice);
-                if (_grid.Heights is not { } heights) return false;
+                if (_grid.Heights is not { } heights)
+                {
+                    _grid.Advance(RowsPerSlice);
+                    if (_grid.Heights is not { } read) return false;
+                    return !PlaceView(read) && Finish(read);
+                }
+                _view!.Advance(RowsPerSlice);
+                if (_view.Heights is not { } seen) return false;
 
+                var square = _viewSquare!.Value;
+                var (latitude, longitude) = LandingTerrain.Offset(
+                    _body.Radius, _args.Latitude, _args.Longitude, square.MiddleEast, square.MiddleNorth);
+                Result.ViewHeights = seen;
+                Result.ViewHeightsSize = LandingSiteGrid.Size;
+                Result.ViewHeightsExtentMeters = 2 * square.HalfExtent;
+                Result.ViewHeightsLatitude = latitude;
+                Result.ViewHeightsLongitude = longitude;
+                return Finish(heights);
+            }
+
+            /// <summary>Sets up the square over the craft's circle of view, and says whether one is wanted.</summary>
+            private bool PlaceView(double[] heights)
+            {
+                var ground = _body.Surface(_args.FromLatitude, _args.FromLongitude);
+                var floor = _body.HasOcean ? 0.0 : double.NegativeInfinity;
+                var look = new LandingViewGrid.Look(
+                    LandingGroundTrack.DistanceMeters(
+                        _args.FromLatitude, _args.FromLongitude, _args.Latitude, _args.Longitude, _body.Radius),
+                    LandingGroundTrack.BearingDegrees(
+                        _args.FromLatitude, _args.FromLongitude, _args.Latitude, _args.Longitude),
+                    ground + _args.HeightAboveTerrain,
+                    _args.HeightAboveTerrain,
+                    _body.Surface(_args.Latitude, _args.Longitude),
+                    Math.Max(floor, Math.Min(ground, heights.Min())),
+                    _body.Radius);
+                if (!(LandingViewGrid.Seen(look) is { } seen)
+                    || !LandingViewGrid.Wanted(false, LandingViewGrid.Patch.Square(0, 0, _halfExtent), seen))
+                {
+                    return false;
+                }
+                var square = LandingViewGrid.Cover(seen);
+                _viewSquare = square;
+                _view = LandingViewGrid.Sweep(square, _args.Latitude, _args.Longitude, _body.Radius, _body.Floor);
+                return true;
+            }
+
+            private bool Finish(double[] heights)
+            {
                 Result.SiteHeights = heights;
                 Result.SiteHeightsSize = LandingSiteGrid.Size;
                 Result.SiteHeightsExtentMeters = 2 * _halfExtent;

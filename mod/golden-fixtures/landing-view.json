@@ -1,0 +1,80 @@
+{
+  "straight down": {
+    "driftMeters": 0,
+    "driftBearingDeg": 90,
+    "altitudeAsl": 1200,
+    "aglMeters": 1200,
+    "siteElevation": 0,
+    "bodyRadiusMeters": 200000,
+    "fov": 42.2222,
+    "west": -463.5,
+    "east": 463.5,
+    "south": -463.5,
+    "north": 463.5
+  },
+  "steep, high ground": {
+    "driftMeters": 400,
+    "driftBearingDeg": 210,
+    "altitudeAsl": 3900,
+    "aglMeters": 1100,
+    "siteElevation": 2800,
+    "bodyRadiusMeters": 200000,
+    "fov": 41.1538,
+    "west": -485.4,
+    "east": 419.6,
+    "south": -526.2,
+    "north": 412.2
+  },
+  "slanting north-east": {
+    "driftMeters": 5000,
+    "driftBearingDeg": 40,
+    "altitudeAsl": 5500,
+    "aglMeters": 5200,
+    "siteElevation": 300,
+    "bodyRadiusMeters": 600000,
+    "fov": 58.806,
+    "west": -3556.2,
+    "east": 9578.8,
+    "south": -3554.7,
+    "north": 10747.2
+  },
+  "craft over ground lower than the site": {
+    "driftMeters": 900,
+    "driftBearingDeg": 300,
+    "altitudeAsl": 1500,
+    "aglMeters": 1400,
+    "siteElevation": 250,
+    "bodyRadiusMeters": 200000,
+    "fov": 44.1379,
+    "west": -1021.5,
+    "east": 586.4,
+    "south": -582.5,
+    "north": 833.4
+  },
+  "small body": {
+    "driftMeters": 1500,
+    "driftBearingDeg": 130,
+    "altitudeAsl": 2500,
+    "aglMeters": 2500,
+    "siteElevation": 0,
+    "bodyRadiusMeters": 60000,
+    "fov": 51.25,
+    "west": -1268.8,
+    "east": 2172.1,
+    "south": -2033,
+    "north": 1276.9
+  },
+  "near the ground": {
+    "driftMeters": 12,
+    "driftBearingDeg": 180,
+    "altitudeAsl": 620,
+    "aglMeters": 20,
+    "siteElevation": 600,
+    "bodyRadiusMeters": 600000,
+    "fov": 20.6579,
+    "west": -4.3,
+    "east": 4.3,
+    "south": -5.6,
+    "north": 4.5
+  }
+}

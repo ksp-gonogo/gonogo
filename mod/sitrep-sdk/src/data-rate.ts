@@ -88,6 +88,7 @@ const SUPERSEDED_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
     "vessel.landing",
     [
       "siteHeights",
+      "viewHeights",
       "horizonAngles",
       "groundTrackDistances",
       "groundTrackElevations",
@@ -141,7 +142,7 @@ export function supersededPayload<Payload>(
  * repeat unchanged on every sample of a Topic sent ten times a second.
  */
 const SENT_ON_CHANGE: ReadonlyMap<string, readonly string[]> = new Map([
-  ["vessel.landing", ["siteHeights", "horizonAngles"]],
+  ["vessel.landing", ["siteHeights", "viewHeights", "horizonAngles"]],
 ]);
 
 /**

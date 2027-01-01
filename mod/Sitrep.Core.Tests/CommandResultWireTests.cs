@@ -78,6 +78,11 @@ namespace Sitrep.Core.Tests
                 TerrainElevation = 12.5,
                 Biome = "Shores",
                 SiteHeights = new[] { 1.0, 2.0 },
+                ViewHeights = new[] { 3.0, 4.0, 5.0 },
+                ViewHeightsSize = 24,
+                ViewHeightsExtentMeters = 900.5,
+                ViewHeightsLatitude = -1.5,
+                ViewHeightsLongitude = 30.25,
             }));
 
             var payload = result.GetProperty("payload");
@@ -86,6 +91,11 @@ namespace Sitrep.Core.Tests
             Assert.Equal("Shores", payload.GetProperty("biome").GetString());
             Assert.Equal(System.Text.Json.JsonValueKind.Null, payload.GetProperty("slopeAngle").ValueKind);
             Assert.Equal(2, payload.GetProperty("siteHeights").GetArrayLength());
+            Assert.Equal(3, payload.GetProperty("viewHeights").GetArrayLength());
+            Assert.Equal(24, payload.GetProperty("viewHeightsSize").GetInt32());
+            Assert.Equal(900.5, payload.GetProperty("viewHeightsExtentMeters").GetDouble());
+            Assert.Equal(-1.5, payload.GetProperty("viewHeightsLatitude").GetDouble());
+            Assert.Equal(30.25, payload.GetProperty("viewHeightsLongitude").GetDouble());
         }
 
         [Fact]

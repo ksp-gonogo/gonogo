@@ -57,21 +57,11 @@ export function buildVesselViewPlot(
   if (!siteWorthPlotting(inputs.hasAtmosphere, inputs.aglMeters)) return null;
   const scene = touchdownScene(inputs);
   if (!scene) return null;
-  const {
-    camera,
-    eye,
-    field,
-    siteGround,
-    fov,
-    skyline,
-    groundAt,
-    seen,
-    unhidden,
-  } = scene;
+  const { camera, eye, siteGround, fov, skyline, groundAt, seen, unhidden } =
+    scene;
 
   // A reference fixed to the ground, laid over it: as the craft moves it slides across the view, which the colours alone do not show.
-  const limit = field ? field.half : Math.max(1000, 4 * Math.abs(driftMeters));
-  const { around: footprint } = circleOnGround(scene, limit);
+  const { around: footprint } = circleOnGround(scene);
   const xs = footprint.map(([x]) => x);
   const ys = footprint.map(([, y]) => y);
   const reference = groundLattice(

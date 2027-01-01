@@ -3008,6 +3008,35 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void BuildLandingCarriesTheGridOverTheCirclesGroundAndWhereItLies()
+        {
+            var heights = new[] { 1.5, 2.5, 3.5, 4.5 };
+            var snapshot = SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid },
+                landing: new Dictionary<string, object?>
+                {
+                    ["outcome"] = "terrain-assessed",
+                    ["viewHeights"] = heights,
+                    ["viewHeightsSize"] = 2,
+                    ["viewHeightsExtentMeters"] = 90.0,
+                    ["viewHeightsLatitude"] = -3.25,
+                    ["viewHeightsLongitude"] = 41.5,
+                });
+
+            var landing = VesselViewProvider.BuildLanding(snapshot);
+
+            Assert.NotNull(landing);
+            Assert.Equal(heights, landing!.ViewHeights);
+            Assert.Null(landing.SiteHeights);
+            var wire = (IDictionary<string, object?>)VesselViewProvider.BuildLandingWire(snapshot)!;
+            Assert.Equal(heights, (double[])wire["viewHeights"]!);
+            Assert.Equal(2, wire["viewHeightsSize"]);
+            Assert.Equal(90.0, wire["viewHeightsExtentMeters"]);
+            Assert.Equal(-3.25, wire["viewHeightsLatitude"]);
+            Assert.Equal(41.5, wire["viewHeightsLongitude"]);
+        }
+
+        [Fact]
         public void BuildLandingCarriesTheHorizonProfile()
         {
             var angles = new double[LandingHorizon.AzimuthCount];

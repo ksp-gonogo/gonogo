@@ -4739,7 +4739,66 @@ namespace Gonogo.KSP
                 result["siteHeights"] = siteGridHeights;
                 result["siteHeightsSize"] = LandingSiteGrid.Size;
                 result["siteHeightsExtentMeters"] = 2 * siteGridHalfExtent;
+                SampleViewGrid(result, vessel, body, heightAboveTerrain, siteGridHeights, toSite, reads > 0);
             }
+        }
+
+        /// <summary>The grid of ground inside the craft's circle of view, kept between samples.</summary>
+        private static readonly LandingViewSampler landingView = new LandingViewSampler();
+
+        /// <summary>
+        /// Sample the ground inside the circle the craft looks through into
+        /// <c>viewHeights</c> and the four fields that place it, when the site's own grid
+        /// does not hold that ground finely enough (see <see cref="LandingViewGrid.Wanted"/>).
+        /// Its rows are read on samples the site's grid reads none on.
+        /// </summary>
+        private static void SampleViewGrid(
+            Dictionary<string, object?> result,
+            Vessel vessel,
+            CelestialBody body,
+            double heightAboveTerrain,
+            double[] siteHeights,
+            double toSite,
+            bool siteReading)
+        {
+            if (!(result["predictedLatitude"] is double lat) || !(result["predictedLongitude"] is double lon)
+                || !(result["predictedTerrainElevation"] is double elevation))
+            {
+                return;
+            }
+
+            var lowest = Math.Min(vessel.altitude - heightAboveTerrain, siteHeights.Min());
+            // The sea's surface is what is seen over an ocean, not the floor under it.
+            var floor = body.ocean ? 0.0 : double.NegativeInfinity;
+            var look = new LandingViewGrid.Look(
+                toSite,
+                LandingGroundTrack.BearingDegrees(vessel.latitude, vessel.longitude, lat, lon),
+                vessel.altitude,
+                heightAboveTerrain,
+                Math.Max(floor, elevation),
+                Math.Max(floor, lowest),
+                body.Radius);
+            var view = landingView.Sample(
+                vessel.id,
+                body,
+                RealSeconds(),
+                lat,
+                lon,
+                look,
+                siteGridHalfExtent,
+                siteReading,
+                (la, lo) => body.TerrainAltitude(la, lo, allowNegative: true),
+                out var reads);
+            SampleTiming.Count("landing.view.reads", reads);
+            if (view == null)
+            {
+                return;
+            }
+            result["viewHeights"] = view.Heights;
+            result["viewHeightsSize"] = LandingSiteGrid.Size;
+            result["viewHeightsExtentMeters"] = view.ExtentMeters;
+            result["viewHeightsLatitude"] = view.Latitude;
+            result["viewHeightsLongitude"] = view.Longitude;
         }
 
         /// <summary>The skyline of the craft last sampled, read on over the frames between samples by <see cref="ReadLandingSkylineOn"/>.</summary>

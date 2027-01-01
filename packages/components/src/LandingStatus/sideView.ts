@@ -5,7 +5,6 @@
 
 import type { PlotPoint } from "@ksp-gonogo/sitrep-sdk";
 import {
-  acrossSquare,
   cellCentre,
   circleOnGround,
   type DotFrame,
@@ -43,8 +42,6 @@ const HEADROOM = 0.14;
 const FOOTROOM = 0.1;
 /** The nearest a point is taken to be, as a share of the stand-off, so one behind the viewpoint does not turn over. */
 const NEAREST = 0.05;
-/** The share of the surveyed ground the craft's view is followed out to: the grid's last half cell carries no height. */
-const SURVEY_REACH = 0.98;
 /** How far a sight line moves at the least each step, as a share of a survey cell. */
 const LEAST_STEP = 0.12;
 
@@ -106,10 +103,7 @@ export function sideView(
     };
   };
 
-  const { around: footprint, edge } = circleOnGround(
-    scene,
-    field.half * SURVEY_REACH,
-  );
+  const { around: footprint, edge } = circleOnGround(scene);
   const frame = frameAbout([
     { x: 0, y: 0 },
     project([0, 0, siteGround]),
@@ -164,8 +158,8 @@ export function sideView(
   });
 
   /* Ground a little in front of the point is the point's own slope, not something standing before it. */
-  const slack = Math.max(field.half / 24, span * 0.03);
   const clear = (p: Vec3) => {
+    const slack = Math.max(field.cellAt(p[0], p[1]) / 2, span * 0.03);
     const at = project(p);
     const met = hit(at.x, at.y + span * 0.006);
     if (!met) return true;
@@ -217,10 +211,10 @@ function groundMet(
   shown: (p: Vec3) => boolean,
 ): Vec3 | null {
   const level = Math.hypot(way[0], way[1]);
-  const inside = acrossSquare(from, way, field.half);
+  const inside = field.across(from, way);
   if (!inside || level === 0) return null;
   const closing = field.steepest * level - way[2];
-  const least = (LEAST_STEP * field.half) / 12 / level;
+  const least = (LEAST_STEP * field.cell) / level;
   const gap = (t: number) => {
     const g = field.at(from[0] + way[0] * t, from[1] + way[1] * t);
     return g == null ? null : from[2] + way[2] * t - g;
@@ -230,6 +224,7 @@ function groundMet(
   while (t <= inside[1]) {
     const over = gap(t);
     if (over == null) {
+      above = null;
       t += least;
       continue;
     }

@@ -2417,7 +2417,12 @@
       "siteHeightsSize": "count",
       "slopeAngle": "°",
       "slopeHeading": "°",
-      "terrainElevation": "m"
+      "terrainElevation": "m",
+      "viewHeights": "m",
+      "viewHeightsExtentMeters": "m",
+      "viewHeightsLatitude": "°",
+      "viewHeightsLongitude": "°",
+      "viewHeightsSize": "count"
     },
     "TerrainSiteRequest": {
       "asker": "text",
@@ -2631,7 +2636,12 @@
       "touchdownLimitUnderParachutes": "m/s",
       "touchdownSinkLimit": "m/s",
       "touchdownSinkSpeed": "m/s",
-      "upwardThrustToWeight": "1"
+      "upwardThrustToWeight": "1",
+      "viewHeights": "m",
+      "viewHeightsExtentMeters": "m",
+      "viewHeightsLatitude": "°",
+      "viewHeightsLongitude": "°",
+      "viewHeightsSize": "count"
     },
     "VesselLight": {
       "basis": "enum",
@@ -3463,7 +3473,12 @@
       "touchdownLimitUnderParachutes": "m/s",
       "touchdownSinkLimit": "m/s",
       "touchdownSinkSpeed": "m/s",
-      "upwardThrustToWeight": "1"
+      "upwardThrustToWeight": "1",
+      "viewHeights": "m",
+      "viewHeightsExtentMeters": "m",
+      "viewHeightsLatitude": "°",
+      "viewHeightsLongitude": "°",
+      "viewHeightsSize": "count"
     },
     "vessel.light": {
       "basis": "enum",

@@ -168,6 +168,45 @@ public class VesselLanding
     [SitrepUnit(Units.Metres)]
     public double? SiteHeightsExtentMeters { get; set; }
 
+    /// <summary>A second square of terrain elevations in metres, over the ground
+    /// inside the circle the vessel looks through: <see cref="ViewHeightsSize"/> by
+    /// <see cref="ViewHeightsSize"/> values, in the same row order as
+    /// <see cref="SiteHeights"/> and to a tenth of a metre, read from the body's
+    /// terrain model (ocean floor reads negative). It is centred on
+    /// <see cref="ViewHeightsLatitude"/> and <see cref="ViewHeightsLongitude"/>, and
+    /// it may be a second old. Null when <see cref="SiteHeights"/> holds all of that ground finely
+    /// enough. Either square may have its values closer together, so where the two
+    /// overlap the one with the smaller spacing shows the ground better.
+    /// <internal>
+    /// The site's own grid is centred on the site, so on a shallow approach the far
+    /// side of the circle lies past its edge, and near the horizon its points are
+    /// several times further apart than those of one fitted to the circle.
+    /// LandingViewGrid says when this one is wanted.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Metres)]
+    public double[]? ViewHeights { get; set; }
+
+    /// <summary>The number of values along each side of <see cref="ViewHeights"/>.
+    /// Null when there is no such square.</summary>
+    [SitrepUnit(Units.Count)]
+    public int? ViewHeightsSize { get; set; }
+
+    /// <summary>The full width in metres that <see cref="ViewHeights"/> spans.
+    /// Null when there is no such square.</summary>
+    [SitrepUnit(Units.Metres)]
+    public double? ViewHeightsExtentMeters { get; set; }
+
+    /// <summary>The latitude of the middle of <see cref="ViewHeights"/>, north
+    /// positive. Null when there is no such square.</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double? ViewHeightsLatitude { get; set; }
+
+    /// <summary>The longitude of the middle of <see cref="ViewHeights"/>, east
+    /// positive. Null when there is no such square.</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double? ViewHeightsLongitude { get; set; }
+
     // The atmospheric fields below come from one instantaneous terminal-velocity model over the same measured drag, so they are present or absent together.
 
     /// <summary>Terminal velocity in m/s at the current altitude and

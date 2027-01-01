@@ -201,7 +201,7 @@ namespace Sitrep.Host
         public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> FieldsSentOnChange =
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
             {
-                [LandingTopic] = new[] { "siteHeights", "horizonAngles" },
+                [LandingTopic] = new[] { "siteHeights", "viewHeights", "horizonAngles" },
             };
 
 
@@ -1391,6 +1391,11 @@ namespace Sitrep.Host
                 SiteHeights = GetDoubleArray(landing, "siteHeights"),
                 SiteHeightsSize = GetInt(landing, "siteHeightsSize"),
                 SiteHeightsExtentMeters = GetDouble(landing, "siteHeightsExtentMeters"),
+                ViewHeights = GetDoubleArray(landing, "viewHeights"),
+                ViewHeightsSize = GetInt(landing, "viewHeightsSize"),
+                ViewHeightsExtentMeters = GetDouble(landing, "viewHeightsExtentMeters"),
+                ViewHeightsLatitude = GetDouble(landing, "viewHeightsLatitude"),
+                ViewHeightsLongitude = GetDouble(landing, "viewHeightsLongitude"),
                 HorizonAngles = GetDoubleArray(landing, "horizonAngles"),
                 TerminalVelocity = GetDouble(landing, "terminalVelocity"),
                 ProjectedTouchdownSpeed = GetDouble(landing, "projectedTouchdownSpeed"),
@@ -2391,6 +2396,11 @@ namespace Sitrep.Host
             ["siteHeights"] = landing.SiteHeights,
             ["siteHeightsSize"] = landing.SiteHeightsSize,
             ["siteHeightsExtentMeters"] = landing.SiteHeightsExtentMeters,
+            ["viewHeights"] = landing.ViewHeights,
+            ["viewHeightsSize"] = landing.ViewHeightsSize,
+            ["viewHeightsExtentMeters"] = landing.ViewHeightsExtentMeters,
+            ["viewHeightsLatitude"] = landing.ViewHeightsLatitude,
+            ["viewHeightsLongitude"] = landing.ViewHeightsLongitude,
             ["horizonAngles"] = landing.HorizonAngles,
             ["terminalVelocity"] = landing.TerminalVelocity,
             ["projectedTouchdownSpeed"] = landing.ProjectedTouchdownSpeed,

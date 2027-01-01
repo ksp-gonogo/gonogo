@@ -201,6 +201,7 @@ describe("a frame that leaves fields out as unchanged", () => {
   it("names the terrain grid and skyline as the fields vessel.landing sends on change", () => {
     expect(fieldsSentOnChange("vessel.landing")).toEqual([
       "siteHeights",
+      "viewHeights",
       "horizonAngles",
     ]);
     expect(fieldsSentOnChange("vessel.flight")).toEqual([]);

@@ -110,10 +110,16 @@ export function bodyCurve(
 
 const FLAT = bodyCurve([0, 0], null);
 
-/** The mod's grid of terrain heights, as a surface that can be read anywhere inside it. */
+/** The mod's terrain heights, as a surface that can be read anywhere a grid holds them: one grid, or two that overlap. */
 export interface HeightField {
-  /** Half the grid's width, metres. */
-  half: number;
+  /** The rectangle that holds all of it, metres east and north of the site. */
+  bounds: DotFrame;
+  /** The spacing of the closest heights, metres. */
+  cell: number;
+  /** The spacing of the heights about a point, metres. */
+  cellAt(x: number, y: number): number;
+  /** Where a line enters the first grid it crosses and leaves the last, as multiples of `way`, or null when it misses them all. */
+  across(from: Vec3, way: Vec3): [number, number] | null;
   /** Where the ground at a point lies, up from the craft's level of zero elevation, bilinear, or null outside the grid. */
   at(x: number, y: number): number | null;
   /** The ground's elevation at a point, whatever the body's curve does to where it lies, or null outside the grid. */
@@ -129,7 +135,7 @@ export interface HeightField {
 }
 
 /**
- * The grid as a height field: `size` by `size` values row by row, the northern row first, covering `extentMeters` centred on the site. Over open water `flatSea` holds the ground at the surface, which is what is seen.
+ * The grid as a height field: `size` by `size` values row by row, the northern row first, covering `extentMeters` centred on `middle`, metres east and north of the site. Over open water `flatSea` holds the ground at the surface, which is what is seen.
  */
 export function heightField(
   heights: readonly number[],
@@ -137,6 +143,7 @@ export function heightField(
   extentMeters: number,
   flatSea: boolean,
   curve: BodyCurve = FLAT,
+  middle: readonly [number, number] = [0, 0],
 ): HeightField | null {
   if (size < 2 || heights.length < size * size) return null;
   if (!Number.isFinite(extentMeters) || extentMeters <= 0) return null;
@@ -157,11 +164,20 @@ export function heightField(
   }
   const lowest = Math.min(...grid);
   const furthest = Math.hypot(
-    half + Math.abs(curve.centre[0]),
-    half + Math.abs(curve.centre[1]),
+    half + Math.abs(curve.centre[0] - middle[0]),
+    half + Math.abs(curve.centre[1] - middle[1]),
   );
+  const bounds = {
+    x0: middle[0] - half,
+    x1: middle[0] + half,
+    y0: middle[1] - half,
+    y1: middle[1] + half,
+  };
   return {
-    half,
+    bounds,
+    cell,
+    cellAt: () => cell,
+    across: (from, way) => acrossRectangle(from, way, bounds),
     steepest:
       Math.hypot(east, north) / cell + 2 * curve.perSquareMetre * furthest,
     lowest,
@@ -172,8 +188,8 @@ export function heightField(
       return elevation == null ? null : elevation - curve.fallAt(x, y);
     },
     elevationAt(x, y) {
-      const fc = (x + half) / cell - 0.5;
-      const fr = (half - y) / cell - 0.5;
+      const fc = (x - bounds.x0) / cell - 0.5;
+      const fr = (bounds.y1 - y) / cell - 0.5;
       if (fc < 0 || fr < 0 || fc > size - 1 || fr > size - 1) return null;
       const c0 = Math.floor(fc);
       const r0 = Math.floor(fr);
@@ -187,6 +203,33 @@ export function heightField(
         (grid[lower + c0] * (1 - tc) + grid[lower + c1] * tc) * tr
       );
     },
+  };
+}
+
+/** Two grids as one surface: the one with the closer heights is read wherever it holds a point, and the other everywhere else. */
+export function joinedField(a: HeightField, b: HeightField): HeightField {
+  const [fine, wide] = a.cell <= b.cell ? [a, b] : [b, a];
+  return {
+    bounds: {
+      x0: Math.min(wide.bounds.x0, fine.bounds.x0),
+      x1: Math.max(wide.bounds.x1, fine.bounds.x1),
+      y0: Math.min(wide.bounds.y0, fine.bounds.y0),
+      y1: Math.max(wide.bounds.y1, fine.bounds.y1),
+    },
+    cell: Math.min(wide.cell, fine.cell),
+    cellAt: (x, y) => (fine.at(x, y) == null ? wide : fine).cell,
+    across(from, way) {
+      const one = wide.across(from, way);
+      const other = fine.across(from, way);
+      if (!one || !other) return one ?? other;
+      return [Math.min(one[0], other[0]), Math.max(one[1], other[1])];
+    },
+    at: (x, y) => fine.at(x, y) ?? wide.at(x, y),
+    elevationAt: (x, y) => fine.elevationAt(x, y) ?? wide.elevationAt(x, y),
+    lowest: Math.min(wide.lowest, fine.lowest),
+    min: Math.min(wide.min, fine.min),
+    max: Math.max(wide.max, fine.max),
+    steepest: Math.max(wide.steepest, fine.steepest),
   };
 }
 
@@ -345,21 +388,24 @@ export function renderTerrain(
   return veil.includes(VEIL_NONE) ? { size, values, veil } : null;
 }
 
-/** Where a line enters and leaves the square of half width `half` about the site, as multiples of `way`, or null when it misses it. */
-export function acrossSquare(
+/** Where a line enters and leaves a rectangle of ground, as multiples of `way`, or null when it misses it. */
+export function acrossRectangle(
   from: Vec3,
   way: Vec3,
-  half: number,
+  { x0, x1, y0, y1 }: Readonly<DotFrame>,
 ): [number, number] | null {
   let enters = 0;
   let leaves = Infinity;
-  for (const axis of [0, 1] as const) {
+  for (const [axis, low, high] of [
+    [0, x0, x1],
+    [1, y0, y1],
+  ] as const) {
     if (way[axis] === 0) {
-      if (Math.abs(from[axis]) > half) return null;
+      if (from[axis] < low || from[axis] > high) return null;
       continue;
     }
-    const a = (-half - from[axis]) / way[axis];
-    const b = (half - from[axis]) / way[axis];
+    const a = (low - from[axis]) / way[axis];
+    const b = (high - from[axis]) / way[axis];
     enters = Math.max(enters, Math.min(a, b));
     leaves = Math.min(leaves, Math.max(a, b));
   }
@@ -368,14 +414,14 @@ export function acrossSquare(
 
 /** The first surveyed ground along a ray from the eye, or null if it meets none. The cut edge of the survey is not a surface, so a ray that comes in under it meets nothing there. */
 function marchGround(eye: Vec3, d: Vec3, field: HeightField): Vec3 | null {
-  const inside = acrossSquare(eye, d, field.half);
+  const inside = field.across(eye, d);
   if (!inside) return null;
-  const cell = (2 * field.half) / 24;
+  const { cell } = field;
   const over = (t: number) => {
     const g = field.at(eye[0] + d[0] * t, eye[1] + d[1] * t);
     return g == null ? null : eye[2] + d[2] * t - g;
   };
-  // A ray straight down never leaves the square: it ends under the lowest ground.
+  // A ray straight down never leaves the survey: it ends under the lowest ground.
   const end =
     d[2] < 0
       ? Math.min(inside[1], (eye[2] - field.min) / -d[2] + cell)
@@ -383,7 +429,10 @@ function marchGround(eye: Vec3, d: Vec3, field: HeightField): Vec3 | null {
   let above: number | null = null;
   for (let t = inside[0]; t <= end; t += Math.max(cell / 3, t * 0.01, 1)) {
     const gap = over(t);
-    if (gap == null) continue;
+    if (gap == null) {
+      above = null;
+      continue;
+    }
     if (gap > 0) {
       // A ray climbing clear of the highest ground never meets it.
       if (d[2] >= 0 && eye[2] + d[2] * t > field.max) return null;
@@ -436,6 +485,15 @@ export interface SceneInputs {
   siteHeightsSize?: number | null;
   /** Ground width the whole grid spans, metres. */
   siteHeightsExtentMeters?: number | null;
+  /** Terrain elevations over the ground inside the circle the craft looks through, laid out as `siteHeights` is, where the mod sends them. */
+  viewHeights?: readonly number[] | null;
+  /** The N of that NxN grid. */
+  viewHeightsSize?: number | null;
+  /** Ground width that grid spans, metres. */
+  viewHeightsExtentMeters?: number | null;
+  /** The middle of that grid, metres east and north of the predicted site. */
+  viewHeightsEastMeters?: number | null;
+  viewHeightsNorthMeters?: number | null;
   /** The skyline the vessel sees: its highest terrain angle at each of evenly spaced bearings from north. */
   horizonAngles?: readonly number[] | null;
   /** Whether the ground is held at the sea's surface, which is what is seen over an ocean. */
@@ -464,6 +522,8 @@ export interface TouchdownScene {
   seen(p: Vec3): boolean;
   /** The first ground a line of sight from the camera meets, or null for the sky, ground past the horizon and ground not surveyed. */
   meets(way: Vec3): Vec3 | null;
+  /** Where a line of sight from the camera leaves the ground that is known, as a multiple of `way`, or null when it crosses none. */
+  leaves(way: Vec3): number | null;
   /** Whether nothing stands between the craft and a point, in its circle or out of it: how a mark on the ground is drawn. */
   unhidden(p: Vec3): boolean;
 }
@@ -487,6 +547,46 @@ export function craftFrom(
   ];
 }
 
+/** The ground the mod sent: the grid about the site, joined with the one over the circle's ground where there is one. */
+function surveyed(
+  i: Readonly<SceneInputs>,
+  curve: BodyCurve,
+): HeightField | null {
+  const flatSea = i.hasOcean === true;
+  const site =
+    i.siteHeights != null &&
+    i.siteHeightsSize != null &&
+    i.siteHeightsExtentMeters != null
+      ? heightField(
+          i.siteHeights,
+          i.siteHeightsSize,
+          i.siteHeightsExtentMeters,
+          flatSea,
+          curve,
+        )
+      : null;
+  const view =
+    i.viewHeights != null &&
+    i.viewHeightsSize != null &&
+    i.viewHeightsExtentMeters != null &&
+    i.viewHeightsEastMeters != null &&
+    i.viewHeightsNorthMeters != null
+      ? heightField(
+          i.viewHeights,
+          i.viewHeightsSize,
+          i.viewHeightsExtentMeters,
+          flatSea,
+          curve,
+          [i.viewHeightsEastMeters, i.viewHeightsNorthMeters],
+        )
+      : null;
+  return site && view ? joinedField(site, view) : (site ?? view);
+}
+
+/** How far level ground is followed from the site where none was surveyed, metres: as a multiple of the craft's distance, and at the least. */
+const LEVEL_REACH_DRIFTS = 4;
+const LEAST_LEVEL_REACH_M = 1000;
+
 /** The scene, or null without a site to look at or a height to look from. */
 export function touchdownScene(
   i: Readonly<SceneInputs>,
@@ -503,18 +603,7 @@ export function touchdownScene(
   const height = Math.max(0, i.aglMeters ?? 0);
   const [craftEast, craftNorth] = craftFrom(driftMeters, driftBearingDeg, 0);
   const curve = bodyCurve([craftEast, craftNorth], i.bodyRadiusMeters);
-  const field =
-    i.siteHeights != null &&
-    i.siteHeightsSize != null &&
-    i.siteHeightsExtentMeters != null
-      ? heightField(
-          i.siteHeights,
-          i.siteHeightsSize,
-          i.siteHeightsExtentMeters,
-          i.hasOcean === true,
-          curve,
-        )
-      : null;
+  const field = surveyed(i, curve);
   const siteElevation =
     field?.elevationAt(0, 0) ??
     (i.hasOcean === true
@@ -547,6 +636,11 @@ export function touchdownScene(
     clearOfBody(lens, way, reach, level, curve);
   const unhidden = (p: Vec3) =>
     clear(sub(p, lens), 1) && groundPointVisible(lens, p, field);
+  const reach = Math.max(
+    LEAST_LEVEL_REACH_M,
+    LEVEL_REACH_DRIFTS * Math.abs(driftMeters),
+  );
+  const open = { x0: -reach, x1: reach, y0: -reach, y1: reach };
   return {
     eye,
     camera,
@@ -566,9 +660,16 @@ export function touchdownScene(
         ? marchGround(lens, way, field)
         : meetLevel(lens, way, level, curve);
       if (!met) return null;
-      const reach = Math.hypot(...sub(met, lens)) / Math.hypot(...way);
-      return clear(way, reach) ? met : null;
+      if (!field && Math.max(Math.abs(met[0]), Math.abs(met[1])) > reach) {
+        return null;
+      }
+      const length = Math.hypot(...sub(met, lens)) / Math.hypot(...way);
+      return clear(way, length) ? met : null;
     },
+    leaves: (way) =>
+      (field
+        ? field.across(lens, way)
+        : acrossRectangle(lens, way, open))?.[1] ?? null,
     unhidden,
     seen(p) {
       const at = camera.project(p);
@@ -590,30 +691,27 @@ const EDGE_STRETCH = 1 / 24;
 
 /** Where the circle the craft looks through falls on the ground, east and north of the site. */
 export interface CircleOnGround {
-  /** The ground each ray round the circle meets, one after another; a ray that meets none ends where it leaves the square it is followed in, so a picture framed about these moves smoothly as the horizon comes into view. */
+  /** The ground each ray round the circle meets, one after another; a ray that meets none ends where it leaves the ground that is known, so a picture framed about these moves smoothly as the horizon comes into view. */
   around: [number, number][];
   /** The edge itself: an unbroken run of ground for each stretch of the circle that falls on any, closed when it is whole. It breaks where a ridge cuts the view off and where the circle looks at the sky or past the survey. */
   edge: [number, number][][];
 }
 
-/** The circle followed along its rays to the ground. Rays are followed within `limit` of the site, since beyond the survey nothing is known; with no survey the ground is level. */
+/** The circle followed along its rays to the ground. Beyond the survey nothing is known; with no survey the ground is level. */
 export function circleOnGround(
   scene: Readonly<TouchdownScene>,
-  limit: number,
 ): CircleOnGround {
   const { camera } = scene;
   const { eye } = camera;
-  const meets = (turn: number): Vec3 | null => {
+  const ray = (turn: number) => {
     const a = turn * 2 * Math.PI;
-    const p = scene.meets(camera.ray(Math.cos(a), Math.sin(a)));
-    return p && Math.max(Math.abs(p[0]), Math.abs(p[1])) <= limit ? p : null;
+    return camera.ray(Math.cos(a), Math.sin(a));
   };
+  const meets = (turn: number) => scene.meets(ray(turn));
   const leaves = (turn: number): [number, number] => {
-    const a = turn * 2 * Math.PI;
-    const d = camera.ray(Math.cos(a), Math.sin(a));
-    const t = acrossSquare(eye, d, limit)?.[1] ?? 0;
-    const held = (v: number) => Math.max(-limit, Math.min(limit, v));
-    return [held(eye[0] + d[0] * t), held(eye[1] + d[1] * t)];
+    const d = ray(turn);
+    const t = scene.leaves(d) ?? 0;
+    return [eye[0] + d[0] * t, eye[1] + d[1] * t];
   };
   const turns = Array.from({ length: EDGE_RAYS + 1 }, (_, i) => i / EDGE_RAYS);
   const hits = turns.map((turn) => meets(turn % 1));
