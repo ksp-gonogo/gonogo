@@ -11,21 +11,29 @@ import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { drawnFrom, lastValue } from "../shared/drawnFrom";
 import { parentBodyFromTopics } from "../shared/streamBody";
 import { burnEffect } from "./burnEffect";
+import {
+  burnFlame,
+  descentCaptions,
+  descentDescription,
+  restOffsetPx,
+  VELOCITY_LOOKAHEAD_S,
+  VELOCITY_MAX_SHARE,
+  VESSEL_REST_PX,
+} from "./craftMarks";
 import { alongTrack, crashImpactOf } from "./crashImpact";
 import { greatCircle } from "./geo";
 import { elevationAt, groundPoints } from "./groundStrip";
 import { surfaceGravityOf, surfaceMeters } from "./seaSurface";
+import { sideViewBuilder } from "./sideViewPlot";
 import { siteWorthPlotting } from "./siteGate";
 import { surveyedLanding } from "./siteSurvey";
+import { touchdownInputsOf } from "./touchdownInputs";
 
 /**
  * The terrain cross-section as a contributed plot, in real metres both ways: a side-on slice of the ground along the predicted track, from beneath the vessel past the predicted touchdown, with the vessel above it and its velocity drawn as where it will be in ten seconds.
  *
  * The ground is the strip the mod samples along that track (`groundTrackDistances` and `groundTrackElevations`), so the window can hold the craft and the site together at any height. With the vessel kilometres up a small relief reads flat, because relative to the vessel it is; the top-down reticle carries the site's own character.
  */
-/** How far ahead the velocity vector is drawn, seconds: where the vessel will be, unpowered, if nothing changes. */
-const VELOCITY_LOOKAHEAD_S = 10;
-
 /** How far up the frame the craft may stand at most, as a fraction of its height: the top fifth is left to the corner readouts, so the craft is never under them. */
 const CRAFT_CEILING = 0.8;
 
@@ -47,24 +55,8 @@ const MAX_EXAGGERATION = 6;
 const EXAGGERATION_QUIET = 1.05;
 /** Samples taken across the window to find the ground's average within it. */
 const MEAN_SAMPLES = 32;
-/** The vessel mark's radius in pixels, which it is raised by when it rests on the ground. */
-const VESSEL_REST_PX = 5;
-/** How far above the ground, as a fraction of the frame's height, the mark stops being raised: about the mark's own size. */
-const REST_FRACTION = 0.03;
 /** Samples taken along the velocity line to find where it meets the ground. */
 const VELOCITY_SAMPLES = 64;
-/** The longest the velocity line is drawn, as a share of the frame; a faster craft's line approaches it and never passes it. */
-const VELOCITY_MAX_SHARE = 0.5;
-/** The flame's least length, as a share of the frame: a gentle burn is still a stub. */
-const FLAME_MIN_SHARE = 0.015;
-/** The flame's greatest length, as a share of the frame: twice the vessel icon's diameter, the icon being about 4.5% of the frame. */
-const FLAME_MAX_SHARE = 0.09;
-/** The speed a burn adds in ten seconds, m/s, at which the flame is about two thirds grown. */
-const FLAME_KNEE_MPS = 30;
-/** The flame's greatest half width, as a multiple of its length. */
-const FLAME_WIDTH_SHARE = 0.3;
-/** The vessel icon's radius as a share of the frame: the flame starts at the icon's edge, so none of it is under the mark. */
-const ICON_RADIUS_SHARE = 0.0225;
 /** The bearing the strip is cut along when the craft is over the site and there is no direction to it; the mod does the same. */
 const DUE_EAST_DEG = 90;
 
@@ -140,10 +132,6 @@ export interface CrossSectionInputs {
 
 /** How far above the still surface a side view's water reaches, as a share of the frame's height, so the crests are not cut off. */
 const WATER_HEADROOM = 0.03;
-
-function fmtSpeed(v: number): string {
-  return writeQuantity(value("m/s", v), { decimals: 0 });
-}
 
 /** The ground's average elevation between two window positions, from evenly spread samples of the strip; `fallback` when the window holds none of it. */
 function meanElevation(
@@ -243,7 +231,7 @@ export function buildCrossSectionPlot(
   const heightSpan = span / stretched < EXAGGERATION_QUIET ? span : stretched;
   const exaggeration = span / heightSpan;
   const floor = groundMean - lift * heightSpan;
-  const restTaper = Math.max(0, 1 - aglMeters / heightSpan / REST_FRACTION);
+  const offsetPx = restOffsetPx(aglMeters, heightSpan);
   const xLo = centre - span / 2;
   const xHi = centre + span / 2;
 
@@ -437,8 +425,7 @@ export function buildCrossSectionPlot(
             at: { x: vesselX, y: vesselY },
             shape: "vessel" as const,
             markState: inputs.vesselMarkState ?? "current",
-            // Within a few pixels of the ground the mark is raised by its own radius, so a craft at the surface rests on it rather than half in it.
-            ...(restTaper > 0 ? { offsetPx: -VESSEL_REST_PX * restTaper } : {}),
+            ...(offsetPx === 0 ? {} : { offsetPx }),
             tone: "go" as const,
             description: `vessel ${writeQuantity(value("m", aglMeters), {
               decimals: 0,
@@ -500,59 +487,14 @@ export function buildCrossSectionPlot(
     return reach > 1e-6 ? at(reach) : null;
   };
 
-  /*
-   * The burn lit now, as a flame: it points the way the engine must fire, opposite to the burn's effect on the craft, and is short, a flame and not an arrow.
-   * Its length is a share of the frame (the vessel icon is a fixed size, so a share of the frame stands for it), saturating with the burn so a hard one is no longer than twice the icon and a gentle one is still a stub.
-   * Its direction is mapped to the screen the way the velocity line is, so a purely retrograde burn's flame runs along that line.
-   */
-  const burn = impact == null ? inputs.burnAccel : null;
-  if (burn != null && (burn.up !== 0 || burn.along !== 0)) {
-    const effect = Math.hypot(burn.up, burn.along);
-    const gained = effect * VELOCITY_LOOKAHEAD_S;
-    const reach =
-      FLAME_MIN_SHARE +
-      (FLAME_MAX_SHARE - FLAME_MIN_SHARE) *
-        (1 - Math.exp(-gained / FLAME_KNEE_MPS));
-    // The way the engine fires, opposite to the burn's effect, mapped to the screen as the velocity line is, so a retrograde burn's flame runs exactly along that line.
-    const fireX = -burn.along / span;
-    const fireY = -burn.up / heightSpan;
-    const fire = Math.hypot(fireX, fireY);
-    const sx = fireX / fire;
-    const sy = fireY / fire;
-    // A point on the flame, `along` the way it fires and `across` it, in shares of the frame, as data.
-    const at = (alongShare: number, acrossShare: number) => ({
-      x:
-        vesselX +
-        (sx * (alongShare + ICON_RADIUS_SHARE) - sy * acrossShare) * span,
-      y:
-        vesselY +
-        (sy * (alongShare + ICON_RADIUS_SHARE) + sx * acrossShare) * heightSpan,
-    });
-    const half = FLAME_WIDTH_SHARE * reach;
-    layers.push({
-      kind: "region",
-      id: "burn",
-      side: "between",
-      // One edge each way from the craft to the tip, swelling and then closing to a point.
-      boundary: [
-        at(0, half * 0.6),
-        at(reach * 0.3, half),
-        at(reach * 0.7, half * 0.55),
-        at(reach, 0),
-      ],
-      boundaryHigh: [
-        at(0, -half * 0.6),
-        at(reach * 0.3, -half),
-        at(reach * 0.7, -half * 0.55),
-        at(reach, 0),
-      ],
-      tone: "warn",
-      opacity: 0.95,
-      description: `the burn lit now adds ${fmtSpeed(gained)} to the speed over ${writeQuantity(
-        value("s", VELOCITY_LOOKAHEAD_S),
-      )}; the engine fires the opposite way`,
-    });
-  }
+  const flame = impact == null ? inputs.burnAccel : null;
+  const burn = burnFlame(
+    flame,
+    flame,
+    { x: vesselX, y: vesselY },
+    { x: span, y: heightSpan },
+  );
+  if (burn) layers.push(burn);
 
   // A ten-second projection, drawn only when there is motion and ended where it meets the ground, so a stationary vessel gets no zero-length mark and a craft heading into the ground gets no line through it.
   const vDown = verticalSpeed != null && verticalSpeed > 0 ? verticalSpeed : 0;
@@ -575,30 +517,12 @@ export function buildCrossSectionPlot(
         points: [{ x: vesselX, y: vesselY }, end],
         tone: "go",
         weight: 1.6,
-        description: `descending ${fmtSpeed(vDown)}, ground speed ${fmtSpeed(
-          vHor,
-        )}, projected ${writeQuantity(value("s", VELOCITY_LOOKAHEAD_S))} ahead`,
+        description: descentDescription(vDown, vHor),
       });
     }
   }
 
-  // The two speeds sit inside the frame corners: there is no axis to read them off.
-  if (vDown > 0 || vHor > 0) {
-    layers.push({
-      kind: "caption",
-      id: "descent-rate",
-      anchor: "top-left",
-      text: `↓ ${fmtSpeed(vDown)}`,
-      tone: "go",
-    });
-    layers.push({
-      kind: "caption",
-      id: "ground-speed",
-      anchor: "top-right",
-      text: `→ ${fmtSpeed(vHor)}`,
-      tone: "go",
-    });
-  }
+  layers.push(...descentCaptions(vDown, vHor));
 
   if (exaggeration > EXAGGERATION_QUIET) {
     layers.push({
@@ -700,6 +624,11 @@ const BURN_STATE = CORE_UPLINK_CLIENT.registerProcessor({
   compute: ([propulsion, attitude]) => currentBurnState(propulsion, attitude),
 });
 
+const buildSideView = sideViewBuilder();
+
+/*
+ * The descent from the side: the side view wherever the ground about the site was surveyed, and the cross-section where it was not, over the sea and after a crash.
+ */
 CORE_UPLINK_CLIENT.registerContribution({
   id: "cross-section",
   contributes: "plots",
@@ -709,6 +638,7 @@ CORE_UPLINK_CLIENT.registerContribution({
     "vessel.flight",
     "vessel.surface",
     "vessel.landing",
+    "vessel.orbit",
     "crash.lastCrash",
     FLIGHT_MARK_STATE,
     BURN_STATE,
@@ -767,47 +697,65 @@ CORE_UPLINK_CLIENT.registerContribution({
       bodyRadius: body?.radius,
     });
 
-    const plot = buildCrossSectionPlot({
-      impact:
-        impact == null
-          ? null
-          : {
-              alongMeters: alongTrack(impact, trackBearingDeg),
-              elevationAsl: impact.altitudeAsl,
-            },
-      groundDistances:
-        landing?.groundTrackDistances?.map((d) => d.magnitude) ?? null,
-      groundElevations:
-        landing?.groundTrackElevations?.map((e) => e.magnitude) ?? null,
-      driftMeters: drift?.distanceMeters ?? null,
-      aglMeters:
-        surface?.heightFromTerrain?.magnitude ??
-        flight?.altitudeTerrain?.magnitude ??
-        null,
-      hasAtmosphere: body?.hasAtmosphere ?? false,
-      hasOcean: body?.hasOcean,
-      burnAccel:
-        burnReading?.state === "observed" && burnReading.value != null
-          ? burnEffect({ ...burnReading.value, trackBearingDeg })
-          : null,
-      sea:
-        site != null && gravity != null
-          ? {
-              siteOnBody: surfaceMeters(site.lat, site.lon, site.radius),
-              bearingDeg: trackBearingDeg,
-              gravity,
-              liquidColor: body?.liquidColor,
-            }
-          : null,
-      vesselMarkState:
-        markReading?.state === "observed" || markReading?.state === "held"
-          ? markReading.value
-          : undefined,
-      ...descentVelocity(
-        flight?.verticalSpeed?.magnitude ?? null,
-        flight?.surfaceSpeed?.magnitude ?? null,
-      ),
-    });
+    const speeds = descentVelocity(
+      flight?.verticalSpeed?.magnitude ?? null,
+      flight?.surfaceSpeed?.magnitude ?? null,
+    );
+    const burnAccel =
+      burnReading?.state === "observed" && burnReading.value != null
+        ? burnEffect({ ...burnReading.value, trackBearingDeg })
+        : null;
+    const vesselMarkState =
+      markReading?.state === "observed" || markReading?.state === "held"
+        ? markReading.value
+        : undefined;
+    const touchdown = touchdownInputsOf(
+      {
+        flight,
+        landing,
+        surface,
+        elements: lastValue(topics["vessel.orbit"]),
+        body,
+      },
+      () => impact,
+    );
+    const beside =
+      touchdown &&
+      buildSideView({ ...touchdown, ...speeds, burnAccel, vesselMarkState });
+    const plot =
+      beside ??
+      buildCrossSectionPlot({
+        impact:
+          impact == null
+            ? null
+            : {
+                alongMeters: alongTrack(impact, trackBearingDeg),
+                elevationAsl: impact.altitudeAsl,
+              },
+        groundDistances:
+          landing?.groundTrackDistances?.map((d) => d.magnitude) ?? null,
+        groundElevations:
+          landing?.groundTrackElevations?.map((e) => e.magnitude) ?? null,
+        driftMeters: drift?.distanceMeters ?? null,
+        aglMeters:
+          surface?.heightFromTerrain?.magnitude ??
+          flight?.altitudeTerrain?.magnitude ??
+          null,
+        hasAtmosphere: body?.hasAtmosphere ?? false,
+        hasOcean: body?.hasOcean,
+        burnAccel,
+        sea:
+          site != null && gravity != null
+            ? {
+                siteOnBody: surfaceMeters(site.lat, site.lon, site.radius),
+                bearingDeg: trackBearingDeg,
+                gravity,
+                liquidColor: body?.liquidColor,
+              }
+            : null,
+        vesselMarkState,
+        ...speeds,
+      });
     return plot
       ? [
           {

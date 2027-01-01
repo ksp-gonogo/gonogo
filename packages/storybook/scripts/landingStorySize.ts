@@ -10,5 +10,5 @@ export const COMPACT_SIZE = { w: 13, h: 21 };
 /** A large tile, for how the plots grow with the room they are given. */
 export const LARGE_SIZE = { w: 24, h: 30 };
 
-/** The wide stories' size: the touchdown plot beside the cross-section, the readouts under them in view. */
+/** The wide stories' size: the touchdown plot beside the side view, the readouts under them in view. */
 export const WIDE_SIZE = { w: 16, h: 24 };

@@ -86,7 +86,11 @@ function topicsOf(
 }
 
 interface Drawn {
-  frame: { xDomain: [number, number]; yDomain: [number, number] };
+  frame: {
+    kind?: string;
+    xDomain: [number, number];
+    yDomain: [number, number];
+  };
   layers: {
     id: string;
     kind: string;
@@ -104,13 +108,18 @@ function plotOf(id: string, topics: Record<string, unknown>): Drawn | null {
   return out?.[0] ?? null;
 }
 
-/** Where a mark is drawn, as a share of the frame each way. */
+/** Where a mark is drawn, in frame widths each way. A true-scale frame may be wider than tall, and any other is drawn square. */
 function onScreen(plot: Drawn, mark: string): { x: number; y: number } | null {
   const at = plot.layers.find((l) => l.id === mark)?.at;
   if (!at) return null;
   const [x0, x1] = plot.frame.xDomain;
   const [y0, y1] = plot.frame.yDomain;
-  return { x: (at.x - x0) / (x1 - x0), y: (at.y - y0) / (y1 - y0) };
+  const height =
+    plot.frame.kind === "spatial" ? Math.abs((y1 - y0) / (x1 - x0)) : 1;
+  return {
+    x: (at.x - x0) / (x1 - x0),
+    y: ((at.y - y0) / (y1 - y0)) * height,
+  };
 }
 
 /** How far the craft moved between two frames, metres: along the ground and in height. */
@@ -129,7 +138,7 @@ describe.each(STORIES)("%s, frame by frame", (_name, all, crash, world) => {
   }));
 
   it.each([
-    ["the cross-section", "cross", "vessel"],
+    ["the plot from the side", "cross", "vessel"],
     ["the touchdown map", "site", "vessel"],
     ["the touchdown map", "site", "site"],
   ] as const)("never jumps %s's %s further than the craft moved", (plot, key, mark) => {

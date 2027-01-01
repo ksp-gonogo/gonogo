@@ -13,9 +13,8 @@ import {
   cellCentre,
   footprintAcross,
   frameFootprint,
+  groundDots,
   groundLattice,
-  LATTICE_DOT,
-  LATTICE_DOT_SHARE,
   latticePitch,
   RING_MARK,
   SITE_MARK_SCALE,
@@ -199,19 +198,14 @@ export function buildTouchdownReticlePlot(
     centreY - reach,
     centreY + reach,
   );
-  const referenceNote = `marks on the ground every ${writeQuantity(value("m", reference.pitch), { decimals: 0 })}`;
-  if (reference.points.length > 0) {
-    const points = mapPoints(reference.points);
-    layers.push({
-      kind: "series",
-      id: "lattice-dots",
-      points,
-      style: "scatter",
-      ...LATTICE_DOT,
-      radius: width * LATTICE_DOT_SHARE,
-      description: referenceNote,
-    });
-  }
+  // The map draws the ground the vessel cannot see as well, so no crossing is left out.
+  const dots = groundDots(
+    reference,
+    { x0: -half, x1: half, y0: -half, y1: half },
+    onMap,
+    () => true,
+  );
+  if (dots) layers.push(dots);
 
   if (zoneRadiusMeters != null && zoneRadiusMeters > 0) {
     // Drawn at its real size whatever the map, on the ground: a ring larger than the map runs off its edge as an arc.

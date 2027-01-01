@@ -3,6 +3,10 @@
  * Positions are metres east, north and up of the predicted site's ground, the frame the mod's terrain grid is in.
  */
 
+import type { PlotLayer, PlotPoint } from "@ksp-gonogo/sitrep-sdk";
+import { value } from "@ksp-gonogo/sitrep-sdk";
+import { writeQuantity } from "@ksp-gonogo/ui-kit";
+
 export type Vec3 = readonly [number, number, number];
 
 const DEG = Math.PI / 180;
@@ -87,6 +91,8 @@ export interface HeightField {
   at(x: number, y: number): number | null;
   min: number;
   max: number;
+  /** The most the surface rises or falls per metre across it, anywhere: no point a metre away is further up or down than this. */
+  steepest: number;
 }
 
 /**
@@ -105,8 +111,19 @@ export function heightField(
   const grid = flatSea ? values.map((v) => Math.max(v, 0)) : values;
   const half = extentMeters / 2;
   const cell = extentMeters / size;
+  let east = 0;
+  let north = 0;
+  for (let i = 0; i < grid.length; i++) {
+    if ((i + 1) % size !== 0) {
+      east = Math.max(east, Math.abs(grid[i + 1] - grid[i]));
+    }
+    if (i + size < grid.length) {
+      north = Math.max(north, Math.abs(grid[i + size] - grid[i]));
+    }
+  }
   return {
     half,
+    steepest: Math.hypot(east, north) / cell,
     min: Math.min(...grid),
     max: Math.max(...grid),
     at(x, y) {
@@ -116,13 +133,13 @@ export function heightField(
       const c0 = Math.floor(fc);
       const r0 = Math.floor(fr);
       const c1 = Math.min(size - 1, c0 + 1);
-      const r1 = Math.min(size - 1, r0 + 1);
+      const upper = r0 * size;
+      const lower = Math.min(size - 1, r0 + 1) * size;
       const tc = fc - c0;
       const tr = fr - r0;
-      const g = (c: number, r: number) => grid[r * size + c];
       return (
-        (g(c0, r0) * (1 - tc) + g(c1, r0) * tc) * (1 - tr) +
-        (g(c0, r1) * (1 - tc) + g(c1, r1) * tc) * tr
+        (grid[upper + c0] * (1 - tc) + grid[upper + c1] * tc) * (1 - tr) +
+        (grid[lower + c0] * (1 - tc) + grid[lower + c1] * tc) * tr
       );
     },
   };
@@ -162,7 +179,12 @@ export function groundPointVisible(
 ): boolean {
   if (!field) return true;
   const steps = 96;
-  for (let i = 1; i < steps; i++) {
+  // Nothing hides the part of the line above the highest ground.
+  const drop = eye[2] - point[2];
+  const over = eye[2] - field.max;
+  const first =
+    over > 0 && drop > 0 ? Math.max(1, Math.floor((steps * over) / drop)) : 1;
+  for (let i = first; i < steps; i++) {
     const t = i / steps;
     const x = eye[0] + (point[0] - eye[0]) * t;
     const y = eye[1] + (point[1] - eye[1]) * t;
@@ -187,6 +209,8 @@ export const VEIL_OUTSIDE = 1;
 export const VEIL_HIDDEN = 2;
 /** No data: flat grey. */
 export const VEIL_NO_DATA = 3;
+/** Nothing drawn: the plot's background shows. */
+export const VEIL_EMPTY = 4;
 
 /** Metres of height in one colour band, the same in the view and in the map: a height is one colour whatever the grid around it holds, so descending never invents new colours. */
 export const TERRAIN_BAND_METRES = 25;
@@ -203,13 +227,15 @@ export const RING_MARK = { tone: "warn", dashed: true, weight: 2.2 } as const;
 export const TRACK_MARK = { tone: "info", dashed: false, weight: 2.2 } as const;
 export const SITE_MARK_TONE = "info";
 /** The ground reference is a field of dots at the lattice crossings; the scatter mark carries its own dark outline so it reads on light ground and dark. */
-export const LATTICE_DOT = {
+const LATTICE_DOT = {
   tone: "neutral",
   dashed: false,
   weight: 1.4,
 } as const;
-/** A lattice dot's radius as a share of the plot's width, so a small plot shows small dots rather than a few large ones. */
-export const LATTICE_DOT_SHARE = 0.0082;
+/** A lattice dot's radius as a share of the plot's height, so a small plot shows small dots rather than a few large ones. */
+const LATTICE_DOT_SHARE = 0.0082;
+/** The closest two dots are drawn, as a multiple of their radius: nearer, and they read as a texture over the ground rather than marks on it. */
+const LATTICE_DOT_APART = 5;
 /** The lines of the lattice across a footprint. */
 const LATTICE_ACROSS = 9;
 /** The site cross is the landmark that matches the two plots, so it is drawn larger than a plain mark. */
@@ -344,6 +370,20 @@ export interface TouchdownScene {
   seen(p: Vec3): boolean;
 }
 
+/** Where the craft is, with the site as the origin: back from it along the way it came, at `altitude`. */
+export function craftFrom(
+  driftMeters: number,
+  driftBearingDeg: number,
+  altitude: number,
+): Vec3 {
+  const bearing = driftBearingDeg * DEG;
+  return [
+    -driftMeters * Math.sin(bearing),
+    -driftMeters * Math.cos(bearing),
+    altitude,
+  ];
+}
+
 /** The scene, or null without a site to look at or a height to look from. */
 export function touchdownScene(
   i: Readonly<SceneInputs>,
@@ -378,13 +418,7 @@ export function touchdownScene(
   const eyeAltitude =
     i.altitudeAsl ?? (siteGround != null ? siteGround + height : null);
   if (siteGround == null || eyeAltitude == null) return null;
-  // The site is the origin; the craft stands back from it along the way it came, and looks at it.
-  const bearing = (driftBearingDeg * Math.PI) / 180;
-  const eye: Vec3 = [
-    -driftMeters * Math.sin(bearing),
-    -driftMeters * Math.cos(bearing),
-    eyeAltitude,
-  ];
+  const eye = craftFrom(driftMeters, driftBearingDeg, eyeAltitude);
   const fov = viewFovDegrees(height);
   return {
     eye,
@@ -545,6 +579,7 @@ export interface GroundLattice {
   points: [number, number][];
 }
 
+/** The crossings of the lattice for a footprint this wide, over a rectangle of ground. */
 export function groundLattice(
   acrossMeters: number,
   x0: number,
@@ -560,4 +595,61 @@ export function groundLattice(
     }
   }
   return { pitch, points };
+}
+
+/** The frame a plot of the ground draws its dots in, in its own units. */
+export interface DotFrame {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/**
+ * The dots that mark the ground at the lattice's crossings, by the one rule every plot of the ground draws them by: fixed to the ground, at the pitch the view's footprint sets, one size for the plot's height, and only where the plot draws the ground the crossing is on.
+ * Where the ground runs away from the eye and dots would touch, every second crossing is kept, then every fourth, so the ones left are still the same marks on the ground. The description names the spacing of the closest ones drawn. Null with none to draw.
+ */
+export function groundDots(
+  lattice: Readonly<GroundLattice>,
+  frame: Readonly<DotFrame>,
+  project: (x: number, y: number) => PlotPoint | null,
+  drawn: (x: number, y: number) => boolean,
+): PlotLayer | null {
+  const { pitch } = lattice;
+  const radius = (frame.y1 - frame.y0) * LATTICE_DOT_SHARE;
+  let closest = Number.POSITIVE_INFINITY;
+  const points = lattice.points.flatMap(([x, y]) => {
+    const at = project(x, y);
+    if (!at || at.x <= frame.x0 || at.x >= frame.x1) return [];
+    if (at.y <= frame.y0 || at.y >= frame.y1) return [];
+    const apart = Math.min(
+      ...[project(x + pitch, y), project(x, y + pitch)].map((next) =>
+        next ? Math.hypot(next.x - at.x, next.y - at.y) : Infinity,
+      ),
+    );
+    const every =
+      2 **
+      Math.max(
+        0,
+        Math.ceil(
+          Math.log2((LATTICE_DOT_APART * radius) / Math.max(apart, 1e-9)),
+        ),
+      );
+    const kept =
+      Math.round(x / pitch) % every === 0 &&
+      Math.round(y / pitch) % every === 0;
+    if (!kept || !drawn(x, y)) return [];
+    closest = Math.min(closest, every);
+    return [at];
+  });
+  if (points.length === 0) return null;
+  return {
+    kind: "series",
+    id: "lattice-dots",
+    points,
+    style: "scatter",
+    ...LATTICE_DOT,
+    radius,
+    description: `marks on the ground every ${writeQuantity(value("m", pitch * closest), { decimals: 0 })}`,
+  };
 }

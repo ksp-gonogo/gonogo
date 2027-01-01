@@ -567,6 +567,97 @@ describe("the relief layer's absolute bands", () => {
   });
 });
 
+describe("the relief layer's empty cells", () => {
+  const rects = (values: number[], veil?: number[]) => {
+    const { container } = chart([
+      {
+        kind: "relief",
+        id: "r",
+        size: 2,
+        values,
+        veil,
+        bounds: { x0: 0, y0: 0, x1: 100, y1: 1000 },
+      },
+    ]);
+    return [...(drawn(container, "r")?.querySelectorAll("rect") ?? [])];
+  };
+  const area = (all: Element[]) =>
+    all.reduce(
+      (sum, r) =>
+        sum +
+        (Number(r.getAttribute("width")) - 0.5) *
+          (Number(r.getAttribute("height")) - 0.5),
+      0,
+    );
+
+  it("draws nothing where a cell is empty, and the rest as before", () => {
+    const whole = area(rects([5, 5, 5, 5]));
+    expect(area(rects([5, 5, 5, 5], [0, 4, 0, 4])) / whole).toBeCloseTo(0.5, 2);
+    expect(rects([5, 5, 5, 5], [4, 4, 4, 4])).toHaveLength(0);
+  });
+
+  it("takes no colour from an empty cell's value", () => {
+    const fills = (empty: number) =>
+      rects([0, empty, 10, empty], [0, 4, 0, 4]).map((r) =>
+        r.getAttribute("fill"),
+      );
+    expect(fills(-5000)).toEqual(fills(5000));
+  });
+});
+
+describe("two reliefs drawn side by side", () => {
+  it("meet on the line between them without lying over each other", () => {
+    const half = (id: string, x0: number, x1: number): PlotLayer => ({
+      kind: "relief",
+      id,
+      size: 2,
+      values: [5, 5, 5, 5],
+      bounds: { x0, y0: 0, x1, y1: 1000 },
+    });
+    const { container } = chart([half("left", 0, 50), half("right", 50, 100)]);
+    const edges = (id: string) =>
+      [...(drawn(container, id)?.querySelectorAll("rect") ?? [])].map((r) => {
+        const x = Number(r.getAttribute("x"));
+        return [x, x + Number(r.getAttribute("width"))];
+      });
+    const end = Math.max(...edges("left").map(([, x1]) => x1));
+    const start = Math.min(...edges("right").map(([x0]) => x0));
+    expect(end).toBeCloseTo(start, 3);
+  });
+});
+
+describe("a caption on a true-scale plot", () => {
+  const captioned = (xMax: number, width: number, height: number) =>
+    drawn(
+      render(
+        <LineChart
+          series={[]}
+          spatial
+          xDomain={[0, xMax]}
+          yDomainPrimary={[0, 100]}
+          layers={[
+            {
+              kind: "caption",
+              id: "note",
+              anchor: "bottom-left",
+              text: "NOTE",
+            },
+          ]}
+          aria-label="Test plot"
+          width={width}
+          height={height}
+        />,
+      ).container,
+      "note",
+    );
+
+  it("is dropped from a low, wide one before it is dropped from a square one as tall", () => {
+    expect(captioned(200, 220, 110)).toBeNull();
+    expect(captioned(100, 140, 110)).not.toBeNull();
+    expect(captioned(200, 560, 280)).not.toBeNull();
+  });
+});
+
 describe("a marker with no shape", () => {
   it("draws its label alone, with no circle round it", () => {
     const { container } = chart([

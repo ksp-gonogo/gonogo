@@ -289,6 +289,94 @@ describe("the board's layout", () => {
     expect(plotRowWidth(3)).toBe("calc(3 * 100cqh + 2 * var(--gap-related))");
   });
 
+  it("gives a wide plot two squares of that row", () => {
+    expect(plotRowWidth(3, true)).toBe(plotRowWidth(4));
+  });
+
+  describe("a board fitted to a height, one of its plots twice as wide as tall", () => {
+    const fitted = (width: number, room: number) =>
+      fittedBoardSize(3, width, room, false, true);
+
+    it("sets the two squares over the wide plot when the room is about as tall as wide", () => {
+      const { width, height } = fitted(400, 460);
+      expect(width).toBe(400);
+      // 196 px squares and a wide plot half a gap taller than one, each row under its heading.
+      expect(height).toBe(2 * (196 + 25) + 8 + 4 + 4);
+    });
+
+    it("sets all three in one row when the room is short, the wide one in two places", () => {
+      const { width, height } = fitted(1000, 160);
+      expect(height).toBeLessThanOrEqual(160);
+      expect(width).toBeGreaterThan(4 * 120);
+    });
+
+    it("stands the wide plot half as tall as the squares in a single column", () => {
+      expect(fitted(160, 2000).height).toBe(2.5 * 160 + 3 * 25 + 2 * 8);
+    });
+
+    it("never takes more than the width and the room, however they are shaped", () => {
+      for (let width = 300; width <= 1400; width += 100)
+        for (let room = 200; room <= 900; room += 100) {
+          const size = fitted(width, room);
+          expect(size.width).toBeLessThanOrEqual(width);
+          expect(size.height).toBeLessThanOrEqual(room);
+        }
+    });
+  });
+
+  describe("a wide slot", () => {
+    const show = async (yDomain: [number, number]) => {
+      const frame: PlotEntry["frame"] = {
+        kind: "spatial",
+        xDomain: [0, 200],
+        xUnit: "m",
+        yDomain,
+        yUnit: "m",
+      };
+      registerContribution({
+        id: "wide-plot",
+        contributes: "plots",
+        compute: () => [
+          {
+            subject: "wide",
+            title: "Wide",
+            frame,
+            layers: ONE_MARK,
+          },
+        ],
+      });
+      const { container } = render(
+        <WidgetMetaContext.Provider
+          value={{ componentId: "host-widget", contributionSlots: ["plots"] }}
+        >
+          <ContributionsProvider>
+            <PlotBoard
+              reserve={[
+                {
+                  subject: "wide",
+                  title: "Wide",
+                  note: "Awaiting",
+                  wide: true,
+                },
+              ]}
+            />
+          </ContributionsProvider>
+        </WidgetMetaContext.Provider>,
+      );
+      await act(async () => {});
+      const drawn = container.querySelector<HTMLElement>("[data-plot-square]");
+      return drawn?.style.aspectRatio;
+    };
+
+    it("draws a plot whose frame is twice as wide as tall at that shape", async () => {
+      expect(await show([0, 100])).toBe("2 / 1");
+    });
+
+    it("draws a plot whose frame is square as a square", async () => {
+      expect(await show([0, 200])).toBe("1 / 1");
+    });
+  });
+
   describe("a board fitted to a height", () => {
     it("sets four plots in one row under a short room, and asks for no more than that row", () => {
       // 4 across 400 px: 94 px squares, untitled; two rows in 120 px would give 56.

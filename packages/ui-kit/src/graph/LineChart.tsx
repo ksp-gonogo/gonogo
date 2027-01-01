@@ -471,6 +471,9 @@ function spatialGrid(
 /** Below either, captions are dropped; the layer description still reaches a screen reader. */
 const CAPTION_MIN_PLOT_W = 120;
 const CAPTION_MIN_PLOT_H = 90;
+/** The same for a spatial plot well wider than tall, whose marks sit anywhere in it: this low, a corner caption covers them. */
+const CAPTION_MIN_WIDE_SPATIAL_H = 120;
+const WIDE_SPATIAL_ASPECT = 1.5;
 const PX_PER_X_TICK = 70;
 const PX_PER_Y_TICK = 35;
 
@@ -938,7 +941,11 @@ export function LineChart({
   // The title stands in the strip at the outer edge of the right margin, which a readout column beside the plot pushes in from the chart's edge.
   const secondaryTitleX = w - columnWidth - AXIS_TITLE_PX / 2;
   const captionsFit =
-    plotW >= CAPTION_MIN_PLOT_W && plotH >= CAPTION_MIN_PLOT_H;
+    plotW >= CAPTION_MIN_PLOT_W &&
+    plotH >=
+      (spatial && plotW > WIDE_SPATIAL_ASPECT * plotH
+        ? CAPTION_MIN_WIDE_SPATIAL_H
+        : CAPTION_MIN_PLOT_H);
   const column =
     columnWidth > 0
       ? {

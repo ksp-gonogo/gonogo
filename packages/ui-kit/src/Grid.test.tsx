@@ -5,6 +5,7 @@ import {
   squareAreaRules,
   squareColumnChoices,
   squareHeadingAllowance,
+  squareHeadingRules,
 } from "./gridSquares";
 
 /**
@@ -281,6 +282,72 @@ describe("Grid", () => {
       expect(
         root.querySelector("[data-scroll-area-inner] [data-grid-squares]"),
       ).not.toBeNull();
+    });
+
+    describe("with one cell two squares wide", () => {
+      it("counts it as two places in a row and as about half a row in a single column", () => {
+        expect(squareColumnChoices(3, true)).toEqual([
+          { cols: 1, rows: 2.56 },
+          { cols: 2, rows: 2 },
+          { cols: 4, rows: 1 },
+        ]);
+        expect(squareColumnChoices(3).map((c) => c.rows)).toEqual([3, 2, 1]);
+      });
+
+      it("spans that cell alone, and lets a later one fill a place left beside it", () => {
+        render(
+          <Grid squares minColWidth="200px" doubleSquareIndex={2}>
+            <span>a</span>
+            <span>b</span>
+            <span>c</span>
+          </Grid>,
+        );
+        const css = injectedCss();
+        expect(css).toMatch(/:nth-child\(3\)\{grid-column:span 2;\}/);
+        expect(css).not.toMatch(/:nth-child\([12]\)\{grid-column/);
+        expect(css).toContain("grid-auto-flow:dense");
+        expect(css).toMatch(
+          /grid-template-rows:minmax\(0,\s*1fr\) minmax\(0,\s*1fr\) minmax\(0,\s*0\.56fr\)/,
+        );
+      });
+
+      it("spans nothing when no child has the place named", () => {
+        render(
+          <Grid squares minColWidth="210px" doubleSquareIndex={5}>
+            <span>a</span>
+            <span>b</span>
+          </Grid>,
+        );
+        const own = injectedCss().split("2 * 210px")[1] ?? "";
+        expect(own.split("}")[0]).not.toContain("span 2");
+      });
+
+      it("has the whole height when it is the only cell", () => {
+        render(
+          <Grid
+            squares
+            minColWidth="220px"
+            squareHeadingPx={17}
+            squareHeadingMinPx={128}
+            doubleSquareIndex={0}
+          >
+            <span>a</span>
+          </Grid>,
+        );
+        expect(squareColumnChoices(1, true)).toHaveLength(1);
+        expect(injectedCss()).toMatch(/grid-template-rows:minmax\(0,\s*1fr\);/);
+      });
+
+      it("keeps its heading in a single column until the squares lose theirs", () => {
+        const rules = squareHeadingRules(17, 128, {
+          index: 2,
+          count: 3,
+          min: "200px",
+        });
+        // Half a square's height is enough for it, and only where there are two columns does it need a square's.
+        expect(rules).toContain("(width < 128px) or (height < 89px)");
+        expect(rules).toContain("(width < 256px) or (height < 153px)");
+      });
     });
 
     it("has no scroller of its own without minRowHeight", () => {

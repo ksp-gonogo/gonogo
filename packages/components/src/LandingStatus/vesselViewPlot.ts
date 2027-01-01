@@ -14,10 +14,8 @@ import {
   type Camera,
   footprintAcross,
   frameFootprint,
+  groundDots,
   groundLattice,
-  type HeightField,
-  LATTICE_DOT,
-  LATTICE_DOT_SHARE,
   RING_MARK,
   renderTerrain,
   SITE_MARK_SCALE,
@@ -112,28 +110,13 @@ export function buildVesselViewPlot(
       description,
     );
 
-  const referenceNote = `marks on the ground every ${writeQuantity(value("m", reference.pitch), { decimals: 0 })}`;
-  const crossings = reference.points
-    .map(([x, y]) => groundAt(x, y))
-    .filter((p) => seen(p))
-    .flatMap((p) => {
-      const at = camera.project(p);
-      return at && Math.abs(at.x) < 1 && Math.abs(at.y) < 1
-        ? [{ x: at.x, y: at.y }]
-        : [];
-    });
-  if (crossings.length > 0) {
-    layers.push({
-      kind: "series",
-      id: "lattice-dots",
-      points: crossings,
-      style: "scatter",
-      ...LATTICE_DOT,
-      // The screen spans 2 units across.
-      radius: 2 * LATTICE_DOT_SHARE,
-      description: referenceNote,
-    });
-  }
+  const dots = groundDots(
+    reference,
+    { x0: -1, x1: 1, y0: -1, y1: 1 },
+    (x, y) => camera.project(groundAt(x, y)),
+    (x, y) => seen(groundAt(x, y)),
+  );
+  if (dots) layers.push(dots);
 
   if (zoneRadiusMeters != null && zoneRadiusMeters > 0) {
     layers.push(
@@ -328,20 +311,6 @@ function lineLayers(
     flush();
   }
   return out;
-}
-
-/** The parts of a line on the ground that the vessel sees, drawn as asked; what is hidden is left out. */
-function visibleOnly(
-  id: string,
-  camera: Camera,
-  ground: readonly Vec3[],
-  seen: (p: Vec3) => boolean,
-  mark: { tone: "neutral"; dashed: boolean; weight: number },
-  description: string | undefined,
-): PlotLayer[] {
-  return lineLayers(id, camera, ground, seen, mark, description ?? "").filter(
-    (l) => !l.id.includes("hidden"),
-  );
 }
 
 /** The skyline as a line across the view, where the profile's bearings fall inside it. */

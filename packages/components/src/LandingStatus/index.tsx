@@ -95,7 +95,7 @@ const READOUTS_MIN_PX = 200;
  */
 function landingLayout(
   rail: boolean,
-  plotCount: number,
+  plots: { count: number; wide: boolean },
   besideReadoutsPx?: number,
 ): {
   narrow: CSSProperties;
@@ -133,7 +133,7 @@ function landingLayout(
           },
     wide: {
       // The plots take up to one row as tall as the window and no more than the width the header and the readouts leave them.
-      gridTemplateColumns: `${rail ? "auto " : ""}fit-content(${HEADER_BESIDE_MAX_PX}px) minmax(0, ${plotRowWidth(plotCount)}) minmax(${READOUTS_MIN_PX}px, 1fr)`,
+      gridTemplateColumns: `${rail ? "auto " : ""}fit-content(${HEADER_BESIDE_MAX_PX}px) minmax(0, ${plotRowWidth(plots.count, plots.wide)}) minmax(${READOUTS_MIN_PX}px, 1fr)`,
       gridTemplateAreas: `"${lead}header plots readouts"`,
       gridTemplateRows: "100cqh",
     },
@@ -269,7 +269,12 @@ function LiveLandingStatus({
     // The view and the map that projects it sit side by side, so a point is matched across a gutter and not a row.
     { subject: "vessel-view", title: "Touchdown view", note: idle },
     { subject: "touchdown-site", title: "Touchdown site", note: idle },
-    { subject: "landing-cross-section", title: "Cross-section", note: idle },
+    {
+      subject: "landing-cross-section",
+      title: "Side view",
+      note: idle,
+      wide: true,
+    },
     // Only an atmosphere has a descent profile to wait for.
     ...(atmospheric
       ? [{ subject: "descent-profile", title: "Descent profile", note: idle }]
@@ -285,6 +290,7 @@ function LiveLandingStatus({
           width,
           room,
           plotSlots.some((slot) => slot.plot?.held !== undefined),
+          true,
         ).width,
   );
   // Beside the plots the readouts flow into columns instead of one tall stack, so a short, wide tile shows them whole: each block stays in one column, the velocity and the board come first and the burn figures run across all the columns under them. In the stack the burn figures follow the velocity.
@@ -446,7 +452,9 @@ function LiveLandingStatus({
   const layout = landingLayout(
     railShown,
     // Two plots one above the other take one square's width.
-    entry ? 1 + othersPlots.length : plotSlots.length,
+    entry
+      ? { count: 1 + othersPlots.length, wide: false }
+      : { count: plotSlots.length, wide: true },
     showPlots ? stacked?.besideReadoutsPx : undefined,
   );
 

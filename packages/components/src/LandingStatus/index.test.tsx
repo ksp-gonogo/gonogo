@@ -237,7 +237,7 @@ describe("LandingStatusComponent", () => {
     });
 
     expect(await screen.findByText("BEST-BURN IMPACT")).toBeInTheDocument();
-    // The horizontal component, from the Velocity readout; this scenario has no terrain patch, so the cross-section contributes nothing.
+    // The horizontal component, from the Velocity readout; this scenario has no terrain patch, so there is no plot of the descent from the side.
     expect(visibleText()).toMatch(/538/);
     // A burn begun now stops the craft above the ground.
     expect(visibleText()).toMatch(/0 m\/s\s*BEST-BURN IMPACT/);

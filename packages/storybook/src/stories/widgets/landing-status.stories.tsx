@@ -27,7 +27,7 @@ type Story = StoryObj<typeof meta>;
  * A lander falling from 8 km over the Mun that lights its engine at 700 m,
  * far too late to cancel the speed it has built, and meets the ground at about
  * 140 m/s. It is played at ten times real time at the widget's default size, which
- * holds the whole cross section; after impact the vessel's readings stop and the
+ * holds the whole side view; after impact the vessel's readings stop and the
  * last scene is held, drawn as last seen. Replay starts it over.
  */
 export const CrashLanding: Story = {
@@ -35,7 +35,7 @@ export const CrashLanding: Story = {
   args: { crash: true },
 };
 
-/** The crash at the wide size, where the touchdown plot sits beside the cross section. The tile is tall enough for the whole widget: the readouts under the plots scroll in a shorter one. */
+/** The crash at the wide size, where the touchdown plot sits beside the side view. The tile is tall enough for the whole widget: the readouts under the plots scroll in a shorter one. */
 export const CrashLandingWide: Story = {
   name: "Crash landing, wide",
   args: { crash: true, ...WIDE_SIZE },
@@ -52,7 +52,7 @@ export const SafeLanding: Story = {
   args: { crash: false },
 };
 
-/** The safe landing at the wide size, where the touchdown plot sits beside the cross section. */
+/** The safe landing at the wide size, where the touchdown plot sits beside the side view. */
 export const SafeLandingWide: Story = {
   name: "Safe landing, wide",
   args: { crash: false, ...WIDE_SIZE },

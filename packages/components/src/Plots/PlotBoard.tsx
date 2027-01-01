@@ -47,42 +47,57 @@ const FITTED_FLOOR_PX = 40;
  * columns), and gives the heading band to squares too small for a title unless
  * `keepHeadings`. It takes no more than those squares need either way, so a
  * tall, narrow room leaves no gaps between them and a wide one leaves its spare
- * width to the board's host.
+ * width to the board's host. On a `wide` board one of the plots is twice as
+ * wide as tall: it takes two places in a row, or half a square's height in a
+ * single column.
  */
 export function fittedBoardSize(
   count: number,
   width: number,
   room: number,
   keepHeadings = false,
+  wide = false,
 ): { width: number; height: number } {
   const g = GAP_ALLOWANCE_PX;
   const band = HEADING_ROW_PX + g;
-  let best = { side: 0, cols: 1, rows: 1, titled: true };
+  const places = wide ? count + 1 : count;
+  let best = { side: 0, spare: 0, cols: 1, rows: 1, squares: 1, titled: true };
   let lastRows = Number.POSITIVE_INFINITY;
-  for (let cols = 1; cols <= count; cols++) {
-    const rows = Math.ceil(count / cols);
+  for (let cols = 1; cols <= places; cols++) {
+    const rows = cols === 1 ? count : Math.ceil(places / cols);
+    // How many squares tall the plots stand, less their headings.
+    const squares = wide && cols === 1 ? count - 0.5 : rows;
     if (rows >= lastRows) continue;
     lastRows = rows;
     const across = (width - (cols - 1) * g) / cols;
-    const down = (room - (rows - 1) * g) / rows;
-    const withBand = Math.min(across, down - band);
+    // A wide plot spans the gap between its two columns as well, so its row is half a gap taller than a square.
+    const spare = wide && cols > 1 ? (rows * g) / 2 : 0;
+    const down = room - (rows - 1) * g - spare;
+    const withBand = Math.min(across, (down - rows * band) / squares);
     const titled = keepHeadings || withBand >= TITLED_PLOT_PX;
-    const side = titled ? withBand : Math.min(across, down);
-    // Within a few percent, the arrangement with more columns wins: it fills the width and leaves the host more height under it.
-    if (side >= best.side * NEAR_TIE) best = { side, cols, rows, titled };
+    const side = titled ? withBand : Math.min(across, down / squares);
+    // Within a few percent, the arrangement with more columns wins: it fills the width and leaves the host more height under it. In a single column a wide plot is only half as tall as the squares, so a wide board leaves one as soon as two columns draw the squares at their smallest.
+    if (
+      side >= best.side * NEAR_TIE ||
+      (wide && best.cols === 1 && side >= MIN_PLOT_PX)
+    )
+      best = { side, spare, cols, rows, squares, titled };
   }
   const side = Math.max(FITTED_FLOOR_PX, best.side);
-  const rowHeight = best.titled ? side + band : side;
+  const headings = best.titled ? best.rows * band : 0;
   return {
     width: Math.ceil(Math.min(width, best.cols * side + (best.cols - 1) * g)),
-    height: Math.floor(best.rows * rowHeight + (best.rows - 1) * g),
+    height: Math.floor(
+      best.squares * side + best.spare + headings + (best.rows - 1) * g,
+    ),
   };
 }
 
 /**
- * The width a single row of `count` plots takes as tall as the nearest size container, for a host that sets the board beside its other content. The row allows no heading band, so a row too short for headings draws its plots the full height.
+ * The width a single row of `count` plots takes as tall as the nearest size container, for a host that sets the board beside its other content. The row allows no heading band, so a row too short for headings draws its plots the full height. On a `wide` board one of them is two squares wide.
  */
-export function plotRowWidth(count: number): string {
+export function plotRowWidth(plots: number, wide = false): string {
+  const count = wide ? plots + 1 : plots;
   return `calc(${count} * 100cqh + ${count - 1} * var(--gap-related))`;
 }
 
@@ -102,6 +117,8 @@ export interface PlotSlot {
   title: string;
   /** What the empty frame says. */
   note: string;
+  /** Whether the slot is twice as wide as the others. One slot of a board may be. A plot whose frame is a square is drawn square in it. */
+  wide?: boolean;
 }
 
 export interface PlotBoardProps {
@@ -201,9 +218,16 @@ function PlotGrid({
   const { ref, size } = useElementSize({ w: 0, h: 0 });
   // A held mark has to be seen, so while any plot carries one every heading row stays and the squares stay level.
   const keepHeadings = slots.some((slot) => slot.plot?.held !== undefined);
+  const wideAt = slots.findIndex((slot) => slot.empty?.wide);
   const fitted =
     fitHeight !== undefined && size.w > 0
-      ? fittedBoardSize(slots.length, size.w, fitHeight, keepHeadings)
+      ? fittedBoardSize(
+          slots.length,
+          size.w,
+          fitHeight,
+          keepHeadings,
+          wideAt >= 0,
+        )
       : undefined;
 
   return (
@@ -228,6 +252,7 @@ function PlotGrid({
         squares
         squareHeadingPx={HEADING_ROW_PX}
         squareHeadingMinPx={keepHeadings ? undefined : TITLED_PLOT_PX}
+        doubleSquareIndex={wideAt >= 0 ? wideAt : undefined}
         minColWidth={`${minPlotPx}px`}
         gap="related"
         // The squares packed together at the start of the row, so a board with width to spare leaves no gutter between its columns; on the grid rather than the measured root, which must keep the full width the board was given.
@@ -236,7 +261,12 @@ function PlotGrid({
       >
         {slots.map((slot) =>
           slot.plot ? (
-            <Plot key={slot.key} plot={slot.plot} />
+            <Plot
+              key={slot.key}
+              plot={slot.plot}
+              aspect={slot.empty?.wide ? frameAspect(slot.plot.frame) : 1}
+              wide={slot.empty?.wide}
+            />
           ) : slot.empty ? (
             <EmptyPlot key={slot.key} slot={slot.empty} />
           ) : null,
@@ -246,15 +276,29 @@ function PlotGrid({
   );
 }
 
+/** How many times as wide as tall a plot is drawn in a wide slot: twice, unless its frame is a true-scale one that is not. */
+function frameAspect({ kind, xDomain, yDomain }: MergedPlot["frame"]): 1 | 2 {
+  if (kind !== "spatial" || !xDomain || !yDomain) return 2;
+  const across = Math.abs(Number(xDomain[1]) - Number(xDomain[0]));
+  const up = Math.abs(Number(yDomain[1]) - Number(yDomain[0]));
+  return across > 1.5 * up ? 2 : 1;
+}
+
 /**
- * One cell of the board: the largest square the cell holds, centred, under a
- * heading row every plot keeps while the board gives it one.
+ * One cell of the board: the largest square the cell holds, or the largest
+ * frame `aspect` times as wide as tall, centred, under a heading row every plot
+ * keeps while the board gives it one.
  */
 function PlotCell({
   heading,
+  aspect = 1,
+  wide = false,
   children,
 }: {
   heading: ReactNode;
+  aspect?: 1 | 2;
+  /** Whether the cell is a wide slot's, where a square stands at the left under the plots above it. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -262,13 +306,17 @@ function PlotCell({
       data-plot-cell=""
       style={{
         display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
+        // Against the top of its row, so the headings of a row stay level whatever shape its plots are.
+        alignItems: "flex-start",
+        justifyContent: wide ? "flex-start" : "center",
       }}
     >
       <div
         style={{
-          width: "min(100cqw, 100cqh - var(--grid-square-heading))",
+          width:
+            aspect === 1
+              ? "min(100cqw, 100cqh - var(--grid-square-heading))"
+              : `min(100cqw, ${aspect} * (100cqh - var(--grid-square-heading)))`,
           display: "flex",
           flexDirection: "column",
           gap: "var(--gap-related)",
@@ -287,7 +335,7 @@ function PlotCell({
             display: "flex",
             flexDirection: "column",
             width: "100%",
-            aspectRatio: "1 / 1",
+            aspectRatio: `${aspect} / 1`,
             minHeight: 0,
           }}
         >
@@ -310,9 +358,19 @@ const ONE_LINE = {
  * the held mark while any contribution to it is held. A contribution builds its
  * layers again on every sample, so a plot is compared by what it draws.
  */
-const Plot = memo(function Plot({ plot }: { plot: MergedPlot }) {
+const Plot = memo(function Plot({
+  plot,
+  aspect,
+  wide,
+}: {
+  plot: MergedPlot;
+  aspect: 1 | 2;
+  wide?: boolean;
+}) {
   return (
     <PlotCell
+      aspect={aspect}
+      wide={wide}
       heading={
         // One line whatever the plot's width, so a held mark arriving never pushes the plot down mid-flight. The full title is in the tooltip and the chart's own name.
         <SectionTitle style={ONE_LINE} data-tooltip={plot.title}>
@@ -350,6 +408,7 @@ const Plot = memo(function Plot({ plot }: { plot: MergedPlot }) {
 const EmptyPlot = memo(function EmptyPlot({ slot }: { slot: PlotSlot }) {
   return (
     <PlotCell
+      aspect={slot.wide ? 2 : 1}
       heading={
         <SectionTitle style={ONE_LINE} data-tooltip={slot.title}>
           {slot.title}

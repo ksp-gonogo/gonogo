@@ -108,6 +108,16 @@ export interface GridProps extends HTMLAttributes<HTMLDivElement> {
    */
   squareHeadingMinPx?: number;
   /**
+   * With `squares`, the place of one child, counted from `0`, whose cell is
+   * two squares side by side wherever there are two columns or more. In a
+   * single column its row is about half as tall as a square's. Its content
+   * draws the full cell with `min(100cqw, 2 * 100cqh)` at twice as wide as
+   * tall, less any heading band. A later child fills a place left empty
+   * beside it. Useful for one picture that is wider than the others, such as
+   * a landscape.
+   */
+  doubleSquareIndex?: number;
+  /**
    * With `squares`, the cells fill the grid instead of staying square, and a
    * row shrinks to this height (a px figure) before the grid asks for more
    * height. The column count still follows the shape of the grid, and the
@@ -156,10 +166,14 @@ export function Grid({
   ...rest
 }: GridProps) {
   /* Read from the rest rather than the parameter list, which the published surface records. */
-  const { justify = "stretch", ...attrs } = rest;
+  const { justify = "stretch", doubleSquareIndex, ...attrs } = rest;
   if (squares) {
     const count = Children.toArray(children).length;
     const min = minColWidth ?? "120px";
+    const double =
+      doubleSquareIndex !== undefined && doubleSquareIndex < count
+        ? doubleSquareIndex
+        : undefined;
     const area = (
       <Grid__SquaresArea
         $count={count}
@@ -167,6 +181,7 @@ export function Grid({
         $headingPx={squareHeadingPx}
         $gap={GAP_VAR[gap]}
         $rowMin={minRowHeight}
+        $double={double !== undefined}
       >
         <Grid__Squares
           $count={count}
@@ -175,6 +190,7 @@ export function Grid({
           $gap={GAP_VAR[gap]}
           $rowMin={minRowHeight}
           $headingMin={squareHeadingMinPx}
+          $double={double}
           data-grid-squares=""
         >
           {children}
@@ -414,13 +430,14 @@ const Grid__SquaresArea = styled.div<{
   $headingPx: number;
   $gap: string;
   $rowMin?: string;
+  $double: boolean;
 }>`
   container: grid-squares / size;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  ${({ $count, $min, $headingPx, $gap, $rowMin }) =>
-    squareAreaRules($count, $min, $headingPx, $gap, $rowMin)}
+  ${({ $count, $min, $headingPx, $gap, $rowMin, $double }) =>
+    squareAreaRules($count, $min, $headingPx, $gap, $rowMin, $double)}
 `;
 
 const Grid__Squares = styled.div<{
@@ -430,6 +447,7 @@ const Grid__Squares = styled.div<{
   $gap: string;
   $rowMin?: string;
   $headingMin?: number;
+  $double?: number;
 }>`
   --cols: 1;
   --rows: ${({ $count }) => $count};
@@ -439,12 +457,19 @@ const Grid__Squares = styled.div<{
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
   gap: ${({ $gap }) => $gap};
-  ${({ $count, $min, $headingPx, $rowMin }) =>
-    squareGridRules($count, $min, $headingPx, $rowMin)}
+  ${({ $count, $min, $headingPx, $rowMin, $double }) =>
+    squareGridRules($count, $min, $headingPx, $rowMin, $double)}
   & > * {
     container-type: size;
     min-width: 0;
     min-height: 0;
   }
-  ${({ $headingPx, $headingMin }) => squareHeadingRules($headingPx, $headingMin)}
+  ${({ $headingPx, $headingMin, $double, $count, $min }) =>
+    squareHeadingRules(
+      $headingPx,
+      $headingMin,
+      $double === undefined
+        ? undefined
+        : { index: $double, count: $count, min: $min },
+    )}
 `;

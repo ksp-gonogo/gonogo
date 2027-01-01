@@ -237,6 +237,7 @@ describe("LandingStatus in planning mode", () => {
     for (const absent of [
       /touchdown view/i,
       /touchdown site/i,
+      /side view/i,
       /cross-section/i,
       /descent profile/i,
       /no link/i,

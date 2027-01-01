@@ -373,11 +373,13 @@ function hypso(t: number): readonly [number, number, number] {
   return HYPSO[HYPSO.length - 1][1];
 }
 
-/** Darkened where the band differs from the neighbour above or left, drawing iso-lines without a second pass. */
 /** The colour that ground with no data is drawn in. */
 const NO_DATA_RGB = [150, 156, 160] as const;
 /** The red a hidden stretch of ground is tinted with. */
 const HIDDEN_TINT = [200, 80, 70] as const;
+
+/** The state of a cell nothing is drawn in: it has no rect, no iso-line of its own, and its value sways no cell beside it. */
+const EMPTY_CELL = 4;
 
 /** A relief colour under a state: plain, outside the view, hidden by terrain, or without data. */
 function veiled(
@@ -408,6 +410,7 @@ function cycledStep(band: number, bands: number): number {
   return k < bands ? k : period - k;
 }
 
+/** A cell's colour, or none for an empty one. Darkened where the band differs from the neighbour above or left, drawing iso-lines without a second pass. */
 function fillFor(
   bandAt: Int16Array,
   veilAt: Uint8Array,
@@ -417,11 +420,16 @@ function fillFor(
   row: number,
   col: number,
 ): string {
-  const band = bandAt[row * grid + col];
+  const at = row * grid + col;
+  if (veilAt[at] === EMPTY_CELL) return "";
+  const band = bandAt[at];
   const step = absolute ? cycledStep(band, bands) : band;
-  const [r, g, b] = veiled(hypso(step / (bands - 1)), veilAt[row * grid + col]);
-  const leftBand = col > 0 ? bandAt[row * grid + col - 1] : band;
-  const upBand = row > 0 ? bandAt[(row - 1) * grid + col] : band;
+  const [r, g, b] = veiled(hypso(step / (bands - 1)), veilAt[at]);
+  // An empty neighbour has no band, so the ground beside it gets no iso-line there.
+  const bandBeside = (beside: number) =>
+    veilAt[beside] === EMPTY_CELL ? band : bandAt[beside];
+  const leftBand = col > 0 ? bandBeside(at - 1) : band;
+  const upBand = row > 0 ? bandBeside(at - grid) : band;
   const edge = leftBand !== band || upBand !== band ? 0.5 : 1;
   return `rgb(${Math.round(r * edge)}, ${Math.round(g * edge)}, ${Math.round(b * edge)})`;
 }
@@ -473,6 +481,7 @@ function reliefCells(
     const v = values[i];
     // A grid with a hole draws nothing rather than a field with a wrong range.
     if (!Number.isFinite(v)) return null;
+    if (layer.veil?.[i] === EMPTY_CELL) continue;
     if (v < lo) lo = v;
     if (v > hi) hi = v;
   }
@@ -486,6 +495,14 @@ function reliefCells(
   const bandAt = new Int16Array(grid * grid);
   const veilAt = new Uint8Array(grid * grid);
   const hasVeil = veil != null && veil.length >= size * size;
+  const hasEmpty = hasVeil && veil.includes(EMPTY_CELL);
+  /** Whether any of the four values about a point belongs to an empty cell, which has no height to blend in. */
+  const besideEmpty = (gx: number, gy: number) =>
+    [Math.floor(gy), Math.ceil(gy)].some((r) =>
+      [Math.floor(gx), Math.ceil(gx)].some(
+        (c) => veil?.[r * size + c] === EMPTY_CELL,
+      ),
+    );
   for (let row = 0; row < grid; row++) {
     for (let col = 0; col < grid; col++) {
       const gx = (col / (grid - 1)) * (size - 1);
@@ -495,7 +512,10 @@ function reliefCells(
         veilAt[row * grid + col] =
           veil[Math.round(gy) * size + Math.round(gx)] ?? 0;
       }
-      const v = sampleGrid(values, size, gx, gy);
+      const v =
+        hasEmpty && besideEmpty(gx, gy)
+          ? values[Math.round(gy) * size + Math.round(gx)]
+          : sampleGrid(values, size, gx, gy);
       if (bandMetres != null) {
         bandAt[row * grid + col] = Math.floor(v / bandMetres);
         continue;
@@ -524,17 +544,19 @@ function reliefCells(
         continue;
       }
       if (fill === runFill && col < grid) continue;
-      cells.push(
-        <rect
-          key={`${row}-${runStart}`}
-          x={left + runStart * cellW}
-          y={top + screenRow * cellH}
-          // A hairline overlap stops the rasteriser painting seams between runs.
-          width={(col - runStart) * cellW + 0.5}
-          height={cellH + 0.5}
-          fill={runFill}
-        />,
-      );
+      if (runFill !== "") {
+        cells.push(
+          <rect
+            key={`${row}-${runStart}`}
+            x={left + runStart * cellW}
+            y={top + screenRow * cellH}
+            // A hairline overlap stops the rasteriser painting seams between runs. The last run ends on the edge, where another relief may begin: both are translucent, so an overlap would show as a line.
+            width={(col - runStart) * cellW + (col < grid ? 0.5 : 0)}
+            height={cellH + 0.5}
+            fill={runFill}
+          />,
+        );
+      }
       runStart = col;
       runFill = fill;
     }

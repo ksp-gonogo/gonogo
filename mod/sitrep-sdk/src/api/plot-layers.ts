@@ -301,7 +301,7 @@ export interface PlotReliefLayer extends PlotLayerBase {
    */
   bandMetres?: number;
   /**
-   * A state per value, one each, in the same order as `values`, for ground that is not plainly seen, drawn without changing the height it is coloured by or darkening it: `0` plain, `1` outside the view (desaturated), `2` hidden by terrain (desaturated and tinted red), `3` no data (flat grey). Defaults to plain everywhere.
+   * A state per value, one each, in the same order as `values`, for ground that is not plainly seen, drawn without changing the height it is coloured by or darkening it: `0` plain, `1` outside the view (desaturated), `2` hidden by terrain (desaturated and tinted red), `3` no data (flat grey), `4` nothing drawn (the plot's background shows, and the cell's value, which still has to be finite, sways neither the colours nor the cells beside it). Defaults to plain everywhere.
    */
   veil?: readonly number[];
 }

@@ -90,7 +90,7 @@ describe("LandingStatus through an entry", () => {
     return { container, text: visibleText() };
   }
 
-  const TODAYS = ["Touchdown view", "Touchdown site", "Cross-section"];
+  const TODAYS = ["Touchdown view", "Touchdown site", "Side view"];
 
   it("gives the plots to the way down above 10 km, with the rows of what is coming", async () => {
     const { text, container } = await show(KERBIN, { at: HOTTEST - 30 });

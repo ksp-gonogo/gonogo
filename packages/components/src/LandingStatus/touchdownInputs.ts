@@ -168,13 +168,97 @@ export function timeToImpact(inputs: {
   return Number.isFinite(t) && t > 0 ? t : null;
 }
 
-/** The readings a touchdown plot was last drawn from while the vessel was reporting. */
-interface Kept {
+/** The readings a touchdown plot draws from. */
+export interface TouchdownReadings {
   flight: TopicPayload<"vessel.flight"> | undefined;
   landing: TopicPayload<"vessel.landing"> | undefined;
   surface: TopicPayload<"vessel.surface"> | undefined;
   elements: TopicPayload<"vessel.orbit"> | undefined;
   body: ReturnType<typeof parentBodyFromTopics>;
+}
+
+/** What the touchdown plots draw from, worked out of one set of readings; null while the craft's position, the predicted site or the body is unknown. */
+export function touchdownInputsOf(
+  readings: Readonly<TouchdownReadings>,
+  impactFrom: (
+    from: { latitude: number; longitude: number },
+    bodyRadius: number,
+  ) => TouchdownInputs["impact"],
+): TouchdownInputs | null {
+  const { flight, landing, surface, elements, body } = readings;
+  if (
+    flight?.latitude == null ||
+    flight?.longitude == null ||
+    landing?.predictedLatitude == null ||
+    landing?.predictedLongitude == null ||
+    body?.radius == null
+  ) {
+    return null;
+  }
+  const from = {
+    latitude: flight.latitude.magnitude,
+    longitude: flight.longitude.magnitude,
+  };
+  const drift = greatCircle(
+    from.latitude,
+    from.longitude,
+    landing.predictedLatitude.magnitude,
+    landing.predictedLongitude.magnitude,
+    body.radius,
+  );
+  // Read once: the zone's timing and the plot's own gate both need the height.
+  const height = surface?.heightFromTerrain ?? flight.altitudeTerrain;
+  const aglMeters = height?.magnitude ?? null;
+  const track = finiteMagnitudes(landing.groundTrackDistances);
+  const siteHeights = finiteMagnitudes(landing.siteHeights);
+  const siteHeightsSize = gridSideOf(siteHeights, landing.siteHeightsSize);
+  const siteElevation = siteElevationOf(
+    landing.predictedTerrainElevation,
+    flight.altitudeAsl,
+    height,
+  );
+  return {
+    impact: impactFrom(from, body.radius),
+    driftMeters: drift.distanceMeters,
+    // With the craft over the site there is no direction to it: the heading is due east, as the cross-section's track is, so it does not swing to north when the drift reaches nothing.
+    driftBearingDeg: drift.distanceMeters > 1 ? drift.bearingDeg : DUE_EAST_DEG,
+    zoneRadiusMeters: dispersionRadiusMeters({
+      sampled: landing.sampleSource != null,
+      heightMeters: aglMeters,
+      horizontalSpeed: horizontalSpeedOf(
+        flight.surfaceSpeed?.magnitude ?? null,
+        flight.verticalSpeed?.magnitude ?? null,
+      ),
+      timeToImpact: timeToImpact({
+        atmosphericTimeToImpact: impactTimeOf(landing)?.magnitude ?? null,
+        aglMeters,
+        descentRate: flight.verticalSpeed?.scaled(-1).magnitude ?? null,
+        mu: elements?.mu?.magnitude ?? null,
+        radiusFromCentre:
+          flight.altitudeAsl?.plus(value("m", body.radius)).magnitude ?? null,
+      }),
+    }),
+    siteHeights,
+    siteHeightsSize,
+    // The grid's world scale for the camera's ray march, in plain metres.
+    siteHeightsExtentMeters: magnitudeOf(landing.siteHeightsExtentMeters),
+    horizonAngles: finiteMagnitudes(landing.horizonAngles),
+    trackBehindMeters: track?.at(0) ?? null,
+    trackAheadMeters: track?.at(-1) ?? null,
+    // The craft's height in the camera's metre frame, where the ground it looks at is placed.
+    altitudeAsl: magnitudeOf(flight.altitudeAsl),
+    siteElevation: magnitudeOf(siteElevation),
+    slope: landing.predictedSlopeAngle ?? null,
+    biome: landing.predictedBiome ?? null,
+    hasAtmosphere: body.hasAtmosphere ?? false,
+    hasOcean: body.hasOcean,
+    aglMeters,
+    roughnessFootprint: landing.roughnessFootprintMeters ?? null,
+  };
+}
+
+/** The readings a touchdown plot was last drawn from while the vessel was reporting. */
+interface Kept extends TouchdownReadings {
   vesselId: string | undefined;
   /** When the flight reading it rests on was made. */
   at: Value<"ut"> | undefined;
@@ -269,40 +353,8 @@ export function registerTouchdownPlot(
         kept !== undefined && crashOnRecord && (!complete || overThisVessel);
       const source = frozen ? kept : complete ? live : null;
       if (source === null || source === undefined) return null;
-      const { flight, landing, surface, elements, body } = source;
-      if (
-        flight?.latitude == null ||
-        flight?.longitude == null ||
-        landing?.predictedLatitude == null ||
-        landing?.predictedLongitude == null ||
-        body?.radius == null
-      ) {
-        return null;
-      }
-      const from = {
-        latitude: flight.latitude.magnitude,
-        longitude: flight.longitude.magnitude,
-      };
-      const drift = greatCircle(
-        from.latitude,
-        from.longitude,
-        landing.predictedLatitude.magnitude,
-        landing.predictedLongitude.magnitude,
-        body.radius,
-      );
-      // Read once: the zone's timing and the plot's own gate both need the height.
-      const height = surface?.heightFromTerrain ?? flight.altitudeTerrain;
-      const aglMeters = height?.magnitude ?? null;
-      const track = finiteMagnitudes(landing.groundTrackDistances);
-      const siteHeights = finiteMagnitudes(landing.siteHeights);
-      const siteHeightsSize = gridSideOf(siteHeights, landing.siteHeightsSize);
-      const siteElevation = siteElevationOf(
-        landing.predictedTerrainElevation,
-        flight.altitudeAsl,
-        height,
-      );
-      const plot = buildOnce({
-        impact: crashImpactOf({
+      const inputs = touchdownInputsOf(source, (from, bodyRadius) =>
+        crashImpactOf({
           crash: frozen
             ? (keptCrash ?? null)
             : (lastValue(topics["crash.lastCrash"]) ?? null),
@@ -310,46 +362,10 @@ export function registerTouchdownPlot(
           flightIsCurrent:
             !frozen && complete && topics["vessel.flight"].state === "observed",
           from,
-          bodyRadius: body.radius,
+          bodyRadius,
         }),
-        driftMeters: drift.distanceMeters,
-        // With the craft over the site there is no direction to it: the heading is due east, as the cross-section's track is, so it does not swing to north when the drift reaches nothing.
-        driftBearingDeg:
-          drift.distanceMeters > 1 ? drift.bearingDeg : DUE_EAST_DEG,
-        zoneRadiusMeters: dispersionRadiusMeters({
-          sampled: landing.sampleSource != null,
-          heightMeters: aglMeters,
-          horizontalSpeed: horizontalSpeedOf(
-            flight.surfaceSpeed?.magnitude ?? null,
-            flight.verticalSpeed?.magnitude ?? null,
-          ),
-          timeToImpact: timeToImpact({
-            atmosphericTimeToImpact: impactTimeOf(landing)?.magnitude ?? null,
-            aglMeters,
-            descentRate: flight.verticalSpeed?.scaled(-1).magnitude ?? null,
-            mu: elements?.mu?.magnitude ?? null,
-            radiusFromCentre:
-              flight.altitudeAsl?.plus(value("m", body.radius)).magnitude ??
-              null,
-          }),
-        }),
-        siteHeights,
-        siteHeightsSize,
-        // The grid's world scale for the camera's ray march, in plain metres.
-        siteHeightsExtentMeters: magnitudeOf(landing.siteHeightsExtentMeters),
-        horizonAngles: finiteMagnitudes(landing.horizonAngles),
-        trackBehindMeters: track?.at(0) ?? null,
-        trackAheadMeters: track?.at(-1) ?? null,
-        // The craft's height in the camera's metre frame, where the ground it looks at is placed.
-        altitudeAsl: magnitudeOf(flight.altitudeAsl),
-        siteElevation: magnitudeOf(siteElevation),
-        slope: landing.predictedSlopeAngle ?? null,
-        biome: landing.predictedBiome ?? null,
-        hasAtmosphere: body.hasAtmosphere ?? false,
-        hasOcean: body.hasOcean,
-        aglMeters,
-        roughnessFootprint: landing.roughnessFootprintMeters ?? null,
-      });
+      );
+      const plot = inputs && buildOnce(inputs);
       return plot
         ? [
             {
@@ -381,7 +397,7 @@ function sameInputs(a: TouchdownInputs, b: TouchdownInputs): boolean {
   return true;
 }
 
-function sameFigure(a: unknown, b: unknown): boolean {
+export function sameFigure(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((x, i) => Object.is(x, b[i]));

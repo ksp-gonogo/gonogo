@@ -5,18 +5,26 @@
  */
 const GAP_ALLOWANCE_PX = 8;
 
+/** The height of a double-width cell's row in a single column, where it is half as tall as it is wide, beside a square's: a half, and a little for the heading both carry. */
+const DOUBLE_ROW_SHARE = 0.56;
+
 /**
  * The column counts worth offering `count` cells: one, then each count that
  * saves a row over the one before it. Three cells sit in one, two or three
  * columns; four in one, two or four, since three columns of four still take
- * two rows and only narrow the squares.
+ * two rows and only narrow the squares. With a `double` cell, one of them
+ * takes two places in a row, or about half a row in a single column.
  */
 export function squareColumnChoices(
   count: number,
+  double = false,
 ): { cols: number; rows: number }[] {
-  const choices = [{ cols: 1, rows: count }];
-  for (let cols = 2; cols <= count; cols++) {
-    const rows = Math.ceil(count / cols);
+  const places = double ? count + 1 : count;
+  const choices = [
+    { cols: 1, rows: double ? count - 1 + DOUBLE_ROW_SHARE : count },
+  ];
+  for (let cols = 2; cols <= places; cols++) {
+    const rows = Math.ceil(places / cols);
     if (rows < (choices.at(-1)?.rows ?? count)) choices.push({ cols, rows });
   }
   return choices;
@@ -52,9 +60,11 @@ export function squareAreaRules(
   headingPx: number,
   gap: string,
   rowMin?: string,
+  double = false,
 ): string {
   const heading = squareHeadingAllowance(headingPx);
-  const widths = squareColumnChoices(count)
+  const choices = squareColumnChoices(count, double);
+  const widths = choices
     .slice(1)
     .map(
       ({ cols, rows }) => `
@@ -69,13 +79,13 @@ export function squareAreaRules(
   if (rowMin !== undefined)
     return `
   --cell: 100cqw;
-  --rows: ${count};
+  --rows: ${choices[0].rows};
   ${widths}
   min-height: var(--grid-squares-height, ${rowsHeight(rowMin)});
 `;
   return `
   --cell: 100cqw;
-  --rows: ${count};
+  --rows: ${choices[0].rows};
   ${widths}
   min-height: var(--grid-squares-height, clamp(${rowsHeight(`min(var(--cell), ${min}, 100cqh - ${heading})`)}, 100cqh, ${rowsHeight("var(--cell)")}));
 `;
@@ -95,20 +105,61 @@ export function squareGridRules(
   min: string,
   headingPx: number,
   rowMin?: string,
+  doubleIndex?: number,
 ): string {
-  const choices = squareColumnChoices(count);
+  const double = doubleIndex !== undefined;
+  const choices = squareColumnChoices(count, double);
   const fills = rowMin !== undefined;
-  return choices
+  const rules = choices
     .slice(1)
     .map(({ cols, rows }, i) => {
-      const aspect = ((0.88 * cols) / choices[i].rows).toFixed(2);
+      const from = columnsFrom(
+        cols,
+        choices[i].rows,
+        fills ? rows : choices[i].rows,
+        min,
+        headingPx,
+        rowMin,
+      );
       return `
-  @container grid-squares (aspect-ratio >= ${aspect}) and ((width >= ${across(cols, min)}) or (height < ${down(fills ? rows : choices[i].rows, rowMin ?? min, headingPx)})) {
+  @container grid-squares ${from} {
     --cols: ${cols};
-    --rows: ${rows};
+    --rows: ${rows};${
+      double
+        ? `
+    grid-template-rows: repeat(${rows}, minmax(0, 1fr));
+    & > :nth-child(${doubleIndex + 1}) {
+      grid-column: span 2;
+    }`
+        : ""
+    }
   }`;
     })
     .join("");
+  if (!double) return rules;
+  // On its own a double-width cell has the whole height: a lone share under one would leave the rest empty.
+  const share = count === 1 ? 1 : DOUBLE_ROW_SHARE;
+  const stacked = Array.from({ length: count }, (_, i) =>
+    i === doubleIndex ? `minmax(0, ${share}fr)` : "minmax(0, 1fr)",
+  ).join(" ");
+  // A later cell fills the place a double-width one could not start in.
+  return `
+  grid-auto-flow: dense;
+  grid-template-rows: ${stacked};
+${rules}`;
+}
+
+/** The size of grid that `cols` columns are drawn at, where one count fewer takes `rowsBefore` rows and `shownRows` are to stay in sight. */
+function columnsFrom(
+  cols: number,
+  rowsBefore: number,
+  shownRows: number,
+  min: string,
+  headingPx: number,
+  rowMin = min,
+): string {
+  const aspect = ((0.88 * cols) / rowsBefore).toFixed(2);
+  return `(aspect-ratio >= ${aspect}) and ((width >= ${across(cols, min)}) or (height < ${down(shownRows, rowMin, headingPx)}))`;
 }
 
 /*
@@ -119,19 +170,31 @@ export function squareGridRules(
 export function squareHeadingRules(
   headingPx: number,
   headingMinPx?: number,
+  double?: { index: number; count: number; min: string },
 ): string {
   const kept = `
   & > * > * {
     --grid-square-heading: ${headingPx === 0 ? "0px" : `calc${squareHeadingAllowance(headingPx)}`};
   }`;
   if (headingPx === 0 || headingMinPx === undefined) return kept;
-  return `${kept}
-  @container (width < ${headingMinPx}px) or (height < ${headingMinPx + headingPx + GAP_ALLOWANCE_PX}px) {
-    & > * > * {
+  const band = headingPx + GAP_ALLOWANCE_PX;
+  const dropped = (cell: string, width: number, height: number) => `
+  @container (width < ${width}px) or (height < ${height + band}px) {
+    & > ${cell} > * {
       --grid-square-heading: 0px;
     }
-    & > * [data-grid-square-heading] {
+    & > ${cell} [data-grid-square-heading] {
       display: none;
     }
+  }`;
+  if (!double) return `${kept}${dropped("*", headingMinPx, headingMinPx)}`;
+  // In a single column a double-width cell is as wide as the squares and half as tall, and keeps its heading for as long as they do.
+  const nth = `:nth-child(${double.index + 1})`;
+  const [stacked, paired] = squareColumnChoices(double.count, true);
+  const single = `${kept}${dropped(`:not(${nth})`, headingMinPx, headingMinPx)}${dropped(nth, headingMinPx, headingMinPx / 2)}`;
+  // A double-width cell on its own is never in more than one column.
+  if (!paired) return single;
+  return `${single}
+  @container grid-squares ${columnsFrom(paired.cols, stacked.rows, stacked.rows, double.min, headingPx)} {${dropped(nth, 2 * headingMinPx, headingMinPx)}
   }`;
 }

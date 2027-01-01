@@ -188,7 +188,7 @@ describe("LandingStatus: full-vector solve genuinely runs off the stream", () =>
         screen.getByRole("meter", { name: /altitude above terrain/i }),
       ).toHaveAttribute("aria-valuenow", "5000"),
     );
-    // The velocity split is a readout; with no terrain patch the cross-section contributes nothing.
+    // The velocity split is a readout; with no terrain patch there is no plot of the descent from the side.
     expect(container.textContent).toMatch(/538/);
     // The subtitle names the body off vessel.identity.
     expect(screen.getByText(/mun · vacuum/i)).toBeInTheDocument();
