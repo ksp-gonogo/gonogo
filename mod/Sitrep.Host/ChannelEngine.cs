@@ -11650,6 +11650,9 @@ namespace Sitrep.Host
         /// A channel that declared <see cref="ChannelDeclaration.KeptAtHome"/> is left
         /// standing: its value is not about the craft on screen, and its source may
         /// publish only a change, which would never put a withdrawn value back.
+        /// So is the news of a lost craft (see <see cref="IsSaidOnce(string)"/>): it
+        /// names its own craft and is said once, and it can still be on its way, where
+        /// a withdrawal stamped later and sent at once would overtake it.
         /// Every topic about the active craft, its link reports included, is sent
         /// again from the new craft's first sample, even one equal to the old craft's.
         /// </summary>
@@ -11680,7 +11683,7 @@ namespace Sitrep.Host
                     _emitter.Rebaseline(topic);
                     continue;
                 }
-                if (!IsActiveCraftTopic(topic, entry.Value))
+                if (!IsActiveCraftTopic(topic, entry.Value) || IsSaidOnce(topic))
                 {
                     continue;
                 }
