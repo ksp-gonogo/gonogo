@@ -436,7 +436,7 @@ const NOTHING_KNOWN: CelestialFacts = {
  * Returns {@link CelestialFacts} from a `trackingStation.bodies` payload's `bodies`. The
  * same computation {@link CELESTIAL_FACTS} runs each frame, for use without a
  * running telemetry stream, such as in a test. Where a body is at an instant is
- * a different question, answered by `systemPosesAt`. Useful for checking the
+ * a different question, answered by `systemPosesFrom`. Useful for checking the
  * bodies the operator would see without a game running. Used by the built-in
  * reckoners.
  *

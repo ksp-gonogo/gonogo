@@ -69,7 +69,7 @@ export interface BodyPose {
 
 /**
  * Every body's {@link BodyPose} at the instant on screen. Useful for drawing the
- * whole solar system at once. Returned by {@link systemPosesAt}; used by the
+ * whole solar system at once. Returned by {@link systemPosesFrom}; used by the
  * system view, the transfer window planner and the kit's ephemeris figure.
  *
  * @category Solar system and fleet

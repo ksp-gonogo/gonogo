@@ -256,7 +256,7 @@ export interface BodyWithdrawal {
 /**
  * Every body's position and velocity relative to the root body at one instant, in
  * metres and m/s. Useful for placing every body on a diagram at the instant on
- * screen. Returned by {@link systemInstantAt}; used by the system diagram.
+ * screen. Returned by {@link systemInstantOf}; used by the system diagram.
  *
  * @category Frames of reference
  */
@@ -538,7 +538,7 @@ function barycentreOf(
  * is not in the catalogue, the frame needs a parent the body does not have, or
  * the two bodies are in the same place. Useful for drawing in the frame the
  * operator chose. Used by the system diagram's projection. Show `null` as "cannot
- * draw in this frame". Pass a `system` from {@link systemInstantAt} when you
+ * draw in this frame". Pass a `system` from {@link systemInstantOf} when you
  * already have one for this instant.
  *
  * @category Frames of reference

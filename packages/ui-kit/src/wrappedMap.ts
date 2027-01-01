@@ -23,7 +23,7 @@ export interface GroundPoint {
  * top or bottom edge. Useful for drawing a vessel's ground track on the
  * operator's map without a stray line across it. Used by the ground track widget.
  * Crossing the antimeridian is not a break: draw each run with
- * {@link wrapPath}, which carries it on into the next copy of the world.
+ * {@link wrapPathInView}, which carries it on into the next copy of the world.
  *
  * Geometric, not a tuned constant: a pair straddles a pole when the shorter
  * great-circle arc between them passes closer to it than the samples are to
