@@ -25,6 +25,7 @@ function Probe({ held }: { held: boolean }) {
     controlSurface: false,
     controlRowWanted: false,
     dialPossible: false,
+    bannerDrawn: false,
     held,
   });
   return (

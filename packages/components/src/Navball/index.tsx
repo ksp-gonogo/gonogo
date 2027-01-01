@@ -432,7 +432,10 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
   const rows = h ?? 11;
   const showControlSurface =
     controlMode && rows >= CONTROL_SURFACE_ROWS && cols >= 7;
+  // Armed with the control surface out of sight (control mode off, or a small tile), the override still says so and can be dropped.
+  const fbwOutsideSurface = fbwMayBeLive(fbwState) && !showControlSurface;
   const gridWantsDial = rows >= 6 && cols >= 4;
+  const controlRowWanted = cols >= 5 && rows >= CONTROL_ROW_MIN_ROWS;
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const {
     dialFit,
@@ -445,7 +448,8 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
   } = useDialFit({
     reserveThrottle: cols >= 5,
     controlSurface: showControlSurface,
-    controlRowWanted: cols >= 5 && rows >= CONTROL_ROW_MIN_ROWS,
+    controlRowWanted,
+    bannerDrawn: fbwOutsideSurface && rows >= CONTROL_ROW_MIN_ROWS,
     dialPossible: gridWantsDial && attitudeStanding,
     held: sectionsOpen && showControlSurface,
   });
@@ -458,8 +462,6 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
   const dialWanted = gridWantsDial && dialFit >= MIN_DIAL_PX;
   const showDial = dialWanted && attitudeStanding;
   const showThrottleColumn = showDial && cols >= 5;
-  // Armed with the control surface out of sight (control mode off, or a small tile), the override still says so and can be dropped.
-  const fbwOutsideSurface = fbwMayBeLive(fbwState) && !showControlSurface;
   // Under the stacked readout's own floor the figures take one fixed-width line each. A column too narrow for three across stacks them, and five rows cannot hold that stack under the title.
   const compactReadout = rows < 5 || (rows < 6 && !readoutAcross);
 
@@ -472,6 +474,28 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
       />
     );
   }
+
+  const controlRow = (
+    <div ref={attachControlRow} style={CONTROL_ROW}>
+      <AppliedInput
+        pitch={control?.pitch}
+        roll={control?.roll}
+        reading={controlReading}
+      />
+      <ControlToggles
+        disabled={!isControllable}
+        sas={{ control: sasButton, sides: sasSides }}
+        sasCaption={sasCaption}
+        rcs={{ control: rcsButton, sides: rcsSides }}
+        precision={
+          typeof precisionRaw === "boolean"
+            ? { control: precisionButton, sides: precisionSides }
+            : null
+        }
+        sasUnavailableReason={sasUnavailableReason}
+      />
+    </div>
+  );
 
   return (
     <Panel
@@ -490,7 +514,9 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
                     : CONTROL_ATTITUDE,
               }
             : showDial
-              ? {}
+              ? controlRowWanted && !showControlRow
+                ? { style: HOLDS_UNDRAWN }
+                : {}
               : { style: READOUT_FLOOR })}
         >
           <div
@@ -545,6 +571,11 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
               </div>
             )}
           </div>
+          {controlRowWanted && !showControlRow && (
+            <div style={UNDRAWN}>
+              <Section>{controlRow}</Section>
+            </div>
+          )}
         </Section>,
         showControlRow || (fbwOutsideSurface && !compactReadout) ? (
           <Section key="controls" full>
@@ -555,27 +586,7 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
                 disarm={disarmFbwCommand}
               />
             )}
-            {showControlRow && (
-              <div ref={attachControlRow} style={CONTROL_ROW}>
-                <AppliedInput
-                  pitch={control?.pitch}
-                  roll={control?.roll}
-                  reading={controlReading}
-                />
-                <ControlToggles
-                  disabled={!isControllable}
-                  sas={{ control: sasButton, sides: sasSides }}
-                  sasCaption={sasCaption}
-                  rcs={{ control: rcsButton, sides: rcsSides }}
-                  precision={
-                    typeof precisionRaw === "boolean"
-                      ? { control: precisionButton, sides: precisionSides }
-                      : null
-                  }
-                  sasUnavailableReason={sasUnavailableReason}
-                />
-              </div>
-            )}
+            {showControlRow && controlRow}
           </Section>
         ) : null,
         showControlSurface ? (
@@ -645,6 +656,22 @@ const READOUT_FLOOR: CSSProperties = { flexShrink: 0, minHeight: 0 };
  */
 const CONTROL_ATTITUDE: CSSProperties = {
   flex: `0 1 ${CONTROL_DIAL_CAP_PX + ATTITUDE_CHROME_PX}px`,
+};
+
+/** The attitude section while the undrawn control row is laid out in it. */
+const HOLDS_UNDRAWN: CSSProperties = { position: "relative" };
+
+/**
+ * Lays the control row out at its own width without drawing it, while it gives
+ * way to the dial: its height is what says when it fits back, and that changes
+ * with the controls the craft reports. Hidden from sight, focus and assistive
+ * technology alike, and it takes no room.
+ */
+const UNDRAWN: CSSProperties = {
+  position: "absolute",
+  inset: 0,
+  overflow: "hidden",
+  visibility: "hidden",
 };
 
 /**
