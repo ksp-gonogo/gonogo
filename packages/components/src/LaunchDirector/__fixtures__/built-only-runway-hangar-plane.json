@@ -1,0 +1,184 @@
+{
+  "_meta": {
+    "shows": "A career that launches only built vehicles: the runway lists X-1, the one plane finished in the hangar.",
+    "scenario": "built-only-runway-hangar-plane",
+    "notes": "SYNTHETIC. X-15 is a saved plane that was never built. A hangar plane launches with no rollout."
+  },
+  "_stream": {
+    "pinnedUt": 10,
+    "emits": [
+      {
+        "channel": "spaceCenter.scene",
+        "value": {
+          "scene": "SpaceCenter",
+          "launchSite": "LaunchPad"
+        }
+      },
+      {
+        "channel": "spaceCenter.launchSites",
+        "value": [
+          {
+            "name": "Runway",
+            "displayName": "KSC Runway",
+            "editorFacility": "SPH",
+            "bodyIndex": 1,
+            "isStock": true,
+            "padOccupied": null,
+            "padVesselTitle": null,
+            "launchableVehicles": ["X-1"]
+          },
+          {
+            "name": "LaunchPad",
+            "displayName": "KSC Launch Pad",
+            "editorFacility": "VAB",
+            "bodyIndex": 1,
+            "isStock": true,
+            "padOccupied": false,
+            "padVesselTitle": null,
+            "standingVehicles": [],
+            "launchableVehicles": []
+          }
+        ]
+      },
+      {
+        "channel": "career.status",
+        "value": {
+          "balances": {
+            "funds": 289848,
+            "reputation": null,
+            "science": null
+          },
+          "contracts": null,
+          "strategies": null,
+          "tech": null
+        }
+      },
+      {
+        "channel": "trackingStation.catalog",
+        "value": {
+          "entries": [
+            {
+              "vesselId": "5b1d7f0e-0000-4000-8000-000000000001",
+              "name": "Kerbal X",
+              "vesselType": 6,
+              "situation": 1,
+              "bodyIndex": 1
+            }
+          ]
+        }
+      },
+      {
+        "channel": "spaceCenter.savedShips",
+        "value": [
+          {
+            "name": "Aerobee",
+            "file": "Aerobee",
+            "partCount": 9,
+            "totalMass": 0.8,
+            "facility": "VAB",
+            "facilityOrdinal": 1,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          },
+          {
+            "name": "Atlas",
+            "file": "Atlas",
+            "partCount": 38,
+            "totalMass": 118.0,
+            "facility": "VAB",
+            "facilityOrdinal": 1,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          },
+          {
+            "name": "Thor Agena",
+            "file": "Thor Agena",
+            "partCount": 31,
+            "totalMass": 52.4,
+            "facility": "VAB",
+            "facilityOrdinal": 1,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          },
+          {
+            "name": "X-1",
+            "file": "X-1",
+            "partCount": 14,
+            "totalMass": 6.7,
+            "facility": "SPH",
+            "facilityOrdinal": 2,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          },
+          {
+            "name": "X-15",
+            "file": "X-15",
+            "partCount": 22,
+            "totalMass": 15.4,
+            "facility": "SPH",
+            "facilityOrdinal": 2,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          }
+        ]
+      },
+      {
+        "channel": "spaceCenter.crewRoster",
+        "value": []
+      },
+      {
+        "channel": "system.uplink.gates",
+        "value": {
+          "gates": [
+            {
+              "command": "ksp.launch",
+              "verdict": {
+                "outcome": 2,
+                "detail": ""
+              },
+              "itemSets": [
+                {
+                  "argument": "shipName",
+                  "items": [
+                    {
+                      "value": "Atlas",
+                      "verdict": {
+                        "outcome": 1,
+                        "errorCode": "notReady",
+                        "detail": "\"Atlas\" is in the warehouse at LC-1 and has not been rolled out to a pad"
+                      }
+                    },
+                    {
+                      "value": "Thor Agena",
+                      "verdict": {
+                        "outcome": 1,
+                        "errorCode": "notReady",
+                        "detail": "\"Thor Agena\" is in the warehouse at LC-1 and has not been rolled out to a pad"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "channels": []
+        }
+      }
+    ]
+  }
+}

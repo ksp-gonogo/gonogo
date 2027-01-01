@@ -445,6 +445,101 @@ describe("LaunchDirectorComponent", () => {
     await act(async () => {});
   });
 
+  function emitLimitedPad(
+    ships: unknown[],
+    launchable: string[],
+    scene?: string,
+  ) {
+    act(() => {
+      if (scene) emitScene(stream, scene);
+      stream.emit("spaceCenter.savedShips", ships);
+      stream.emit("spaceCenter.launchSites", [
+        padSite("LaunchPad", "KSC Pad", {
+          padOccupied: false,
+          standingVehicles: launchable,
+          launchableVehicles: launchable,
+        }),
+      ]);
+    });
+  }
+
+  it("lists only what a limited pad can launch", async () => {
+    const { container } = renderWidget();
+    emitLimitedPad(
+      [vabCraft("Aerobee"), vabCraft("Atlas"), vabCraft("Thor")],
+      ["Atlas"],
+    );
+
+    await screen.findByText("On pad: Atlas");
+    expect(craftRows(container).map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/^Atlas38 parts/),
+    ]);
+    expect(screen.getByText("Craft · 1/1 ready")).toBeInTheDocument();
+    await act(async () => {});
+  });
+
+  it("offers nothing from a limited pad with nothing on it", async () => {
+    const { container } = renderWidget();
+    emitLimitedPad([vabCraft("Aerobee")], []);
+
+    expect(await screen.findByText("No craft to launch")).toBeInTheDocument();
+    expect(craftRows(container)).toHaveLength(0);
+    expect(screen.queryByText("No saved craft for this pad")).toBeNull();
+    await expectNoA11yViolations(container);
+    await act(async () => {});
+  });
+
+  it("leaves the editor craft off a limited pad", async () => {
+    const { container } = renderWidget();
+    act(() => {
+      stream.emit("editor.craft", {
+        name: "Draft Rocket",
+        facility: 1,
+        mass: 12,
+        parts: [],
+      });
+    });
+    emitLimitedPad([], ["Atlas"], "Editor");
+
+    await screen.findByText("On pad: Atlas");
+    expect(craftRows(container)).toHaveLength(1);
+    expect(screen.queryByText("Draft Rocket")).toBeNull();
+    await act(async () => {});
+  });
+
+  it("lists a hangar's plane on a runway without calling it standing there", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWidget();
+    act(() => {
+      stream.emit("spaceCenter.savedShips", [vabCraft("Aerobee")]);
+      stream.emit("spaceCenter.launchSites", [
+        padSite("Runway", "KSC Runway", {
+          editorFacility: "SPH",
+          padOccupied: false,
+          launchableVehicles: ["X-1"],
+        }),
+      ]);
+    });
+
+    await screen.findByText("Clear");
+    const [plane, ...rest] = craftRows(container);
+    expect(rest).toHaveLength(0);
+    expect(plane).toHaveAttribute("aria-pressed", "false");
+    await user.click(plane);
+    await user.click(
+      screen.getByRole("button", { name: "Launch X-1 unmanned" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm launch" }));
+    await waitFor(() => expect(sentLaunches(stream)).toHaveLength(1));
+    expect(sentLaunches(stream)[0].args).toEqual({
+      shipName: "X-1",
+      facility: "SPH",
+      site: "Runway",
+      crew: [],
+    });
+    await act(async () => {});
+  });
+
   it("clears the pad once no vehicle stands on it", async () => {
     renderWidget();
     act(() => {

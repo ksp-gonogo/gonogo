@@ -21,6 +21,43 @@ namespace Gonogo.KSP.Tests.Career
             public IReadOnlyList<LaunchSiteVehicle>? Standing() => _answer();
         }
 
+        private sealed class Limit : ILaunchSiteLimit
+        {
+            private readonly Func<IReadOnlyList<string>?> _answer;
+
+            public Limit(params string[] names) => _answer = () => names;
+
+            public Limit(Func<IReadOnlyList<string>?> answer) => _answer = answer;
+
+            public string ProviderId => "limit";
+
+            public IReadOnlyList<string>? LaunchableFrom(string site, string editorFacility) => _answer();
+        }
+
+        [Fact]
+        public void ASiteNothingLimitsHasNoList()
+        {
+            Assert.Null(LaunchSiteStanding.LaunchableAt("LaunchPad", "VAB", null));
+            Assert.Null(LaunchSiteStanding.LaunchableAt("LaunchPad", "VAB", new object?[]
+            {
+                new Limit(() => null),
+                new Limit(() => throw new InvalidOperationException()),
+            }));
+        }
+
+        [Fact]
+        public void ALimitedSiteNamesOnlyWhatEveryLimitAllows()
+        {
+            Assert.Empty(LaunchSiteStanding.LaunchableAt("LaunchPad", "VAB", new object?[] { new Limit() })!);
+            Assert.Equal(
+                new object?[] { "Thor" },
+                LaunchSiteStanding.LaunchableAt("LaunchPad", "VAB", new object?[]
+                {
+                    new Limit("Atlas", "Thor", "Thor"),
+                    new Limit("Thor"),
+                }));
+        }
+
         [Fact]
         public void NoProviderIsNoAnswer()
         {

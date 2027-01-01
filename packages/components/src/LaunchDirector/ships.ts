@@ -86,6 +86,25 @@ export function withStanding(
   ];
 }
 
+/**
+ * What an opened pad lists: {@link withStanding}, or, where the site takes only
+ * certain vehicles, those alone, each described by its saved craft where one
+ * shares its name.
+ */
+export function padList(
+  pad: LaunchSiteEntry | undefined,
+  craft: readonly SavedShip[],
+): PadCraft[] {
+  if (!pad?.launchable) return withStanding(pad, craft);
+  const standing = new Set(pad.standing.map((name) => name.toLowerCase()));
+  return withStanding({ ...pad, standing: pad.launchable }, craft)
+    .filter((row) => row.standing)
+    .map((row) => ({
+      ...row,
+      standing: standing.has(row.launchName.toLowerCase()),
+    }));
+}
+
 /** A craft nothing but its name and editor is known about. */
 function nameOnly(name: string, facility: string): SavedShip {
   return {

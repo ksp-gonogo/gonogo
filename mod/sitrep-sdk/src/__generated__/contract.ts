@@ -12182,6 +12182,14 @@ export interface LaunchSiteEntry
 	* none here; null when nothing installed reports them.
 	*/
 	standingVehicles?: string[] | null;
+	/**
+	* The names of the only vehicles that can be launched from this site, where
+	* something installed limits launching to vehicles it has built: `ksp.launch`
+	* from here takes one of these names. An empty array means nothing can be
+	* launched from here now; null when nothing limits the site, and any saved
+	* craft of its editor may be launched.
+	*/
+	launchableVehicles?: string[] | null;
 }
 /**
 * The single current KSP game scene. `SpaceCenterScene.scene` carries exactly

@@ -25,6 +25,8 @@ export interface LaunchSiteEntry {
   occupantId: string | null;
   /** Vehicles standing ready here that are not vessels of the game yet, by name, an empty string for one with none; empty when nothing reports any. They do not block a launch. */
   standing: readonly string[];
+  /** The names of the only vehicles that can be launched from here, null when nothing limits the site and any saved craft may be. */
+  launchable: readonly string[] | null;
 }
 
 /** Whether something is standing on the pad: a vessel holding it, or a vehicle ready on it. */
@@ -76,6 +78,9 @@ export function parseLaunchSites(raw: unknown): LaunchSiteEntry[] | null {
       standing: Array.isArray(e.standingVehicles)
         ? e.standingVehicles.filter((v): v is string => typeof v === "string")
         : [],
+      launchable: Array.isArray(e.launchableVehicles)
+        ? e.launchableVehicles.filter((v): v is string => typeof v === "string")
+        : null,
     });
   }
   return out;

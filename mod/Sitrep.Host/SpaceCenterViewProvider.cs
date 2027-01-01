@@ -46,6 +46,7 @@ namespace Sitrep.Host
     ///       "padVesselTitle": string? : occupying vessel name (null when none)
     ///       "padVesselId":    string? : occupying vessel's Vessel.id guid (null when none)
     ///       "standingVehicles": List&lt;object?&gt;? of string: vehicles standing ready that are not vessels (null when nothing reports them)
+    ///       "launchableVehicles": List&lt;object?&gt;? of string: the only vehicles that can be launched from here (null when nothing limits the site)
     ///       "latitude":       double? : first spawn point with latlonaltSet, null if none
     ///       "longitude":      double? : paired with latitude
     ///     }
@@ -199,6 +200,7 @@ namespace Sitrep.Host
                     ["padVesselTitle"] = SnapshotDict.GetString(raw, "padVesselTitle"),
                     ["padVesselId"] = SnapshotDict.GetString(raw, "padVesselId"),
                     ["standingVehicles"] = raw.TryGetValue("standingVehicles", out var standing) ? standing : null,
+                    ["launchableVehicles"] = raw.TryGetValue("launchableVehicles", out var launchable) ? launchable : null,
                 });
             }
 

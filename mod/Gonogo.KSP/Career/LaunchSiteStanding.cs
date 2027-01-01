@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sitrep.Contract;
 
 namespace Gonogo.KSP.Career
@@ -50,6 +51,32 @@ namespace Gonogo.KSP.Career
                 if (vehicle != null && vehicle.Site == site) names.Add(vehicle.Name ?? "");
             }
             return names;
+        }
+
+        /// <summary>
+        /// The names of the only vehicles that can be launched from a site, or
+        /// null when no <see cref="ILaunchSiteLimit"/> limits it.
+        /// </summary>
+        public static List<object?>? LaunchableAt(string? site, string editorFacility, IEnumerable<object?>? providers)
+        {
+            if (site == null || providers == null) return null;
+
+            List<string>? names = null;
+            foreach (var active in providers)
+            {
+                if (!(active is ILaunchSiteLimit provider)) continue;
+                try
+                {
+                    var limit = provider.LaunchableFrom(site, editorFacility);
+                    if (limit == null) continue;
+                    names = (names == null ? limit.Distinct() : names.Intersect(limit)).ToList();
+                }
+                catch (Exception)
+                {
+                    // Another mod's reader breaking must not empty the craft list.
+                }
+            }
+            return names?.Cast<object?>().ToList();
         }
     }
 }

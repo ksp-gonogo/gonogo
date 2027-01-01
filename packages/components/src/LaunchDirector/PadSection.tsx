@@ -285,7 +285,12 @@ function OpenPad({
       </PadActions>
     );
   }
-  if (!craftKnown && liveCraft === null && site.standing.length === 0) {
+  if (
+    !craftKnown &&
+    liveCraft === null &&
+    site.standing.length === 0 &&
+    site.launchable === null
+  ) {
     return (
       <>
         <EmptyNote>Awaiting saved-craft telemetry</EmptyNote>
@@ -302,9 +307,12 @@ function OpenPad({
   ) {
     return (
       <>
-        <EmptyNote>
-          No saved craft for this {padKindLabel(site.facility).toLowerCase()}
-        </EmptyNote>
+        {/* A limited site may have saved designs, none of them ready to launch from it. */}
+        {site.launchable === null && (
+          <EmptyNote>
+            No saved craft for this {padKindLabel(site.facility).toLowerCase()}
+          </EmptyNote>
+        )}
         <LaunchControls>
           <BlockedLaunch reason="No craft to launch" />
         </LaunchControls>

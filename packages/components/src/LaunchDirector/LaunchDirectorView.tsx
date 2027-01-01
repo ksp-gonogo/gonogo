@@ -33,9 +33,9 @@ import {
   craftForPad,
   EDITOR_CRAFT_KEY,
   liveEditorCraft,
+  padList,
   parseSavedShips,
   sortByLastLaunched,
-  withStanding,
 } from "./ships";
 import type { LaunchDirectorSlotContext } from "./slots";
 import { FundsReadout } from "./styles";
@@ -168,8 +168,11 @@ export function LaunchDirectorComponent({
     scene === "Editor" && editorCraftRaw
       ? KSP_EDITOR_FACILITY_NAMES.get(editorCraftRaw.facility)
       : undefined;
+  // A site that takes only certain vehicles cannot take the craft in the editor.
   const liveCraft =
-    editorFacility && (!activePad || activePad.facility === editorFacility)
+    editorFacility &&
+    (!activePad ||
+      (activePad.facility === editorFacility && activePad.launchable === null))
       ? liveEditorCraft({
           name: editorCraftRaw?.name ?? "",
           facility: editorFacility,
@@ -182,7 +185,7 @@ export function LaunchDirectorComponent({
   useEffect(() => {
     if (liveKey !== null) setSelectedShip(EDITOR_CRAFT_KEY);
   }, [liveKey]);
-  const padCraft = withStanding(
+  const padCraft = padList(
     activePad,
     showCraftMap ? sortByLastLaunched(launchable) : launchable,
   );

@@ -67,6 +67,7 @@ namespace Sitrep.Host.Tests
                                 ["padOccupied"] = false,
                                 ["padVesselTitle"] = null,
                                 ["standingVehicles"] = new List<object?> { "Atlas", "Thor" },
+                                ["launchableVehicles"] = new List<object?> { "Atlas" },
                             },
                             // Synthetic MH / KK site: not stock, on the Mun.
                             new Dictionary<string, object?>
@@ -108,6 +109,8 @@ namespace Sitrep.Host.Tests
             Assert.Equal(false, runway["padOccupied"]);
             Assert.Equal(new object?[] { "Atlas", "Thor" }, Assert.IsAssignableFrom<IEnumerable<object?>>(runway["standingVehicles"]));
             Assert.Null(pad["standingVehicles"]);
+            Assert.Equal(new object?[] { "Atlas" }, Assert.IsAssignableFrom<IEnumerable<object?>>(runway["launchableVehicles"]));
+            Assert.Null(pad["launchableVehicles"]);
             Assert.Null(runway["padVesselTitle"]);
             Assert.Null(runway["padVesselId"]);
 

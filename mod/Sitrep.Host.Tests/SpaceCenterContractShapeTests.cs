@@ -60,6 +60,7 @@ namespace Sitrep.Host.Tests
                                 ["padOccupied"] = true,
                                 ["padVesselTitle"] = "Kerbal X",
                                 ["standingVehicles"] = new List<object?> { "Atlas" },
+                                ["launchableVehicles"] = new List<object?> { "Atlas" },
                             },
                         },
                     },

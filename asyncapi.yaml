@@ -24470,6 +24470,19 @@ components:
             false and a launch from here is not refused on their account. An empty
             string stands for a vehicle whose name cannot be read; an empty array means
             none here; null when nothing installed reports them.
+        launchableVehicles:
+          type:
+            - array
+            - "null"
+          items:
+            type: string
+            x-sitrep-unit: text
+          description: |-
+            The names of the only vehicles that can be launched from this site, where
+            something installed limits launching to vehicles it has built: `ksp.launch`
+            from here takes one of these names. An empty array means nothing can be
+            launched from here now; null when nothing limits the site, and any saved
+            craft of its editor may be launched.
     LimitBreach:
       type: object
       description: |-

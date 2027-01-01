@@ -1,0 +1,185 @@
+{
+  "_meta": {
+    "shows": "A career that launches only built vehicles with an unbuilt craft open in the VAB: the pad lists no row for the open craft.",
+    "scenario": "built-only-editor-craft-open",
+    "notes": "SYNTHETIC. The open craft is Redstone, which has not been built."
+  },
+  "_stream": {
+    "pinnedUt": 10,
+    "emits": [
+      {
+        "channel": "spaceCenter.scene",
+        "value": {
+          "scene": "Editor",
+          "launchSite": "LaunchPad"
+        }
+      },
+      {
+        "channel": "spaceCenter.launchSites",
+        "value": [
+          {
+            "name": "LaunchPad",
+            "displayName": "KSC Launch Pad",
+            "editorFacility": "VAB",
+            "bodyIndex": 1,
+            "isStock": true,
+            "padOccupied": false,
+            "padVesselTitle": null,
+            "standingVehicles": ["Atlas"],
+            "launchableVehicles": ["Atlas"]
+          },
+          {
+            "name": "Runway",
+            "displayName": "KSC Runway",
+            "editorFacility": "SPH",
+            "bodyIndex": 1,
+            "isStock": true,
+            "padOccupied": null,
+            "padVesselTitle": null,
+            "launchableVehicles": ["X-1"]
+          }
+        ]
+      },
+      {
+        "channel": "career.status",
+        "value": {
+          "balances": {
+            "funds": 289848,
+            "reputation": null,
+            "science": null
+          },
+          "contracts": null,
+          "strategies": null,
+          "tech": null
+        }
+      },
+      {
+        "channel": "trackingStation.catalog",
+        "value": {
+          "entries": [
+            {
+              "vesselId": "5b1d7f0e-0000-4000-8000-000000000001",
+              "name": "Kerbal X",
+              "vesselType": 6,
+              "situation": 1,
+              "bodyIndex": 1
+            }
+          ]
+        }
+      },
+      {
+        "channel": "spaceCenter.savedShips",
+        "value": [
+          {
+            "name": "Aerobee",
+            "file": "Aerobee",
+            "partCount": 9,
+            "totalMass": 0.8,
+            "facility": "VAB",
+            "facilityOrdinal": 1,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          },
+          {
+            "name": "Atlas",
+            "file": "Atlas",
+            "partCount": 38,
+            "totalMass": 118.0,
+            "facility": "VAB",
+            "facilityOrdinal": 1,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          },
+          {
+            "name": "Thor Agena",
+            "file": "Thor Agena",
+            "partCount": 31,
+            "totalMass": 52.4,
+            "facility": "VAB",
+            "facilityOrdinal": 1,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          },
+          {
+            "name": "X-1",
+            "file": "X-1",
+            "partCount": 14,
+            "totalMass": 6.7,
+            "facility": "SPH",
+            "facilityOrdinal": 2,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          },
+          {
+            "name": "X-15",
+            "file": "X-15",
+            "partCount": 22,
+            "totalMass": 15.4,
+            "facility": "SPH",
+            "facilityOrdinal": 2,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          }
+        ]
+      },
+      {
+        "channel": "spaceCenter.crewRoster",
+        "value": []
+      },
+      {
+        "channel": "system.uplink.gates",
+        "value": {
+          "gates": [
+            {
+              "command": "ksp.launch",
+              "verdict": {
+                "outcome": 2,
+                "detail": ""
+              },
+              "itemSets": [
+                {
+                  "argument": "shipName",
+                  "items": [
+                    {
+                      "value": "Thor Agena",
+                      "verdict": {
+                        "outcome": 1,
+                        "errorCode": "notReady",
+                        "detail": "\"Thor Agena\" is in the warehouse at LC-1 and has not been rolled out to a pad"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "channels": []
+        }
+      },
+      {
+        "channel": "editor.craft",
+        "value": {
+          "revision": 1,
+          "name": "Redstone",
+          "facility": 1,
+          "mass": 28.4
+        }
+      }
+    ]
+  }
+}

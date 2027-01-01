@@ -366,6 +366,8 @@ namespace Gonogo.KSP
                     () => engine.Kernel.Active(LaunchHandlerCapability.Id));
                 _host.SetLaunchSiteVehiclesSource(
                     () => engine.Kernel.Active(LaunchSiteVehiclesCapability.Id));
+                _host.SetLaunchSiteLimitsSource(
+                    () => engine.Kernel.Active(LaunchSiteLimitCapability.Id));
 
                 // Same late-bound install for the maneuver plan: whatever wins
                 // the election answers vessel.maneuver, and the capture never

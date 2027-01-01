@@ -146,6 +146,14 @@ namespace Gonogo.KSP
                 SpineCritical = false,
             });
 
+            // A mod that launches only the vehicles it has built says which, per site.
+            kernel.RegisterCapability(new CapabilityDescriptor
+            {
+                Id = LaunchSiteLimitCapability.Id,
+                Exclusive = false,
+                SpineCritical = false,
+            });
+
             // The save's craft folders, offered to any Uplink. Core is the only
             // provider and there is no election to hold: a craft folder is a fact
             // about the save's directory rather than a model a mod could have a

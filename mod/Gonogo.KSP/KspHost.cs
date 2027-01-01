@@ -163,6 +163,17 @@ namespace Gonogo.KSP
             _launchSiteVehicles = resolver;
         }
 
+        private Func<IEnumerable<object?>?>? _launchSiteLimits;
+
+        /// <summary>
+        /// Installs the resolver for the launch-site limit providers, read on
+        /// the main thread at each capture of the launch sites.
+        /// </summary>
+        public void SetLaunchSiteLimitsSource(Func<IEnumerable<object?>?> resolver)
+        {
+            _launchSiteLimits = resolver;
+        }
+
         /// <summary>
         /// Whether any client is subscribed to the saved-craft list. While none
         /// is, the craft folders are not walked, and an unset resolver reads as
@@ -5856,6 +5867,7 @@ namespace Gonogo.KSP
 
             var saved = ReadSavedVessels();
             var standing = LaunchSiteStanding.Gather(_launchSiteVehicles?.Invoke());
+            var limits = _launchSiteLimits?.Invoke();
 
             var sites = new List<object?>(launchSites.Count + 2);
             var emitted = new HashSet<string>();
@@ -5898,6 +5910,7 @@ namespace Gonogo.KSP
                         ["padVesselTitle"] = holder,
                         ["padVesselId"] = saved == null ? null : LaunchSiteOccupancy.HolderId(name, saved),
                         ["standingVehicles"] = LaunchSiteStanding.NamesAt(name, standing),
+                        ["launchableVehicles"] = LaunchSiteStanding.LaunchableAt(name, facility.editorFacility.ToString(), limits),
                         ["latitude"] = latitude,
                         ["longitude"] = longitude,
                     });
@@ -5950,6 +5963,7 @@ namespace Gonogo.KSP
                     ["padVesselTitle"] = siteHolder,
                     ["padVesselId"] = saved == null ? null : LaunchSiteOccupancy.HolderId(name, saved),
                     ["standingVehicles"] = LaunchSiteStanding.NamesAt(name, standing),
+                    ["launchableVehicles"] = LaunchSiteStanding.LaunchableAt(name, site.editorFacility.ToString(), limits),
                     ["latitude"] = spawnLatitude,
                     ["longitude"] = spawnLongitude,
                 });
