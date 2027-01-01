@@ -267,6 +267,8 @@ const UNCONTROLLED_LOOK = 30;
 const UNCONTROLLED_LOOK_MOST = 300;
 /** Seconds of a burn in vacuum gathered into one window for a provider to fly. */
 const BURN_WINDOW = 2;
+/** The most seconds of a burn in vacuum whose windows go to a provider in one ask. */
+const BURN_STRETCH_MOST = 64;
 /** Seconds between the points of a run's track. */
 const TRACK_INTERVAL = 1;
 /** Seconds between two steps of the models' coast past the end of a flight. */
@@ -1371,6 +1373,10 @@ async function flyOnce(
   let burnFlown:
     | {
         seed: BurnSeed & { windows: BurnWindow[] };
+        /* Where the craft stood at the first window the provider has not flown, and how many windows it has yet to fly. */
+        unflown?: { t: number; pos: Vec3; vel: Vec3; windows: number };
+        /* Seconds of windows gathered before the provider is next asked to fly them. */
+        stretch: number;
         window?: {
           t: number;
           impulse: Vec3;
@@ -1467,28 +1473,55 @@ async function flyOnce(
   let massNow = 0;
   /* The throttle the craft flew at last step, and the one it is held at while a model takes the throttle from the pilot. */
   /*
-   * The provider flies the window just gathered, and the craft goes on from
-   * where it says. False when it refused. `massEnd` is the craft's mass at
-   * `end`, which is `massNow` only when the step that ends there is behind.
+   * The window just gathered joins those the provider has yet to fly. The
+   * provider flies them in one ask, and the craft goes on from where it says,
+   * before the pilot next looks at the craft, once they span the stretch, and
+   * where `burnEnds` says the burn ends here; until then the craft goes on
+   * from where the steps put it. So a pilot that looks at every step has each
+   * window flown as it closes, and one holding its controls has a stretch
+   * flown at once, each twice the one before as the paths of a coast are,
+   * which costs the provider a few asks however long the burn lasts. False
+   * when the provider refused.
+   * `massEnd` is the craft's mass at `end`, which is `massNow` only when the
+   * step that ends there is behind.
    */
   const closeWindow = async (
     end: number,
     massEnd = massNow,
+    burnEnds = false,
   ): Promise<boolean> => {
     const flying = burnFlown;
     const w = flying?.window;
     if (refusal !== undefined) return false;
-    if (!flying || !w || w.span <= 0 || !flightPaths) return true;
-    const flown: BurnWindow = {
-      t: w.t,
-      force: scale(w.impulse, 1 / w.span),
-      mass: w.mass,
-      massFlow: Math.max(0, (w.mass - massEnd) / w.span),
+    if (!flying || !flightPaths) return true;
+    if (w && w.span > 0) {
+      flying.seed.windows.push({
+        t: w.t,
+        force: scale(w.impulse, 1 / w.span),
+        mass: w.mass,
+        massFlow: Math.max(0, (w.mass - massEnd) / w.span),
+      });
+      flying.window = undefined;
+      flying.unflown ??= { t: w.t, pos: w.pos, vel: w.vel, windows: 0 };
+      flying.unflown.windows += 1;
+    }
+    const unflown = flying.unflown;
+    if (!unflown) return true;
+    const held = nextAsk > end && end - unflown.t < flying.stretch - 1e-9;
+    if (!burnEnds && held) return true;
+    flying.unflown = undefined;
+    flying.stretch = Math.min(2 * flying.stretch, BURN_STRETCH_MOST);
+    const from = {
+      t: unflown.t,
+      body: flying.seed.body,
+      pos: unflown.pos,
+      vel: unflown.vel,
     };
-    flying.seed.windows.push(flown);
-    flying.window = undefined;
-    const from = { t: w.t, body: flying.seed.body, pos: w.pos, vel: w.vel };
-    const answer = await flightPaths.burn(from, [flown], end);
+    const answer = await flightPaths.burn(
+      from,
+      flying.seed.windows.slice(-unflown.windows),
+      end,
+    );
     if (answer.kind === "refused") {
       refused(answer.refusal);
       return false;
@@ -1507,7 +1540,7 @@ async function flyOnce(
     return true;
   };
   const endBurn = async (end: number): Promise<boolean> => {
-    const flown = await closeWindow(end);
+    const flown = await closeWindow(end, massNow, true);
     burnFlown = undefined;
     return flown;
   };
@@ -3519,7 +3552,7 @@ async function flyOnce(
     if (burningInVacuum && !burnFlown) {
       const seed = { t, body: body.name, pos, vel, until: t, windows: [] };
       burnSeeds.push(seed);
-      burnFlown = { seed };
+      burnFlown = { seed, stretch: BURN_WINDOW };
     }
     if (burnFlown) {
       burnFlown.window ??= {

@@ -88,6 +88,44 @@ describe("the pilot that holds a craft's controls", () => {
   });
 });
 
+describe("a burn in vacuum whose controls are held", () => {
+  const prograde = { kind: "prograde", frame: "orbit" } as const;
+  const SECONDS = 40;
+
+  /** Flies `hold` at full throttle and counts the windows and the asks its burn makes of the provider. */
+  async function burning(hold: LiveHold, seconds: number) {
+    let asks = 0;
+    let windows = 0;
+    const input = inOrbit(hold, 1);
+    const run = await simulate(input, {
+      paths: {
+        paths: (asked) => {
+          for (const ask of asked) {
+            asks += ask.burn ? 1 : 0;
+            windows += ask.burn?.length ?? 0;
+          }
+          return keplerPaths.paths(asked);
+        },
+      },
+      aero: stockAero,
+      pilot: holdPilot(hold, 1),
+      maxTime: seconds,
+      record: "full",
+    });
+    return { asks, windows, end: run.samples.at(-1) };
+  }
+
+  it("goes to the provider in stretches that double, and ends where the burn asked window by window ends", async () => {
+    const held = await burning({ attitude: prograde, changes: [] }, SECONDS);
+    /* The tank runs dry after 35 s, which is 15 windows of burn and part of another: stretches of one, two, four and eight windows. */
+    expect(held.windows).toBe(15);
+    expect(held.asks).toBe(4);
+    /* The periapsis and the semi-major axis at the end of the same burn with one ask to each window. */
+    expect(held.end?.orbit.periapsis).toBeCloseTo(100_239.68, 1);
+    expect(held.end?.orbit.sma).toBeCloseTo(-790_408.92, 1);
+  });
+});
+
 describe("a coast flown at both ends of a figure a model cannot read", () => {
   it("asks the provider each path once between its flights", async () => {
     const coasting = inOrbit(
