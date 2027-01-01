@@ -5,8 +5,9 @@ using UnityEngine.Events;
 namespace Gonogo.KSP.GameWindows
 {
     /// <summary>
-    /// Typing into a text box whose type is reached by name, as TextMeshPro's
-    /// is: its text and its end-of-edit event are both properties. A box that
+    /// Typing into a text box through the names of its text and its end-of-edit
+    /// event, both properties. TextMeshPro's box is not referenced at all, and
+    /// the event of Unity's own box changed type after KSP 1.12.5. A box that
     /// lacks either is refused before anything is written, since a press that
     /// reports success must be one the game heard.
     /// </summary>
@@ -24,7 +25,8 @@ namespace Gonogo.KSP.GameWindows
             var text = Text(box.GetType());
             if (text == null || !(EndEdit(box.GetType())?.GetValue(box) is UnityEvent<string> ended)) return Refusal;
             text.SetValue(box, value, null);
-            ended.Invoke(value);
+            // The box may have shortened or filtered what it was given, and the game is told what it kept.
+            ended.Invoke(text.GetValue(box, null) as string ?? "");
             return null;
         }
 

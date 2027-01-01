@@ -21,6 +21,19 @@ namespace Gonogo.KSP.Tests
             public Ended onEndEdit => _ended;
         }
 
+        private sealed class ShortBox
+        {
+            private string _text = "old";
+
+            public string text
+            {
+                get => _text;
+                set => _text = value.Length > 3 ? value.Substring(0, 3) : value;
+            }
+
+            public Ended onEndEdit { get; } = new Ended();
+        }
+
         private sealed class NoEvent
         {
             public string text { get; set; } = "old";
@@ -44,6 +57,17 @@ namespace Gonogo.KSP.Tests
         }
 
         [Fact]
+        public void TheGameHearsWhatTheBoxKept()
+        {
+            var box = new ShortBox();
+            string? heard = null;
+            box.onEndEdit.AddListener(s => heard = s);
+
+            Assert.Null(NamedTextField.Type(box, "longer"));
+            Assert.Equal("lon", heard);
+        }
+
+        [Fact]
         public void ABoxTheGameCannotBeToldAboutIsRefusedAndLeftAlone()
         {
             var box = new NoEvent();
@@ -60,5 +84,9 @@ namespace Gonogo.KSP.Tests
         [Fact]
         public void TheGamesOwnTextBoxHasBoth() =>
             Assert.True(NamedTextField.Fits(typeof(TMPro.TMP_InputField)));
+
+        [Fact]
+        public void UnitysOwnTextBoxHasBoth() =>
+            Assert.True(NamedTextField.Fits(typeof(UnityEngine.UI.InputField)));
     }
 }

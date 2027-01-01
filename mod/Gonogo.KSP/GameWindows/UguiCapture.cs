@@ -316,9 +316,8 @@ namespace Gonogo.KSP.GameWindows
                     return null;
                 case InputField f:
                     if (!f.interactable) return PressRefusal.ControlDisabled;
-                    f.text = press.Text ?? "";
-                    f.onEndEdit.Invoke(f.text);
-                    return null;
+                    // Reached by name: the event's own type differs between the Unity versions this one build runs on.
+                    return NamedTextField.Type(f, press.Text ?? "");
             }
             if (c.GetType().Name == "TMP_InputField") return NamedTextField.Type(c, press.Text ?? "");
             return "control type is not driveable";
