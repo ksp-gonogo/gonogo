@@ -3,12 +3,13 @@ import type { PathState } from "./path-source";
 
 /**
  * Where a craft on these elements is at the elements' own epoch, relative to
- * the body it orbits, or null when they place it nowhere finite. Nothing moves
- * through time: this is the state the elements describe, as the seed a
- * {@link CoastAsk} starts from.
+ * the body it orbits, or null when they place it nowhere finite or are
+ * parabolic, which is what the game states for a craft at rest on the ground.
+ * Nothing moves through time: this is the state the elements describe, as the
+ * seed a {@link CoastAsk} starts from.
  */
 export function seedAtEpoch(elements: OrbitElements): PathState | null {
-  if (!Number.isFinite(elements.epoch)) return null;
+  if (!Number.isFinite(elements.epoch) || elements.ecc === 1) return null;
   const { position, velocity } = solve(elements, elements.epoch);
   if (!Number.isFinite(position[0] + position[1] + position[2])) return null;
   if (!Number.isFinite(velocity[0] + velocity[1] + velocity[2])) return null;
@@ -36,7 +37,7 @@ export function stateAtEpoch(orbit: {
   epoch: number;
   mu: number;
 }): PathState | null {
-  if (orbit.ecc === 1 || !(orbit.mu > 0)) return null;
+  if (!(orbit.mu > 0)) return null;
   const rad = Math.PI / 180;
   return seedAtEpoch({
     sma: orbit.sma,

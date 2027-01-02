@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { stateAtEpoch } from "./state-at-epoch";
+import { orbitStateNow } from "./orbit-states";
+import { seedAtEpoch, stateAtEpoch } from "./state-at-epoch";
 
 const KERBIN_MU = 3.5316e12;
 
@@ -53,5 +54,32 @@ describe("stateAtEpoch", () => {
     };
     expect(stateAtEpoch({ ...base, ecc: 1 })).toBeNull();
     expect(stateAtEpoch({ ...base, mu: 0 })).toBeNull();
+  });
+});
+
+/* What the game reports for a craft standing on the ground: no orbit at all. */
+const AT_REST = {
+  sma: 0,
+  ecc: 1,
+  inc: 90.097,
+  lan: 157.794,
+  argPe: 90,
+  meanAnomalyAtEpoch: 0,
+  epoch: 78556.76,
+};
+
+describe("a craft at rest, reported as a parabolic orbit of no size", () => {
+  it("seeds nothing", () => {
+    expect(seedAtEpoch({ ...AT_REST, mu: KERBIN_MU })).toBeNull();
+  });
+
+  it("has no state among the orbits placed from the provider's paths", () => {
+    expect(
+      orbitStateNow(
+        { ...AT_REST, mu: KERBIN_MU, referenceBodyIndex: 1 },
+        78600,
+        undefined,
+      ),
+    ).toBeNull();
   });
 });
