@@ -26,7 +26,7 @@ namespace Gonogo.KSP
                 var parts = new List<uint>();
                 foreach (var info in stage.parts ?? new List<DeltaVPartInfo>())
                 {
-                    if (InStage(info, stage) && info.part != null)
+                    if (InStage(info, stage) && info?.part != null)
                     {
                         parts.Add(info.part.flightID);
                     }
@@ -37,12 +37,22 @@ namespace Gonogo.KSP
         }
 
         /*
-         * stageFuelMass says which parts belong to the stage, and nothing more: the
-         * resource list inside it is copied when the entry is first made and the
-         * simulation never refreshes it, so amounts come from the part
+         * The game lists in stage.parts every part still attached when the stage
+         * burns. In KSP 1.12 stageFuelMass holds an entry for each stage the
+         * simulation has run with the part, and that entry decides. KSP Retooled keeps
+         * the field and never fills it, so an empty one leaves the list to decide. The
+         * resource list inside an entry is copied when the entry is first made and the
+         * simulation never refreshes it, so amounts come from the part.
          */
-        private static bool InStage(DeltaVPartInfo? info, DeltaVStageInfo stage) =>
-            info?.stageFuelMass != null && info.stageFuelMass.ContainsKey(stage.stage);
+        private static bool InStage(DeltaVPartInfo? info, DeltaVStageInfo stage)
+        {
+            if (info == null)
+            {
+                return false;
+            }
+            var simulated = info.stageFuelMass;
+            return simulated == null || simulated.Count == 0 || simulated.ContainsKey(stage.stage);
+        }
 
         public static Dictionary<string, object?> Build(DeltaVStageInfo stage)
         {
@@ -57,7 +67,7 @@ namespace Gonogo.KSP
                         continue;
                     }
 
-                    var resources = partInfo.part?.Resources;
+                    var resources = partInfo?.part?.Resources;
                     if (resources == null)
                     {
                         continue;

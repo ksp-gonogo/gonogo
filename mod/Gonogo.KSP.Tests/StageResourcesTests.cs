@@ -71,5 +71,17 @@ namespace Gonogo.KSP.Tests
 
             Assert.Empty(StageResources.Build(stage));
         }
+
+        [Fact]
+        public void APartTheGameKeepsNoStageMassesForCountsInEveryStageThatListsIt()
+        {
+            var tank = Tank(Fuel(10.0, 20.0), Fuel(10.0, 20.0));
+            tank.stageFuelMass = new DictionaryValueList<int, DeltaVPartInfo.PartStageFuelMass>();
+            var stage = Blank<DeltaVStageInfo>();
+            stage.stage = Burning;
+            stage.parts = new List<DeltaVPartInfo> { tank };
+
+            Assert.Equal(10.0, Current(stage));
+        }
     }
 }
