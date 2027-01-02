@@ -38,7 +38,10 @@ function craft(
   };
 }
 
-function mount(entries: Record<string, unknown>[]) {
+function mount(
+  entries: Record<string, unknown>[],
+  contract: { major: number; minor: number } | null = { major: 52, minor: 31 },
+) {
   const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
   const view = render(
     <fixture.Provider>
@@ -52,6 +55,13 @@ function mount(entries: Record<string, unknown>[]) {
       bodies: [{ index: 0, name: "Kerbin" }],
     });
     fixture.emit("trackingStation.catalog", { entries });
+    if (contract !== null) {
+      fixture.emit("system.uplinks", {
+        uplinks: [],
+        coreContractMajor: contract.major,
+        coreContractMinor: contract.minor,
+      });
+    }
   });
   return { ...view, fixture };
 }
@@ -142,6 +152,26 @@ describe("VesselCatalog: a destroyed craft", () => {
         ),
       ).toMatchObject({ args: { vesselId: "v-probe" } }),
     );
+  });
+
+  it.each([
+    ["an older mod", { major: 52, minor: 30 }],
+    ["a mod that states no contract version", null],
+  ])("offers no dismissal for a lost craft under %s", async (_, contract) => {
+    mount(
+      [
+        lost("v-probe", "Mun Probe"),
+        craft("v-wreck", "Old Wreck", RosterPlaceSource.Heard),
+      ],
+      contract,
+    );
+
+    expect(
+      await screen.findByRole("button", { name: /Dismiss Old Wreck/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Dismiss Mun Probe/ }),
+    ).toBeNull();
   });
 
   it("draws the dismissal at the start of the craft's row, before its name and its badge", async () => {

@@ -9,6 +9,14 @@
     "pinnedUt": 0,
     "emits": [
       {
+        "channel": "system.uplinks",
+        "value": {
+          "uplinks": [],
+          "coreContractMajor": 52,
+          "coreContractMinor": 31
+        }
+      },
+      {
         "channel": "trackingStation.bodies",
         "value": {
           "bodies": [

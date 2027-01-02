@@ -1,6 +1,6 @@
 import { useTelemetry } from "@ksp-gonogo/core";
-import { useCommand } from "@ksp-gonogo/sitrep-client";
-import { stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import { useCommand, useStream } from "@ksp-gonogo/sitrep-client";
+import { type SystemUplinkHealth, stillTrue } from "@ksp-gonogo/sitrep-sdk";
 import { CloseIcon } from "@ksp-gonogo/ui";
 import { type BoundControlCommand, IconButton } from "@ksp-gonogo/ui-kit";
 import type { CSSProperties, ReactNode } from "react";
@@ -12,17 +12,34 @@ export type DismissVessel = (vessel: FleetVessel) => BoundControlCommand | null;
 /**
  * The dismissal a widget hands to every place it shows a destroyed or lost craft, set up once in the widget's own body.
  * A lost craft that is the one being flown has none: its own screens say it is lost from its catalog entry.
+ * Nor has any lost craft under a mod that cannot dismiss one.
  */
 export function useDismissEnded(): DismissVessel {
   const dismiss = useCommand("trackingStation.catalog.dismiss");
   const flownId = stillTrue(useTelemetry("vessel.identity"), null)?.vesselId;
+  const dismissesLost = useModDismissesLost();
   return (vessel) =>
-    hasEnded(vessel) || (isLost(vessel) && vessel.id !== flownId)
+    hasEnded(vessel) ||
+    (dismissesLost && isLost(vessel) && vessel.id !== flownId)
       ? dismiss.with(
           { vesselId: vessel.id },
           { label: `Dismiss ${vessel.name}` },
         )
       : null;
+}
+
+/**
+ * Whether the running mod takes a lost craft off the catalog, which it does from
+ * contract 52.31. An earlier mod answers that it did and drops the request.
+ */
+function useModDismissesLost(): boolean {
+  const health = useStream<SystemUplinkHealth>("system.uplinkHealth");
+  const contract =
+    health.state === "observed" || health.state === "held"
+      ? health.value.coreContract
+      : null;
+  if (contract === null) return false;
+  return contract.major > 52 || (contract.major === 52 && contract.minor >= 31);
 }
 
 /** The width and height of the mark at the start of a craft's row, which the dismissal stands in for. */
