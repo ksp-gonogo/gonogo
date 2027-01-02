@@ -4,13 +4,21 @@ namespace Sitrep.Host
 {
     /// <summary>
     /// Keeps the grid of ground inside the craft's circle of view for the craft last
-    /// sampled: decides when it is taken, reads it a few rows a sample, and holds the
+    /// sampled: decides when it is taken, reads it a few rows a frame, and holds the
     /// last whole one in between. KSP-free, so the terrain is handed in.
+    ///
+    /// <para>One thread only, the one that reads terrain.</para>
     /// </summary>
     public sealed class LandingViewSampler
     {
-        /// <summary>The longest this grid waits for the site's own grid to finish before it reads alongside it, seconds.</summary>
-        private const double MostWaitSeconds = 1.0;
+        /// <summary>The most rows one frame reads.</summary>
+        public const int MaxRowsPerFrame = 4;
+
+        /// <summary>The gap between two samples past which the grid held is forgotten, seconds.</summary>
+        public const double MaxGapSeconds = 5.0;
+
+        /// <summary>How far short of due a grid may be retaken, so that uneven samples do not put one off by a whole sample.</summary>
+        private const double EarlySeconds = 0.05;
 
         /// <summary>A whole grid and where it lies.</summary>
         public sealed class Grid
@@ -41,6 +49,7 @@ namespace Sitrep.Host
         private double? _lastSample;
         private Taking? _held;
         private Taking? _next;
+        private int _readsSinceSample;
 
         /// <summary>A grid being read, or read, and the site it was placed from.</summary>
         private sealed class Taking
@@ -79,10 +88,12 @@ namespace Sitrep.Host
 
         /// <summary>
         /// The grid to send with this sample, or null when the site's own grid serves or
-        /// the first one is not whole yet. <paramref name="reads"/> is the terrain reads
-        /// this took: none on a sample where <paramref name="siteReading"/> says the
-        /// site's grid read its own rows, unless this one has waited too long.
+        /// the first one is not whole yet. A grid that is due is only started here, and
+        /// <see cref="Frame"/> reads it. <paramref name="reads"/> is the terrain reads
+        /// made since the sample before.
         /// </summary>
+        /// <param name="craft">The craft, compared by reference: a load brings a new one even for the same craft.</param>
+        /// <param name="seconds">Monotonic real seconds.</param>
         public Grid? Sample(
             object craft,
             object body,
@@ -91,25 +102,19 @@ namespace Sitrep.Host
             double siteLongitude,
             LandingViewGrid.Look look,
             double siteHalfExtent,
-            bool siteReading,
             Func<double, double, double> terrain,
             out int reads)
         {
-            reads = 0;
-            if (!Equals(craft, _craft) || !ReferenceEquals(body, _body))
+            reads = _readsSinceSample;
+            _readsSinceSample = 0;
+            if (!ReferenceEquals(craft, _craft) || !ReferenceEquals(body, _body) || seconds - _lastSample > MaxGapSeconds)
             {
-                // A grid taken for another craft or over another body describes nowhere this one is going.
+                // A grid taken for another craft, over another body or on an earlier descent describes nowhere this one is going.
                 _held = null;
                 _next = null;
-                _lastSample = null;
                 _craft = craft;
                 _body = body;
             }
-            // The first sample has none before it to pace by, and reads one row.
-            var rows = _lastSample is { } last
-                ? LandingSweepPacing.PerSample(
-                    LandingSiteGrid.Size, seconds - last, LandingSiteGrid.MinRefreshSeconds)
-                : 1;
             _lastSample = seconds;
 
             var site = LandingViewGrid.Patch.Square(0, 0, siteHalfExtent);
@@ -123,24 +128,44 @@ namespace Sitrep.Host
 
             if (_next == null && LandingViewGrid.NeedsRefresh(
                     _held?.From(siteLatitude, siteLongitude, look.Radius),
-                    _held == null ? 0 : seconds - _held.At,
+                    _held == null ? 0 : seconds - _held.At + EarlySeconds,
                     seen))
             {
                 _next = new Taking(
                     LandingViewGrid.Cover(seen), siteLatitude, siteLongitude, look.Radius, seconds, terrain);
             }
-            if (_next != null && (!siteReading || seconds - _next.At > MostWaitSeconds))
-            {
-                reads = _next.Sweep.Advance(rows);
-                if (_next.Sweep.Heights is { } heights)
-                {
-                    _next.Whole = new Grid(
-                        heights, _next.MiddleLatitude, _next.MiddleLongitude, 2 * _next.Square.HalfExtent);
-                    _held = _next;
-                    _next = null;
-                }
-            }
             return _held?.Whole;
+        }
+
+        /// <summary>
+        /// One frame's share of the grid being taken, which the next sample sends once
+        /// every row is in. Returns the terrain reads made.
+        /// </summary>
+        public int Frame()
+        {
+            if (_next is not { } next)
+            {
+                return 0;
+            }
+            int reads;
+            try
+            {
+                reads = next.Sweep.Advance(MaxRowsPerFrame);
+            }
+            catch
+            {
+                _next = null;
+                throw;
+            }
+            _readsSinceSample += reads;
+            if (next.Sweep.Heights is { } heights)
+            {
+                next.Whole = new Grid(
+                    heights, next.MiddleLatitude, next.MiddleLongitude, 2 * next.Square.HalfExtent);
+                _held = next;
+                _next = null;
+            }
+            return reads;
         }
     }
 }

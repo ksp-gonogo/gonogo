@@ -47,6 +47,19 @@ namespace Gonogo.KSP.Tests
         }
 
         [Fact]
+        public void the_view_grid_is_read_over_frames_and_dropped_when_the_vessel_is_loaded_again()
+        {
+            var sample = CurrencyDelaySourceText.MethodBody(Source, "private static void SampleViewGrid(");
+            // A load gives the same id to a new vessel object, so the object is what marks the craft.
+            Assert.DoesNotContain("vessel.id", sample, StringComparison.Ordinal);
+            Assert.DoesNotContain("landingView.Frame(", sample, StringComparison.Ordinal);
+
+            var frame = CurrencyDelaySourceText.MethodBody(Source, "internal static void ReadLandingViewOn(");
+            Assert.Contains("landingView.Frame(", frame, StringComparison.Ordinal);
+            Assert.Contains("KspHost.ReadLandingViewOn();", CurrencyDelaySourceText.ReadRelative("GonogoAddon.cs"), StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void the_site_grid_and_every_site_figure_are_read_in_the_sample_and_never_between_samples()
         {
             var frame = CurrencyDelaySourceText.MethodBody(Source, "internal static void ReadLandingSkylineOn(");

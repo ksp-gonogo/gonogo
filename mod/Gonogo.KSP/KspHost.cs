@@ -4738,18 +4738,23 @@ namespace Gonogo.KSP
                 result["siteHeights"] = siteGridHeights;
                 result["siteHeightsSize"] = LandingSiteGrid.Size;
                 result["siteHeightsExtentMeters"] = 2 * siteGridHalfExtent;
-                SampleViewGrid(result, vessel, body, heightAboveTerrain, siteGridHeights, toSite, reads > 0);
+                SampleViewGrid(result, vessel, body, heightAboveTerrain, siteGridHeights, toSite);
             }
         }
 
-        /// <summary>The grid of ground inside the craft's circle of view, kept between samples.</summary>
+        /// <summary>The grid of ground inside the craft's circle of view, kept between samples and read on over frames by <see cref="ReadLandingViewOn"/>.</summary>
         private static readonly LandingViewSampler landingView = new LandingViewSampler();
+        private static Vessel? viewCraft;
+        private static CelestialBody? viewBody;
+
+        /// <summary>The longest one frame's share of the view grid has taken since the last sample, <c>Stopwatch</c> ticks. Kept only while sample timing is on.</summary>
+        private static long viewFrameLongestTicks;
 
         /// <summary>
         /// Sample the ground inside the circle the craft looks through into
         /// <c>viewHeights</c> and the four fields that place it, when the site's own grid
         /// does not hold that ground finely enough (see <see cref="LandingViewGrid.Wanted"/>).
-        /// Its rows are read on samples the site's grid reads none on.
+        /// A sample starts a grid and the frames after it read it (see <see cref="ReadLandingViewOn"/>).
         /// </summary>
         private static void SampleViewGrid(
             Dictionary<string, object?> result,
@@ -4757,8 +4762,7 @@ namespace Gonogo.KSP
             CelestialBody body,
             double heightAboveTerrain,
             double[] siteHeights,
-            double toSite,
-            bool siteReading)
+            double toSite)
         {
             if (!(result["predictedLatitude"] is double lat) || !(result["predictedLongitude"] is double lon)
                 || !(result["predictedTerrainElevation"] is double elevation))
@@ -4777,18 +4781,21 @@ namespace Gonogo.KSP
                 Math.Max(floor, elevation),
                 Math.Max(floor, lowest),
                 body.Radius);
+            viewCraft = vessel;
+            viewBody = body;
             var view = landingView.Sample(
-                vessel.id,
+                vessel,
                 body,
                 RealSeconds(),
                 lat,
                 lon,
                 look,
                 siteGridHalfExtent,
-                siteReading,
                 (la, lo) => body.TerrainAltitude(la, lo, allowNegative: true),
                 out var reads);
             SampleTiming.Count("landing.view.reads", reads);
+            SampleTiming.Count("landing.view.frame.us", viewFrameLongestTicks * 1_000_000 / System.Diagnostics.Stopwatch.Frequency);
+            viewFrameLongestTicks = 0;
             if (view == null)
             {
                 return;
@@ -4798,6 +4805,28 @@ namespace Gonogo.KSP
             result["viewHeightsExtentMeters"] = view.ExtentMeters;
             result["viewHeightsLatitude"] = view.Latitude;
             result["viewHeightsLongitude"] = view.Longitude;
+        }
+
+        /// <summary>
+        /// One frame's share of the view grid, for <see cref="SampleViewGrid"/> to send once
+        /// it is whole. Main thread, every frame. Does nothing once the craft last sampled
+        /// is gone or is no longer the one being flown.
+        /// </summary>
+        internal static void ReadLandingViewOn()
+        {
+            var vessel = viewCraft;
+            var body = viewBody;
+            if (vessel == null || body == null || !HighLogic.LoadedSceneIsFlight
+                || !ReferenceEquals(vessel, ActiveVesselScope.Focused ?? ActiveVesselScope.Current) || !ReferenceEquals(vessel.mainBody, body))
+            {
+                viewCraft = null;
+                return;
+            }
+            var started = SampleTiming.Enabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            if (landingView.Frame() > 0 && started != 0)
+            {
+                viewFrameLongestTicks = Math.Max(viewFrameLongestTicks, System.Diagnostics.Stopwatch.GetTimestamp() - started);
+            }
         }
 
         /// <summary>The skyline of the craft last sampled, read on over the frames between samples by <see cref="ReadLandingSkylineOn"/>.</summary>

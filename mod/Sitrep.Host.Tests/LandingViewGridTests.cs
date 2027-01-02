@@ -131,15 +131,22 @@ namespace Sitrep.Host.Tests
             public readonly object Body = new object();
             public double Now = 1_000;
             public int Reads;
+            private readonly object _craft = new object();
 
+            /// <summary>One sample, then the frames until the next.</summary>
             public LandingViewSampler.Grid? Step(
-                double distance, double height, object? craft = null, bool siteReading = false, double? half = null)
+                double distance, double height, object? craft = null, int frames = 1, double longitude = 10)
             {
                 Now += 0.05;
                 var grid = Sampler.Sample(
-                    craft ?? "craft", Body, Now, 0, 10, Look(distance, height),
-                    half ?? LandingSiteGrid.HalfExtentMeters(distance, height), siteReading,
-                    (latitude, longitude) => longitude * 1_000 + 0.123, out Reads);
+                    craft ?? _craft, Body, Now, 0, longitude, Look(distance, height),
+                    LandingSiteGrid.HalfExtentMeters(distance, height),
+                    (latitude, lon) => lon * 1_000 + 0.123, out _);
+                Reads = 0;
+                for (var i = 0; i < frames; i++)
+                {
+                    Reads += Sampler.Frame();
+                }
                 return grid;
             }
 
@@ -154,11 +161,11 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
-        public void ReadsAFewRowsASampleAndSaysWhereTheGridLies()
+        public void ReadsAFewRowsAFrameAndSaysWhereTheGridLies()
         {
             var flight = new Flight();
             Assert.Null(flight.Step(12_000, 3_000));
-            Assert.InRange(flight.Reads, 1, LandingSiteGrid.Size * LandingSiteGrid.Size / 2);
+            Assert.Equal(LandingViewSampler.MaxRowsPerFrame * LandingSiteGrid.Size, flight.Reads);
             var grid = flight.Whole(12_000, 3_000);
 
             Assert.Equal(LandingSiteGrid.Size * LandingSiteGrid.Size, grid.Heights.Length);
@@ -170,26 +177,44 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
-        public void LeavesTheSamplesTheSitesGridReadsOnToIt()
-        {
-            var flight = new Flight();
-            flight.Step(12_000, 3_000, siteReading: true);
-            Assert.Equal(0, flight.Reads);
-            flight.Step(12_000, 3_000);
-            Assert.True(flight.Reads > 0);
-        }
-
-        [Fact]
-        public void DoesNotWaitForTheSitesGridForEver()
+        public void NoSampleAndNoFrameReadsMoreThanAFewRows()
         {
             var flight = new Flight();
             var read = 0;
-            for (var i = 0; i < 40; i++)
+            for (var i = 0; i < 5; i++)
             {
-                flight.Step(12_000, 3_000, siteReading: true);
-                read += flight.Reads;
+                flight.Now += 0.95;
+                flight.Step(12_000, 3_000, frames: 0);
+                for (var frame = 0; frame < 60; frame++)
+                {
+                    var reads = flight.Sampler.Frame();
+                    Assert.InRange(reads, 0, 6 * LandingSiteGrid.Size);
+                    read += reads;
+                }
             }
-            Assert.True(read > 0);
+            Assert.Equal(LandingSiteGrid.Size * LandingSiteGrid.Size, read);
+        }
+
+        [Fact]
+        public void IsWholeForTheSampleAfterTheOneItStartedAtAndNotBefore()
+        {
+            var flight = new Flight();
+            var frames = LandingSiteGrid.Size / LandingViewSampler.MaxRowsPerFrame;
+            Assert.Null(flight.Step(12_000, 3_000, frames: frames - 1));
+            Assert.Null(flight.Step(12_000, 3_000, frames: 1));
+            Assert.NotNull(flight.Step(12_000, 3_000));
+        }
+
+        [Fact]
+        public void AGridIsSentWithThePlaceItWasReadForAfterTheSiteMoves()
+        {
+            var flight = new Flight();
+            var first = flight.Whole(12_000, 3_000);
+
+            var moved = flight.Step(12_000, 3_000, frames: 0, longitude: 40)!;
+
+            Assert.Equal(first.Longitude, moved.Longitude);
+            Assert.Equal(first.Heights, moved.Heights);
         }
 
         [Fact]
@@ -210,6 +235,25 @@ namespace Sitrep.Host.Tests
             var flight = new Flight();
             flight.Whole(12_000, 3_000);
             Assert.Null(flight.Step(12_000, 3_000, craft: "another"));
+        }
+
+        [Fact]
+        public void DropsTheGridOfACraftLoadedAgain()
+        {
+            var flight = new Flight();
+            var before = Guid.NewGuid();
+            var after = new Guid(before.ToByteArray());
+            flight.Step(12_000, 3_000, craft: before, frames: 24);
+            Assert.Null(flight.Step(12_000, 3_000, craft: after));
+        }
+
+        [Fact]
+        public void ForgetsAGridFromBeforeAGapInTheSamples()
+        {
+            var flight = new Flight();
+            flight.Whole(12_000, 3_000);
+            flight.Now += LandingViewSampler.MaxGapSeconds + 1;
+            Assert.Null(flight.Step(12_000, 3_000));
         }
 
         [Fact]
