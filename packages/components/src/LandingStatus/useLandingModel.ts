@@ -28,6 +28,7 @@ import {
   TrajectoryKind,
   type Value,
   type Vec3Of,
+  type VesselFlight,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -102,6 +103,8 @@ export interface LandingModel {
   landing: TopicPayload<"vessel.landing"> | undefined;
   landingReading: ReturnType<typeof useTelemetry<"vessel.landing">>;
   solution: LandingSolution;
+  /** True while the speeds in `solution` are the prediction's for the craft now, ahead of what has been received. */
+  speedsCarried: boolean;
   landed: boolean;
   /** True when the craft is down on water; `landed` is true with it, since both are on the surface. */
   splashed: boolean;
@@ -272,6 +275,12 @@ export function useLandingModel(): LandingModel {
           flightReading,
           atLanding && readingFields("vessel.flight", atLanding),
         );
+  /* What the model itself says for now: one that carries the altitude alone leaves the speeds as received. */
+  const carriedSpeeds =
+    carriedUt === undefined || flightReading.reckoning.status !== "available"
+      ? undefined
+      : (((atLanding && readingFields("vessel.flight", atLanding)) ??
+          flightReading.reckoning.value) as Partial<VesselFlight>);
   const surface = describe(surfaceReading);
   const propulsion = describe(propulsionReading);
   const availableThrust = knownAvailableThrust(propulsion);
@@ -694,6 +703,10 @@ export function useLandingModel(): LandingModel {
     landing,
     landingReading,
     solution,
+    speedsCarried:
+      !landed &&
+      carriedSpeeds?.verticalSpeed !== undefined &&
+      carriedSpeeds.surfaceSpeed !== undefined,
     landed,
     splashed,
     onPad,

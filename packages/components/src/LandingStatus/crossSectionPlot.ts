@@ -6,7 +6,7 @@ import type {
   TopicPayload,
   Value,
 } from "@ksp-gonogo/sitrep-sdk";
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { type VesselFlight, value } from "@ksp-gonogo/sitrep-sdk";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { drawnFrom, lastValue } from "../shared/drawnFrom";
 import { parentBodyFromTopics } from "../shared/streamBody";
@@ -29,13 +29,23 @@ import { SIDE_VIEW_ASPECT } from "./sideView";
 import { sideViewBuilder } from "./sideViewPlot";
 import { siteWorthPlotting } from "./siteGate";
 import { surveyedLanding } from "./siteSurvey";
-import { touchdownInputsOf } from "./touchdownInputs";
+import { descentVelocity, touchdownInputsOf } from "./touchdownInputs";
 
 /**
  * The terrain cross-section as a contributed plot, in real metres both ways: a side-on slice of the ground along the predicted track, from beneath the vessel past the predicted touchdown, with the vessel above it and its velocity drawn as where it will be in ten seconds.
  *
  * The ground is the strip the mod samples along that track (`groundTrackDistances` and `groundTrackElevations`), so the window can hold the craft and the site together at any height. With the vessel kilometres up a small relief reads flat, because relative to the vessel it is; the top-down reticle carries the site's own character.
  */
+/** The descent and horizontal speeds one flight sample carries, in m/s; null where it carries none. */
+export function descentVelocityOf(
+  flight: Partial<VesselFlight> | null | undefined,
+) {
+  return descentVelocity(
+    flight?.verticalSpeed?.magnitude ?? null,
+    flight?.surfaceSpeed?.magnitude ?? null,
+  );
+}
+
 /** How far up the frame the craft may stand at most, as a fraction of its height: the top fifth is left to the corner readouts, so the craft is never under them. */
 const CRAFT_CEILING = 0.8;
 
@@ -583,25 +593,6 @@ export function buildCrossSectionPlot(
   };
 }
 
-/** Descent rate (the negated up-positive `verticalSpeed`) and the horizontal speed left of surface speed; `surf > vDown` keeps a negative out from under the root. */
-function descentVelocity(
-  verticalSpeed: number | null,
-  surfaceSpeed: number | null,
-): { verticalSpeed: number | null; horizontalSpeed: number | null } {
-  if (verticalSpeed == null || !Number.isFinite(verticalSpeed)) {
-    return { verticalSpeed: null, horizontalSpeed: null };
-  }
-  const vDown = -verticalSpeed;
-  if (surfaceSpeed == null || !Number.isFinite(surfaceSpeed)) {
-    return { verticalSpeed: vDown, horizontalSpeed: null };
-  }
-  const surf = surfaceSpeed > vDown ? surfaceSpeed : vDown;
-  return {
-    verticalSpeed: vDown,
-    horizontalSpeed: Math.sqrt(Math.max(0, surf * surf - vDown * vDown)),
-  };
-}
-
 /** How the vessel's position is known, from the currency of the flight reading: a contribution is handed a payload and never its currency. */
 const FLIGHT_MARK_STATE = CORE_UPLINK_CLIENT.registerProcessor({
   id: "cross-section-vessel-mark",
@@ -731,10 +722,7 @@ CORE_UPLINK_CLIENT.registerContribution({
       bodyRadius: body?.radius,
     });
 
-    const speeds = descentVelocity(
-      flight?.verticalSpeed?.magnitude ?? null,
-      flight?.surfaceSpeed?.magnitude ?? null,
-    );
+    const speeds = descentVelocityOf(flight);
     const burnAccel =
       burnReading?.state === "observed" && burnReading.value != null
         ? burnEffect({ ...burnReading.value, trackBearingDeg })

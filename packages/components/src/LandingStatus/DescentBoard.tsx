@@ -9,6 +9,7 @@ import {
   Unit,
 } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
+import { SpeedGrid } from "./DescentSections";
 import { useHeldRegime } from "./descentRegime";
 import { impactTimeField, isPowered, touchdownSpeedOf } from "./fullDeployFall";
 import { GridCellPair, Mps } from "./readouts";
@@ -33,7 +34,6 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
     landingReading,
     landingCurrency,
     flight,
-    solution,
     solveCurrency,
     orbitImpactSeconds,
     runImpactSeconds,
@@ -95,15 +95,9 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
     return (
       <Section>
         <SectionTitle>Atmospheric descent (estimate)</SectionTitle>
-        <Grid cols="auto 1fr" gap="label-value" rowGap="readout-row">
-          <GridCellPair label="Vertical">
-            {<Mps v={solution.verticalSpeed} from={solveCurrency} />}
-          </GridCellPair>
-          <GridCellPair label="Horizontal">
-            {<Mps v={solution.horizontalSpeed} from={solveCurrency} />}
-          </GridCellPair>
+        <SpeedGrid model={model}>
           <GridCellPair label="Air density">{airDensity(model)}</GridCellPair>
-        </Grid>
+        </SpeedGrid>
         <Text level="muted" size="xs">
           {flight?.atmDensity?.lessThan(NEGLIGIBLE_DENSITY)
             ? "negligible drag · near free-fall, terminal velocity resolves as air thickens"

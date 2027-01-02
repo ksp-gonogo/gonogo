@@ -195,6 +195,8 @@ interface Watched {
   impactUt: number;
   /** How far the prediction that stands at the end reaches. */
   knownTo: number | undefined;
+  /** Everything on screen at the end, with the marks a figure is read out with. */
+  spoken: string;
 }
 
 /**
@@ -331,7 +333,8 @@ async function watchTheFall({
     act(() => fixture.wall.advanceBy(1 / FRAMES));
   }
   if (impactUt === undefined) throw new Error("no run brought the craft down");
-  return { drawn, impactUt, knownTo: liveRunNow()?.endUt };
+  const spoken = container.textContent ?? "";
+  return { drawn, impactUt, knownTo: liveRunNow()?.endUt, spoken };
 }
 
 /** Every figure of `counts` that is higher than the one drawn before it. */
@@ -340,6 +343,12 @@ const rises = (counts: (number | undefined)[]) =>
     .filter((n): n is number => n !== undefined)
     .filter((n, i, all) => i > 0 && n > all[i - 1]);
 
+/** The vertical speed row: the speed last received, then the predicted one. */
+const PREDICTED_VERTICAL_170 = /VerticalLast observed\d+\s?m\/sPrediction170/;
+
+/** The predicted speed as it is read out, marked as modelled. */
+const PREDICTED_VERTICAL_MARKED = /170\s*m\/s\s*metres per second, modelled/;
+
 describe("a fall predicted to end before the news of its end can arrive", () => {
   it.each([
     { before: "nothing out of the ordinary", armed: 0 },
@@ -347,7 +356,7 @@ describe("a fall predicted to end before the news of its end can arrive", () => 
   ])("counts down once and stays at the ground, after $before", async ({
     armed,
   }) => {
-    const { drawn, impactUt, knownTo } = await watchTheFall({
+    const { drawn, impactUt, knownTo, spoken } = await watchTheFall({
       delay: DELAY,
       armed,
     });
@@ -359,9 +368,10 @@ describe("a fall predicted to end before the news of its end can arrive", () => 
     expect(rises(drawn.map((d) => d.impact))).toEqual([]);
     /* The stores and the link go on being predicted with the craft at rest. */
     expect(knownTo).toBeGreaterThan(impactUt + 60);
+    expect(spoken).toMatch(PREDICTED_VERTICAL_MARKED);
     for (const { text, impact } of down) {
       expect(impact).toBeLessThan(0.1);
-      expect(text).toMatch(/Vertical170/);
+      expect(text).toMatch(PREDICTED_VERTICAL_170);
       expect(text).toMatch(/Prediction1\.57/);
       expect(text).not.toMatch(/touchdown confirmed|destroyed|crash/i);
     }
@@ -391,12 +401,14 @@ describe("a fall predicted to end before the news of its end can arrive", () => 
     expect(lit + DELAY).toBeGreaterThan(impactUt + 2);
     const before = drawn.filter((d) => d.ut < lit + DELAY);
     expect(rises(before.map((d) => d.ignition))).toEqual([]);
-    expect(before.at(-1)?.text).toMatch(/Vertical170/);
+    expect(before.at(-1)?.text).toMatch(PREDICTED_VERTICAL_170);
     expect(before.at(-1)?.text).not.toContain("burning");
     const after = drawn.filter((d) => d.ut > lit + DELAY + 1);
     for (const { text } of after) {
       expect(text).toContain("burning");
-      expect(text).not.toMatch(/Vertical170/);
+      expect(text).not.toMatch(
+        /Vertical(Last observed\d+\s?m\/sPrediction)?170/,
+      );
     }
   }, 120_000);
 

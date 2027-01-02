@@ -3,6 +3,7 @@ import {
   type CarriedCurrency,
   datedFrom,
   type Value as Quantity,
+  type Reading,
   type Tone,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -41,12 +42,36 @@ export function Mps({
 }) {
   const n = magnitudeOf(v);
   if (n === null) return NULL_DISPLAY;
-  const abs = Math.abs(n);
   return (
     <Unit
       value={datedBy(from, value("m/s", n))}
       format="m/s"
-      decimals={abs < 10 ? 2 : abs < 100 ? 1 : 0}
+      decimals={speedDecimals(n)}
+    />
+  );
+}
+
+function speedDecimals(n: number): number {
+  const abs = Math.abs(n);
+  return abs < 10 ? 2 : abs < 100 ? 1 : 0;
+}
+
+/** A speed as its own reading carries it, so one the model moved is marked as modelled. */
+export function ReadingMps({
+  reading,
+  figure,
+}: {
+  reading: Reading<Quantity<"m/s">>;
+  /** The number the reading draws, which sets how finely it is written. */
+  figure: number | null;
+}) {
+  if (figure === null) return NULL_DISPLAY;
+  return (
+    <Unit
+      value={reading}
+      reckoned
+      format="m/s"
+      decimals={speedDecimals(figure)}
     />
   );
 }

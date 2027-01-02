@@ -137,6 +137,25 @@ export function horizontalSpeedOf(
   return Math.sqrt(Math.max(0, surfaceSpeed ** 2 - verticalSpeed ** 2));
 }
 
+/** Descent rate (the negated up-positive `verticalSpeed`) and the horizontal speed left of surface speed; `surf > vDown` keeps a negative out from under the root. */
+export function descentVelocity(
+  verticalSpeed: number | null,
+  surfaceSpeed: number | null,
+): { verticalSpeed: number | null; horizontalSpeed: number | null } {
+  if (verticalSpeed == null || !Number.isFinite(verticalSpeed)) {
+    return { verticalSpeed: null, horizontalSpeed: null };
+  }
+  const vDown = -verticalSpeed;
+  if (surfaceSpeed == null || !Number.isFinite(surfaceSpeed)) {
+    return { verticalSpeed: vDown, horizontalSpeed: null };
+  }
+  const surf = surfaceSpeed > vDown ? surfaceSpeed : vDown;
+  return {
+    verticalSpeed: vDown,
+    horizontalSpeed: Math.sqrt(Math.max(0, surf * surf - vDown * vDown)),
+  };
+}
+
 /** Seconds to the ground if nothing changes: the mod's figure in an atmosphere, the ballistic drop from surface gravity in vacuum; null when any term is missing. */
 export function timeToImpact(inputs: {
   atmosphericTimeToImpact: number | null;

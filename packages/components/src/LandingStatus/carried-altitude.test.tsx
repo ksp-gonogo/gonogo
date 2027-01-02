@@ -13,6 +13,7 @@ import {
   installSizedResizeObserver,
   WidgetContributions,
 } from "../test/widgetDomSnapshot";
+import suicideBurn from "./__fixtures__/suicide-burn-approaching.json";
 import { type HandoverFixture, loadHandoverFixture } from "./handoverFixture";
 import { LandingStatusComponent } from "./index";
 
@@ -267,5 +268,76 @@ describe("the carried ASL altitude under signal delay", () => {
   it("draws the observation alone when there is no light-time to carry it across", async () => {
     const tree = await mountDelayed(0);
     expect(tree.queryByText("Prediction")).toBeNull();
+  });
+});
+
+function row(tree: RenderResult, label: string): string[] {
+  const cells: string[] = [];
+  let cell = tree.getByText(label).nextElementSibling;
+  while (cells.length < 2 && cell) {
+    cells.push(cell.textContent ?? "");
+    cell = cell.nextElementSibling;
+  }
+  return cells;
+}
+
+/** A vacuum descent under signal delay with an orbit to coast on: the orbit model carries the altitude and no speed. */
+describe("a model that carries the altitude but not the speeds", () => {
+  let restoreResizeObserver: () => void;
+
+  beforeEach(() => {
+    restoreResizeObserver = installSizedResizeObserver({ w: 720, h: 640 });
+  });
+
+  afterEach(() => {
+    restoreResizeObserver();
+  });
+
+  it("shows each speed once, as received", async () => {
+    const owlt = 4;
+    const stream = setupStreamFixture({
+      delaySeconds: owlt,
+      suspendFrames: true,
+    });
+    const tree = render(
+      <stream.Provider>
+        <DashboardItemContext.Provider value={{ instanceId: "coast" }}>
+          <WidgetContributions Widget={LandingStatusComponent}>
+            <LandingStatusComponent id="coast" w={8} h={12} />
+          </WidgetContributions>
+        </DashboardItemContext.Provider>
+      </stream.Provider>,
+    );
+    act(() => {
+      for (const emit of suicideBurn._stream.emits) {
+        const held = emit.value as Record<string, unknown>;
+        const payload =
+          emit.channel === "comms.delay"
+            ? { ...held, oneWaySeconds: owlt }
+            : emit.channel === "trackingStation.bodies"
+              ? {
+                  bodies: Array.isArray(held.bodies)
+                    ? held.bodies.map((body) => ({
+                        ...body,
+                        gravParameter: 65138398000,
+                      }))
+                    : [],
+                }
+              : emit.channel === "vessel.identity"
+                ? { ...held, situation: 5 }
+                : held;
+        stream.emit(emit.channel, payload, {
+          staleness: 0,
+          validAt: 10,
+          deliveredAt: 10 + owlt,
+        });
+      }
+      stream.emitFrame();
+    });
+    await flushResizeObservers();
+
+    // The altitude is carried, so the model is running.
+    expect(readoutText(tree)).toMatch(/Prediction/);
+    expect(row(tree, "Vertical")[1]).toBe("Horizontal");
   });
 });
