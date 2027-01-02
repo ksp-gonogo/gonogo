@@ -68004,6 +68004,10 @@
     "breaks": [],
     "additions": [
       {
+        "key": "sitrep-sdk . CelestialBody#isHome?",
+        "note": "New: whether a body is the home world, where the Space Center is"
+      },
+      {
         "key": "sitrep-sdk . PlotReliefLayer#waterTint?",
         "note": "New: the liquid colour a relief layer gives its open water, a CSS colour; the theme's water when absent"
       },
@@ -68028,8 +68032,16 @@
         "note": "New: reads a packed run back as records of values in their units"
       },
       {
+        "key": "sitrep-sdk ./frames ~CelestialBody#isHome?",
+        "note": "New: whether a body is the home world, where the Space Center is"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlotReliefLayer#waterTint?",
         "note": "New: the liquid colour a relief layer gives its open water, a CSS colour; the theme's water when absent"
+      },
+      {
+        "key": "sitrep-sdk ./spine CelestialBody#isHome?",
+        "note": "New: whether a body is the home world, where the Space Center is"
       },
       {
         "key": "sitrep-sdk ./spine LiveRun#chuteSafe?",

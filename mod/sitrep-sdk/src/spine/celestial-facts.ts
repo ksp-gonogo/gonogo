@@ -145,6 +145,8 @@ export interface CelestialBody {
   name: string | null;
   /** The name of the body it orbits. */
   referenceBody: string | null;
+  /** Whether this is the home world, where the Space Center is; null when the catalogue does not say. */
+  isHome?: boolean | null;
   /** Mean radius, metres. */
   radius: number | null;
   /** Sphere-of-influence radius, metres. */
@@ -386,6 +388,7 @@ function mapBody(
     hillSphere: numOrNull(entry.hillSphere),
     rotationPeriod,
     initialRotation: numOrNull(entry.initialRotation),
+    isHome: boolOrNull(entry.isHome),
     tidallyLocked: boolOrNull(entry.tidallyLocked),
     rotates:
       rotationPeriod === null
