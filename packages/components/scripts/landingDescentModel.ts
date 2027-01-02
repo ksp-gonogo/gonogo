@@ -3,7 +3,7 @@
  * integrated trajectory and the Topic payloads each frame puts on the stream.
  * Free of Node APIs, so a story can run it in the browser.
  */
-import { solveSuicideBurn } from "@ksp-gonogo/core";
+import { solveSuicideBurn } from "@ksp-gonogo/prediction";
 import { SHOWS } from "./landingFixtureProse";
 
 // ── Mun ──────────────────────────────────────────────────────────────────────
