@@ -523,6 +523,7 @@ export async function renderWidgets(
       await proveOverrunDetectorWorks(page);
       await proveSidewaysDetectorWorks(page);
       await proveClipDetectorWorks(page);
+      await proveGrowWaitsForLayout(page);
       await proveTinyFitAuditWorks(page);
       await proveA11yDetectorWorks(page);
 
@@ -2725,6 +2726,92 @@ async function awaitQuietLayout(page: Page): Promise<void> {
   }
 }
 
+/**
+ * Makes `#root` tall enough that nothing in it is clipped, for a picture of the whole widget.
+ *
+ * A widget that sizes a graphic to its box takes its new size from the height chosen here, so the overflow is read only once the layout is quiet. A height read mid-settle depends on timing, and so would the size of the graphic.
+ */
+async function growToContent(page: Page): Promise<void> {
+  /*
+   * Content can hide in three places: behind the Panel's `overflow:hidden` (the Panel is `#root`'s first child), inside a ScrollArea's `overflow:auto` (its inner carries `data-scroll-area-inner`), and inside the Panel's own body (`data-panel-body`), which is the scroller for a widget that nests no ScrollArea. The body clips its own overflow, so nothing above it reports any.
+   *
+   * The list is the whole contract: a new kind of scroller is silently unmeasured until it is added. A config that sets `fullContent` is grown under the visual gate too, so its baselines depend on the height chosen here.
+   *
+   * Growing repeats until nothing overflows. The widget mounted at the real tile width, so width breakpoints stay as on screen and only the vertical crop is lifted.
+   */
+  await awaitQuietLayout(page);
+  // NB: no named `const fn = () => ...` helpers inside this evaluate,
+  // tsx's keepNames wraps them with a `__name(...)` helper that is only
+  // defined in the module scope, not the serialized page context, so a
+  // named arrow here throws "__name is not defined". Keep it inline.
+  await page.evaluate(() => {
+    const el = document.getElementById("root");
+    if (!el) return;
+    el.style.overflow = "visible";
+    for (let i = 0; i < 8; i++) {
+      const nodes = [
+        el,
+        el.firstElementChild,
+        ...document.querySelectorAll("[data-scroll-area-inner]"),
+        ...document.querySelectorAll("[data-panel-body]"),
+      ];
+      let need = 0;
+      for (const n of nodes) {
+        if (n) need = Math.max(need, n.scrollHeight - n.clientHeight);
+      }
+      if (need <= 1) break;
+      el.style.height = `${el.clientHeight + need}px`;
+      // Force a synchronous reflow so the next iteration sees new sizes.
+      void el.offsetHeight;
+    }
+  });
+  // Let ResizeObserver-driven bits (ScrollArea glow, Gauge/Tape sizing) settle at the final height before the shot.
+  await page.evaluate(
+    () =>
+      new Promise<void>((res) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => res()));
+      }),
+  );
+  await page.waitForTimeout(150);
+}
+
+/** Plants content that is still shrinking when the grow is asked for, as a graphic fitting itself to its box is. */
+async function proveGrowWaitsForLayout(page: Page): Promise<void> {
+  /* A string, for the reason `awaitQuietLayout` gives. */
+  await page.evaluate(`{
+    const host = document.getElementById("root");
+    host.style.width = host.style.height = "200px";
+    const body = document.createElement("div");
+    body.setAttribute("data-panel-body", "");
+    body.style.cssText = "height:100%;overflow:hidden";
+    const child = document.createElement("div");
+    body.appendChild(child);
+    host.replaceChildren(body);
+    let height = 900;
+    const shrink = () => {
+      child.style.height = height + "px";
+      if (height > 300) {
+        height -= 100;
+        requestAnimationFrame(shrink);
+      }
+    };
+    shrink();
+  }`);
+  await growToContent(page);
+  const grown = await page.evaluate(() => {
+    const host = document.getElementById("root");
+    const height = host?.clientHeight;
+    host?.replaceChildren();
+    host?.removeAttribute("style");
+    return height;
+  });
+  if (grown !== 300) {
+    throw new Error(
+      `The grow to full content read the layout before it settled: ${grown}px tall around content that comes to rest at 300px.`,
+    );
+  }
+}
+
 function noFindings(): RenderFindings {
   return {
     crushedGraphics: [],
@@ -2890,70 +2977,8 @@ async function renderOneWidget(
           `${config.widgetId} @ ${mode.name} (${sceneLabel}): ${f}`,
         );
       }
-      // Full-content capture (review path): grow `#root` until nothing is clipped, so the PNG shows the WHOLE widget, not a tile-height crop.
-      /* Content can hide in three places, and the third was missing for as
-         long as this loop existed: behind the Panel's `overflow:hidden` (the
-         Panel is `#root`'s first child), inside a ScrollArea's `overflow:auto`
-         (its inner carries a stable `data-scroll-area-inner`), and inside
-         PANEL'S OWN BODY, which is the scroller for every widget that does not
-         nest a ScrollArea and carries `data-panel-body`.
-
-         The body clips its own overflow, so the container above it reports
-         `scrollHeight === clientHeight` and the first two probes see nothing.
-         The tile then never grows and the widget reads as CROPPED in a review
-         render while being perfectly correct in the app.
-
-         Found while converting widgets to `Panel sections`: a conversion that
-         drops a nested ScrollArea moves a widget from the measured path to the
-         unmeasured one, so this got quietly worse the more of that work got
-         done, and each one looked like a fresh layout bug in the widget just
-         converted.
-
-         The list is the whole contract, so a NEW kind of scroller has to be
-         added here or it is silently unmeasured. Only the review path uses
-         this; the visual gate and the overlap gate both run with `fullContent`
-         off, so no baseline and no tile geometry can move.
-
-         We grow to swallow the largest overflow, iterating to a fixpoint since
-         growing the box can reveal a little more. The mount already laid out at
-         the real tile WIDTH, so responsive breakpoints stay honest: only the
-         vertical crop is lifted. */
-      // OFF for the visual gate, so its per-tile baselines are unaffected.
-      if (fullContent) {
-        // NB: no named `const fn = () => ...` helpers inside this evaluate,
-        // tsx's keepNames wraps them with a `__name(...)` helper that is only
-        // defined in the module scope, not the serialized page context, so a
-        // named arrow here throws "__name is not defined". Keep it inline.
-        await page.evaluate(() => {
-          const el = document.getElementById("root");
-          if (!el) return;
-          el.style.overflow = "visible";
-          for (let i = 0; i < 8; i++) {
-            const nodes = [
-              el,
-              el.firstElementChild,
-              ...document.querySelectorAll("[data-scroll-area-inner]"),
-              ...document.querySelectorAll("[data-panel-body]"),
-            ];
-            let need = 0;
-            for (const n of nodes) {
-              if (n) need = Math.max(need, n.scrollHeight - n.clientHeight);
-            }
-            if (need <= 1) break;
-            el.style.height = `${el.clientHeight + need}px`;
-            // Force a synchronous reflow so the next iteration sees new sizes.
-            void el.offsetHeight;
-          }
-        });
-        // Let ResizeObserver-driven bits (ScrollArea glow, Gauge/Tape sizing) settle at the final height before the shot.
-        await page.evaluate(
-          () =>
-            new Promise<void>((res) => {
-              requestAnimationFrame(() => requestAnimationFrame(() => res()));
-            }),
-        );
-        await page.waitForTimeout(150);
-      }
+      // Full-content capture: grow `#root` until nothing is clipped, so the PNG shows the WHOLE widget, not a tile-height crop.
+      if (fullContent) await growToContent(page);
       // Scroll the body past its header so the title ghost fades in. Applied
       // after any fullContent grow (where it becomes a no-op, nothing
       // overflows) and before the shot. Dispatches a scroll event so the
