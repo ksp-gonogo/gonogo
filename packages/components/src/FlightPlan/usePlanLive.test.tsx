@@ -1,5 +1,5 @@
 import { setModeLayer } from "@ksp-gonogo/sitrep-client";
-import { Situation, value } from "@ksp-gonogo/sitrep-sdk";
+import { CatalogContact, Situation, value } from "@ksp-gonogo/sitrep-sdk";
 import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, renderHook } from "@ksp-gonogo/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -365,6 +365,40 @@ describe("the plan's live flight", () => {
       expect(flight.done()).toEqual([]);
       flight.at(130);
       expect(flight.done()).toEqual(["hold"]);
+    });
+
+    it("stops counting at the last contact with a craft declared lost", () => {
+      const flight = mount(of(climb, minute));
+      flight.pad();
+      flight.at(30);
+      act(() =>
+        flight.fixture.emit("trackingStation.catalog", {
+          entries: [
+            { vesselId: "v1", contact: CatalogContact.Lost, lastContactUt: 40 },
+          ],
+        }),
+      );
+      flight.at(200);
+      expect(flight.hook.result.current.live.missionTime?.magnitude).toBe(40);
+      expect(flight.done()).toEqual(["up"]);
+    });
+
+    it.each([
+      ["silent", CatalogContact.Silent, "v1"],
+      ["overdue", CatalogContact.Overdue, "v1"],
+      ["another craft's loss", CatalogContact.Lost, "v2"],
+    ])("counts on for %s", (_, contact, vesselId) => {
+      const flight = mount(of(climb, minute));
+      flight.pad();
+      flight.at(30);
+      act(() =>
+        flight.fixture.emit("trackingStation.catalog", {
+          entries: [{ vesselId, contact, lastContactUt: 40 }],
+        }),
+      );
+      flight.at(200);
+      expect(flight.hook.result.current.live.missionTime?.magnitude).toBe(200);
+      expect(flight.done()).toEqual(["up", "hold"]);
     });
 
     it("is done once its time has passed since the step before it, and the plan moves on", () => {

@@ -39,6 +39,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useBodyName } from "../shared/useBodyName";
+import { useFlightClock } from "../shared/useFlightClock";
 import {
   emptyLatch,
   hasHistory,
@@ -126,6 +127,9 @@ export function usePlanLive(
   const facts = useProcessor(CELESTIAL_FACTS);
   const body = useBodyName(identity?.parentBodyIndex) ?? undefined;
 
+  const flightClock = useFlightClock(identity?.vesselId);
+  // A predicted run is read at its own cursor, whatever has become of the craft.
+  const clockUt = overlay?.mode === "planning" ? viewUt : flightClock.ut;
   const launchUt = identity?.launchUt ?? undefined;
   /*
    * A plan's times count from lift-off. A predicted run that has fired no stage
@@ -137,8 +141,8 @@ export function usePlanLive(
   const zeroUt =
     launchUt ?? (runStart === undefined ? undefined : value("ut", runStart));
   const missionTime =
-    viewUt !== undefined && zeroUt !== undefined
-      ? viewUt.minus(zeroUt).max(0)
+    clockUt !== undefined && zeroUt !== undefined
+      ? clockUt.minus(zeroUt).max(0)
       : undefined;
   const budgetValue =
     budget?.state === "observed" || budget?.state === "held"
