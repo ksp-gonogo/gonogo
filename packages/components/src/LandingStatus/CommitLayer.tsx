@@ -23,6 +23,7 @@ import {
 import type { ReactNode } from "react";
 import type { ContactLoss } from "../shared/useContactLoss";
 import type { LandingRegime } from "./clocks";
+import { When } from "./readouts";
 
 export const REGIME_LABEL: Record<LandingRegime, string> = {
   live: "LIVE",
@@ -41,6 +42,12 @@ export const REGIME_TONE: Record<LandingRegime, Tone> = {
 const IMPACT_CAPTION = "BEST-BURN IMPACT";
 
 const IMPACT_ETA_CAPTION = "IMPACT ETA";
+
+/** The caption once the moment has passed with nothing heard of it. */
+const IMPACT_EXPECTED_CAPTION = "IMPACT EXPECTED";
+
+/** The captions that take the width left beside the time to impact. */
+const IMPACT_TIME_CAPTIONS = [IMPACT_ETA_CAPTION, IMPACT_EXPECTED_CAPTION];
 
 /** Lets the caption take the width left beside its figure and wrap there, so the figure is not squeezed by the caption's full length. */
 const FILL_BESIDE = { flex: "1 1 0" } as const;
@@ -163,6 +170,8 @@ export interface CommitLayerProps {
   predicted?: boolean;
   /** Seconds until the craft reaches the surface on its predicted path. The hero reads it as a countdown while the craft is not yet falling toward the surface, and all the way down where `burnSolve` is false. Null when the path clears the surface or there is no prediction of it. */
   orbitImpactSeconds?: number | null;
+  /** Seconds since the predicted touchdown, while the craft has not been heard from since: the headline then says how long ago it was, whatever the craft was last doing. Null or omitted otherwise. */
+  sinceImpactSeconds?: number | null;
   /** False on a body with an atmosphere: the burn solve has no drag, so the block names no burn, no best-burn impact and no missing landing vector there, and heads with the time to impact. True when omitted. */
   burnSolve?: boolean;
   /** True while plots stand below the headline: where `burnSolve` is false it then keeps the height of its longest parachute line in every state, so the plots stay where they are. */
@@ -215,6 +224,7 @@ function resolveHero({
   descending = true,
   predicted = false,
   orbitImpactSeconds = null,
+  sinceImpactSeconds = null,
   burnSolve = true,
   noLandingVector = false,
   burning = false,
@@ -239,6 +249,14 @@ function resolveHero({
       contactLoss.phase === "lost" ? "PRESUMED LOST" : "OVERDUE",
       lostContactCaption(contactLoss),
       contactLoss.phase === "lost" ? "nogo" : "warn",
+    );
+  }
+  // What was left to do on the way down is over by the prediction, and whether the craft is down has not been heard.
+  if (sinceImpactSeconds != null) {
+    return hero(
+      <When ahead={-sinceImpactSeconds} />,
+      IMPACT_EXPECTED_CAPTION,
+      "warn",
     );
   }
   // Nothing to burn against: no burn timing or link request, only what is so.
@@ -304,7 +322,7 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
   } = props;
   // Nothing to burn means no countdown and no best burn to speak of; a touchdown is still a touchdown. The live region stays mounted either way, so the touchdown is announced.
   if (!engine) {
-    // One row in every state: the parachutes on the way down, LANDED once down, a dash over the impact caption while a fall through air has no time to impact, blank where there is no air, so no change of state moves what sits below the block.
+    // One row in every state: the parachutes on the way down, how long ago a touchdown nobody has heard of was due, LANDED once down, a dash over the impact caption while a fall through air has no time to impact, blank where there is no air, so no change of state moves what sits below the block.
     const line = (
       <>
         {props.crashed ? (
@@ -321,6 +339,13 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
             {props.contactLoss.phase === "lost" ? "PRESUMED LOST" : "OVERDUE"}
             <ReadoutCaption>
               {lostContactCaption(props.contactLoss)}
+            </ReadoutCaption>
+          </Readout>
+        ) : props.sinceImpactSeconds != null ? (
+          <Readout tone="warn">
+            <When ahead={-props.sinceImpactSeconds} />
+            <ReadoutCaption style={FILL_BESIDE}>
+              {IMPACT_EXPECTED_CAPTION}
             </ReadoutCaption>
           </Readout>
         ) : (
@@ -390,7 +415,9 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
           {heroCaption && (
             <ReadoutCaption
               style={
-                heroCaption === IMPACT_ETA_CAPTION ? FILL_BESIDE : undefined
+                IMPACT_TIME_CAPTIONS.includes(heroCaption)
+                  ? FILL_BESIDE
+                  : undefined
               }
             >
               {heroCaption}

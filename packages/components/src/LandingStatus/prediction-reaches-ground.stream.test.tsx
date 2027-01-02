@@ -179,12 +179,16 @@ function ignitionOf(text: string): number | undefined {
     : undefined;
 }
 
-/** The seconds to the ground the widget gives, or `undefined` where it gives none. */
+/** The seconds to the ground the widget gives, negative once it gives how long ago the craft was due there, or `undefined` where it gives none. */
 function impactOf(text: string): number | undefined {
-  const given = /Impact in\s?(?:(\d+)min )?([\d.]+)\s?(ms|s)/.exec(text);
+  if (text.includes("Impact expectednow")) return 0;
+  const given = /Impact (in|expected)\s?(?:(\d+)min )?([\d.]+)\s?(ms|s)/.exec(
+    text,
+  );
   if (!given) return undefined;
-  const seconds = Number(given[1] ?? 0) * 60 + Number(given[2]);
-  return given[3] === "ms" ? seconds / 1_000 : seconds;
+  const shown = Number(given[2] ?? 0) * 60 + Number(given[3]);
+  const seconds = given[4] === "ms" ? shown / 1_000 : shown;
+  return given[1] === "in" ? seconds : -seconds;
 }
 
 /** A question about the ground, and where the craft was by the newest reading received when it was asked. */
@@ -397,8 +401,10 @@ describe("a fall predicted to end before the news of its end can arrive", () => 
     /* The stores and the link go on being predicted with the craft at rest. */
     expect(knownTo).toBeGreaterThan(impactUt + 60);
     expect(spoken).toMatch(PREDICTED_VERTICAL_MARKED);
-    for (const { text, impact } of down) {
-      expect(impact).toBeLessThan(0.1);
+    for (const { text, ut, impact } of down) {
+      expect(Math.abs((impact ?? Number.NaN) - (impactUt - ut))).toBeLessThan(
+        1.5,
+      );
       expect(text).toMatch(PREDICTED_VERTICAL_170);
       expect(text).toMatch(/Prediction1\.57/);
       expect(text).not.toMatch(/touchdown confirmed|destroyed|crash/i);

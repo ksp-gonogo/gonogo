@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { SpeedGrid } from "./DescentSections";
 import { useHeldRegime } from "./descentRegime";
 import { impactTimeField, isPowered, touchdownSpeedOf } from "./fullDeployFall";
-import { GridCellPair, Mps } from "./readouts";
+import { GridCellPair, impactRow, Mps } from "./readouts";
 import type { LandingModel } from "./useLandingModel";
 
 /** Air thin enough that the descent is effectively vacuum, so the readout says so rather than quoting zeroes. */
@@ -36,6 +36,7 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
     flight,
     solveCurrency,
     orbitImpactSeconds,
+    sinceImpactSeconds,
     runImpactSeconds,
     runSpeed,
   } = model;
@@ -62,18 +63,22 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
               />
             }
           </GridCellPair>
-          <GridCellPair label="Impact in">
-            {runImpactSeconds != null ? (
-              <Countdown
-                value={datedFrom(solveCurrency, value("s", runImpactSeconds))}
-                precise
-              />
-            ) : landing?.[impactField] == null ? (
-              NULL_DISPLAY
-            ) : (
-              <Countdown value={landingReading[impactField]} precise />
+          <GridCellPair
+            {...impactRow(
+              sinceImpactSeconds,
+              solveCurrency,
+              runImpactSeconds != null ? (
+                <Countdown
+                  value={datedFrom(solveCurrency, value("s", runImpactSeconds))}
+                  precise
+                />
+              ) : landing?.[impactField] == null ? (
+                NULL_DISPLAY
+              ) : (
+                <Countdown value={landingReading[impactField]} precise />
+              ),
             )}
-          </GridCellPair>
+          />
           {/* The regime weighs drag against weight, which says nothing of a descent the engines hold. */}
           {regime && !isPowered(landing) && (
             <GridCellPair label="Regime">{regime}</GridCellPair>
@@ -123,12 +128,16 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
       <Section>
         <SectionTitle>Orbit meets the surface</SectionTitle>
         <Grid cols="auto 1fr" gap="label-value" rowGap="readout-row">
-          <GridCellPair label="Impact in">
-            <Countdown
-              value={datedFrom(solveCurrency, value("s", orbitImpactSeconds))}
-              precise
-            />
-          </GridCellPair>
+          <GridCellPair
+            {...impactRow(
+              sinceImpactSeconds,
+              solveCurrency,
+              <Countdown
+                value={datedFrom(solveCurrency, value("s", orbitImpactSeconds))}
+                precise
+              />,
+            )}
+          />
         </Grid>
       </Section>
     );

@@ -156,6 +156,8 @@ export interface LandingModel {
    * Seconds until the craft reaches the surface, where the burn solve does not give the time: on a body with an atmosphere, or while the craft is not yet falling toward terrain or its height above terrain is not reported. Falling through the air it is the live run's landing, or the game's own atmospheric figure with no run. Above the air it is where the coast, as the game's propagation provider integrates it, reaches the surface, or the live run's landing where the coast does not. Null when the craft is in the air and not descending, the source has not answered or refuses, the path stays above the surface, or the craft is down.
    */
   orbitImpactSeconds: number | null;
+  /** Seconds since the craft was predicted to touch down, while nothing has been heard of it from after that. Null before then, and once there is news. */
+  sinceImpactSeconds: number | null;
   /** Seconds until the live run has the craft reach the ground, while it falls through the air. Null with no run that has it land, where the game's own atmospheric figure stands. */
   runImpactSeconds: number | null;
   /** The speed in m/s the prediction run has the craft touching down at through air, or undefined where the game's own figure stands. */
@@ -663,6 +665,14 @@ export function useLandingModel(): LandingModel {
   const impactSeconds = heldUp
     ? null
     : (runImpactSeconds ?? pathImpact ?? runImpact);
+  const sinceImpactSeconds =
+    atLanding !== undefined &&
+    carriedUt !== undefined &&
+    !landed &&
+    !inOrbit &&
+    !heldUp
+      ? carriedUt - atLanding.ut
+      : null;
 
   const oneWaySeconds = delayFromHere ?? delayHome;
   const clocks = deriveDelayClocks({
@@ -842,6 +852,7 @@ export function useLandingModel(): LandingModel {
     atmospheric,
     inAtmosphere,
     orbitImpactSeconds: impactSeconds,
+    sinceImpactSeconds,
     runImpactSeconds,
     runSpeed,
     targetRange,

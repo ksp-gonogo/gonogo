@@ -8,6 +8,7 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
+  Countdown,
   magnitudeOf,
   NULL_DISPLAY,
   ReadoutCaption,
@@ -30,6 +31,35 @@ function datedBy<UnitSymbol extends string>(
   figure: Quantity<UnitSymbol>,
 ) {
   return from === undefined ? figure : datedFrom(from, figure);
+}
+
+/** Nearer than this to its moment, a figure says it is happening, s. */
+const NOW_WITHIN = 1.5;
+
+/** A moment `ahead` seconds from the instant on show, negative once it has passed: how long until it, or how long since. */
+export function When({
+  ahead,
+  from,
+}: Readonly<{ ahead: number; from?: readonly CarriedCurrency[] }>) {
+  if (Math.abs(ahead) < NOW_WITHIN) return "now";
+  const until = (
+    <Countdown value={datedBy(from, value("s", Math.abs(ahead)))} precise />
+  );
+  return ahead > 0 ? <>in {until}</> : <>{until} ago</>;
+}
+
+/** The label and figure of the row that says when the craft comes down: `countdown` until then, and how long ago it was due once `since` counts from a touchdown nobody has heard of. */
+export function impactRow(
+  since: number | null,
+  from: readonly CarriedCurrency[],
+  countdown: ReactNode,
+): { label: string; children: ReactNode } {
+  return since === null
+    ? { label: "Impact in", children: countdown }
+    : {
+        label: "Impact expected",
+        children: <When ahead={-since} from={from} />,
+      };
 }
 
 /** A speed, read finer the slower it is: a touchdown is decided in cm/s. */

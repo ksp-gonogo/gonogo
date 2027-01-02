@@ -9,7 +9,7 @@ import {
   Text,
   Tooltip,
 } from "@ksp-gonogo/ui-kit";
-import { Dv, Metres, Mps, StackedField } from "./readouts";
+import { Dv, impactRow, Metres, Mps, StackedField } from "./readouts";
 import type { LandingModel } from "./useLandingModel";
 
 function Affordable({
@@ -63,6 +63,7 @@ export function SolutionReadouts({
     affordable,
     affordableFromObserved,
     targetRange,
+    sinceImpactSeconds,
     descentHistory,
     descentDomain,
     solveCurrency,
@@ -126,19 +127,23 @@ export function SolutionReadouts({
             <Mps v={solution.bestSpeedAtImpact} from={solveCurrency} />
           )}
         </StackedField>
-        <StackedField label="Impact in">
-          {solution.timeToImpact == null ? (
-            NULL_DISPLAY
-          ) : (
-            <Countdown
-              value={datedFrom(
-                solveCurrency,
-                value("s", solution.timeToImpact),
-              )}
-              precise
-            />
+        <StackedField
+          {...impactRow(
+            sinceImpactSeconds,
+            solveCurrency,
+            solution.timeToImpact == null ? (
+              NULL_DISPLAY
+            ) : (
+              <Countdown
+                value={datedFrom(
+                  solveCurrency,
+                  value("s", solution.timeToImpact),
+                )}
+                precise
+              />
+            ),
           )}
-        </StackedField>
+        />
         {targetRange !== undefined && (
           <StackedField label="Target range">
             {<Metres m={targetRange} from={solveCurrency} />}

@@ -200,7 +200,7 @@ describe("LandingStatus once a predicted landing has passed with no newer readin
 
   it("gives no abort for a landing the prediction has behind it", async () => {
     const text = await pageAt(DELAY);
-    expect(text).toMatch(/Impact in0 ms/);
+    expect(text).toMatch(/Impact expected\d+s ago/);
     expect(text).not.toMatch(/NO LANDING VECTOR|ABORT|no path/);
   });
 });

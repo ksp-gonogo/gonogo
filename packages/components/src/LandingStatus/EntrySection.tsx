@@ -1,6 +1,5 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
-  Countdown,
   Grid,
   HeldFigure,
   NULL_DISPLAY,
@@ -12,19 +11,8 @@ import type { ReactNode } from "react";
 import { Temp } from "../ThermalStatus/readouts";
 import { heightFigure } from "./entryLayers";
 import type { EntryMoment } from "./entryMoments";
-import { GridCellPair, Mps } from "./readouts";
+import { GridCellPair, Mps, When } from "./readouts";
 import type { Entry } from "./useEntry";
-
-/** Nearer than this to its moment, a row says it is happening, s. */
-const NOW_WITHIN = 1.5;
-
-/** A moment against the instant on show: how long until it, or how long since. */
-function When({ ut, nowUt }: { ut: number; nowUt: number }) {
-  const ahead = ut - nowUt;
-  if (Math.abs(ahead) < NOW_WITHIN) return "now";
-  const until = <Countdown value={value("s", Math.abs(ahead))} precise />;
-  return ahead > 0 ? <>in {until}</> : <>{until} ago</>;
-}
 
 function Height({ m }: { m: number | undefined }) {
   if (m === undefined) return NULL_DISPLAY;
@@ -59,7 +47,7 @@ export function EntrySection({ entry }: Readonly<{ entry: Entry }>) {
   ) => {
     if (!moment)
       return <GridCellPair label={label}>{NULL_DISPLAY}</GridCellPair>;
-    const when = <When ut={moment.ut} nowUt={nowUt} />;
+    const when = <When ahead={moment.ut - nowUt} />;
     const marked = received && !moment.measured;
     return (
       <GridCellPair

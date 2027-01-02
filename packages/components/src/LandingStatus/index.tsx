@@ -438,6 +438,7 @@ function LiveLandingStatus({
       descending={descending}
       predicted={landing !== undefined}
       orbitImpactSeconds={model.orbitImpactSeconds}
+      sinceImpactSeconds={model.sinceImpactSeconds}
       burnSolve={!atmospheric}
       crashed={crash !== undefined}
       contactLoss={contactLoss}
