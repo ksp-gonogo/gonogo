@@ -110,6 +110,20 @@ describe("the ground a reading puts in place of the mod's", () => {
     ).toBeUndefined();
   });
 
+  it("places its heights about its own place, never where the mod's lay", () => {
+    const placed = {
+      ...landing,
+      siteHeightsLatitude: value("°", 7),
+      siteHeightsLongitude: value("°", 8),
+    };
+    const out = surveyedLanding(placed, "vessel:a", {
+      asked,
+      site: { ...held.site, longitude: value("°", 3) },
+    });
+    expect(out.siteHeightsLatitude).toEqual(value("°", 0));
+    expect(out.siteHeightsLongitude).toEqual(value("°", 3));
+  });
+
   it("leaves a craft the reading was not taken for, and a landing with no site", () => {
     expect(surveyedLanding(landing, "vessel:b", held)).toBe(landing);
     const bare = { sampleSource: null };

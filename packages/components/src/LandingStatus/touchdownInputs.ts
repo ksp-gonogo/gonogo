@@ -196,6 +196,37 @@ export interface TouchdownReadings {
   body: ReturnType<typeof parentBodyFromTopics>;
 }
 
+/** How far east and north of the site a place lies, metres, the short way round. */
+function offsetFrom(
+  site: { latitude: number; longitude: number },
+  latitude: number,
+  longitude: number,
+  bodyRadius: number,
+): { east: number; north: number } {
+  const rad = Math.PI / 180;
+  const turn = longitude - site.longitude;
+  const shortest = turn - 360 * Math.round(turn / 360);
+  return {
+    east: shortest * rad * bodyRadius * Math.cos(site.latitude * rad),
+    north: (latitude - site.latitude) * rad * bodyRadius,
+  };
+}
+
+/** Where the middle of the site's own grid lies from the site; nothing from a mod that does not say, whose grid is about the site. */
+function sitePlaceOf(
+  landing: TopicPayload<"vessel.landing">,
+  site: { latitude: number; longitude: number },
+  bodyRadius: number,
+): Partial<SceneInputs> {
+  const place = finiteMagnitudes([
+    landing.siteHeightsLatitude,
+    landing.siteHeightsLongitude,
+  ]);
+  if (place === null) return {};
+  const { east, north } = offsetFrom(site, place[0], place[1], bodyRadius);
+  return { siteHeightsEastMeters: east, siteHeightsNorthMeters: north };
+}
+
 /** The ground inside the craft's circle of view, its middle in metres from the site at a latitude and longitude; nothing where any part of it is missing. */
 function viewSurveyOf(
   landing: TopicPayload<"vessel.landing">,
@@ -213,16 +244,13 @@ function viewSurveyOf(
     return {};
   }
   const [extent, latitude, longitude] = square;
-  const rad = Math.PI / 180;
-  const turn = longitude - site.longitude;
-  const shortest = turn - 360 * Math.round(turn / 360);
+  const { east, north } = offsetFrom(site, latitude, longitude, bodyRadius);
   return {
     viewHeights,
     viewHeightsSize,
     viewHeightsExtentMeters: extent,
-    viewHeightsEastMeters:
-      shortest * rad * bodyRadius * Math.cos(site.latitude * rad),
-    viewHeightsNorthMeters: (latitude - site.latitude) * rad * bodyRadius,
+    viewHeightsEastMeters: east,
+    viewHeightsNorthMeters: north,
   };
 }
 
@@ -295,6 +323,7 @@ export function touchdownInputsOf(
     siteHeightsSize,
     // The grid's world scale for the camera's ray march, in plain metres.
     siteHeightsExtentMeters: magnitudeOf(landing.siteHeightsExtentMeters),
+    ...sitePlaceOf(landing, site, body.radius),
     ...viewSurveyOf(landing, site, body.radius),
     horizonAngles: finiteMagnitudes(landing.horizonAngles),
     trackBehindMeters: track?.at(0) ?? null,

@@ -15932,7 +15932,10 @@ export interface VesselLanding
 	* top-down view of it: `VesselLanding.siteHeightsSize` by
 	* `VesselLanding.siteHeightsSize` values row by row, the northern row first
 	* and the western column first in each row, so laying them out in that order
-	* puts north at the top. The grid is centred on the site and its width is
+	* puts north at the top. The grid is centred on
+	* `VesselLanding.siteHeightsLatitude` and
+	* `VesselLanding.siteHeightsLongitude`, where the site was predicted when the
+	* grid was read, or on the predicted site when those are null. Its width is
 	* `VesselLanding.siteHeightsExtentMeters`: wide enough to hold the ground
 	* between the vessel and the site, and about the vessel's height of it either
 	* side, so it narrows as the vessel descends and closes on the site, and it
@@ -15963,6 +15966,17 @@ export interface VesselLanding
 	* there is no grid.
 	*/
 	siteHeightsExtentMeters?: Value<"m"> | null;
+	/**
+	* The latitude of the middle of `VesselLanding.siteHeights`, north positive.
+	* Null when there is no grid, or when a grid came without its own place and is
+	* centred on the predicted site.
+	*/
+	siteHeightsLatitude?: Value<"°"> | null;
+	/**
+	* The longitude of the middle of `VesselLanding.siteHeights`, east positive.
+	* Null whenever `VesselLanding.siteHeightsLatitude` is.
+	*/
+	siteHeightsLongitude?: Value<"°"> | null;
 	/**
 	* A second square of terrain elevations in metres, over the ground inside the
 	* circle the vessel looks through: `VesselLanding.viewHeightsSize` by

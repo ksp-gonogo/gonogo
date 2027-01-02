@@ -179,6 +179,8 @@ function readingsAt(
             predictedRoughness: 0,
             predictedBiome: "Water",
             ...levelGround(ground),
+            siteHeightsLatitude: down?.latitude ?? 0,
+            siteHeightsLongitude: down?.longitude ?? 0,
             parachuteState: chute === null ? null : chute,
             parachuteDeployment: chute,
             parachuteDeploySafety:

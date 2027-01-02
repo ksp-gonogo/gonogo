@@ -315,6 +315,38 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        [Fact]
+        public void AGroupOnlyTheCoreReadsIsNotBuiltForAChannelOfAnUplinkOutsideItNorIsThatChannelKeptWaiting()
+        {
+            var uplink = new GroupReadingUplink();
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            try
+            {
+                engine.RegisterUplink(uplink);
+                engine.ConfigureSkippableGroups(
+                    new Dictionary<string, SnapshotGroupReaders>
+                    {
+                        [Group] = new SnapshotGroupReaders(Array.Empty<string>(), Array.Empty<string>(), readOutsideTheCore: false),
+                    },
+                    typeof(object).Assembly);
+                engine.Start();
+                engine.OpenStandingSubscription(GroupReadingUplink.SlowTopic, "test");
+                engine.OpenStandingSubscription(GroupReadingUplink.FastTopic, "test");
+                Assert.True(engine.Cadence.TrySetRateHz(GroupReadingUplink.FastTopic, 10, out _));
+
+                var built = TickTenTimesASecond(engine, 31);
+
+                // The first sample builds everything; after it nothing asks for the group.
+                Assert.Equal(new[] { 10.0 }, built);
+                Assert.Equal(31, uplink.FastReads.Count);
+                Assert.Equal(new[] { 10.0, 11.0, 12.0, 13.0 }, uplink.SlowReads.Select(read => read.Ut).ToArray());
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
         private sealed class GroupReadingUplink : ISitrepUplink
         {
             public const string SlowTopic = "skipgroup.slow";

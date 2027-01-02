@@ -83,7 +83,7 @@ namespace Sitrep.Host
 
         /// <summary>
         /// One grid taken a few rows at a time, so its terrain reads can be spread over
-        /// several samples. Every point is placed from the site and extent the sweep
+        /// several frames. Every point is placed from the site and extent the sweep
         /// started with, and the terrain does not move, so the finished grid is the one
         /// a single pass over that site gives.
         /// </summary>
@@ -117,6 +117,22 @@ namespace Sitrep.Host
                 return reads;
             }
         }
+
+        /// <summary>A grid over the square whose middle lies some metres east and north of a place, its points placed from that place.</summary>
+        public static Sweep SweepOver(
+            double middleEast,
+            double middleNorth,
+            double halfExtentMeters,
+            double latitude,
+            double longitude,
+            double radius,
+            Func<double, double, double> terrain) =>
+            new Sweep((row, column) =>
+            {
+                var (east, north) = Offset(row, column, halfExtentMeters);
+                var (la, lo) = LandingTerrain.Offset(radius, latitude, longitude, middleEast + east, middleNorth + north);
+                return terrain(la, lo);
+            });
 
         /// <summary>
         /// Whether the grid should be taken again. Never faster than

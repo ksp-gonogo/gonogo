@@ -224,6 +224,8 @@ export function surveyedLanding<
     siteHeights: site.siteHeights,
     siteHeightsSize: site.siteHeightsSize,
     siteHeightsExtentMeters: site.siteHeightsExtentMeters,
+    siteHeightsLatitude: site.latitude,
+    siteHeightsLongitude: site.longitude,
     viewHeights: site.viewHeights,
     viewHeightsSize: site.viewHeightsSize,
     viewHeightsExtentMeters: site.viewHeightsExtentMeters,

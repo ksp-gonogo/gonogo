@@ -404,6 +404,8 @@ function kerbinScene(spec: KerbinScene): GeneratedScene {
     );
     landing.siteHeightsSize = SITE_GRID_SIZE;
     landing.siteHeightsExtentMeters = roundedScene(2 * halfExtent);
+    landing.siteHeightsLatitude = landing.predictedLatitude;
+    landing.siteHeightsLongitude = landing.predictedLongitude;
     const { relief } = spec;
     if (relief) {
       landing.horizonAngles = roundedScene(

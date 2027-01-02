@@ -510,6 +510,9 @@ export interface SceneInputs {
   siteHeightsSize?: number | null;
   /** Ground width the whole grid spans, metres. */
   siteHeightsExtentMeters?: number | null;
+  /** The middle of that grid, metres east and north of the predicted site. About the site without them. */
+  siteHeightsEastMeters?: number | null;
+  siteHeightsNorthMeters?: number | null;
   /** Terrain elevations over the ground inside the circle the craft looks through, laid out as `siteHeights` is, where the mod sends them. */
   viewHeights?: readonly number[] | null;
   /** The N of that NxN grid. */
@@ -590,6 +593,7 @@ function surveyed(
           i.siteHeightsExtentMeters,
           flatSea,
           curve,
+          [i.siteHeightsEastMeters ?? 0, i.siteHeightsNorthMeters ?? 0],
         )
       : null;
   const view =

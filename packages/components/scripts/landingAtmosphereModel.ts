@@ -404,6 +404,8 @@ export function atmosphereChannelsFor(
       ),
       siteHeightsSize: SITE_GRID_SIZE,
       siteHeightsExtentMeters: 2 * halfExtent,
+      siteHeightsLatitude: pp.lat,
+      siteHeightsLongitude: pp.lon,
       horizonAngles: horizonAngles(
         { east: -drift, north: 0, altitude: f.asl },
         // Over the sea the surface is what is seen, whatever the floor below it.

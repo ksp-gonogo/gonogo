@@ -161,6 +161,82 @@ describe("the side view of a craft low over ground it sees far along", () => {
   });
 });
 
+describe("where the square about the site lies", () => {
+  const readings = (
+    place: Partial<NonNullable<TouchdownReadings["landing"]>>,
+  ) =>
+    ({
+      flight: {
+        latitude: value("°", 60),
+        longitude: value("°", 179.5),
+        altitudeAsl: value("m", 3_000),
+        altitudeTerrain: value("m", 2_000),
+      },
+      body: { radius: MUN },
+      landing: {
+        predictedLatitude: value("°", 60),
+        predictedLongitude: value("°", 179.5),
+        siteHeights: heightsOver(14_000, 500, -300).map((v) => value("m", v)),
+        siteHeightsSize: value("count", SIZE),
+        siteHeightsExtentMeters: value("m", 14_000),
+        ...place,
+      },
+    }) as TouchdownReadings;
+  const placed = (place: Parameters<typeof readings>[0]) =>
+    touchdownInputsOf(readings(place), () => null);
+
+  it("is measured from the site to the place it was read for, the short way round", () => {
+    const perDegree = (Math.PI / 180) * MUN;
+    const inputs = placed({
+      siteHeightsLatitude: value("°", 59.5),
+      siteHeightsLongitude: value("°", -179.5),
+    });
+    expect(inputs?.siteHeightsNorthMeters).toBeCloseTo(-perDegree / 2, 3);
+    expect(inputs?.siteHeightsEastMeters).toBeCloseTo(perDegree / 2, 3);
+  });
+
+  it.each([
+    ["an older mod does not send its place", {}],
+    [
+      "its place is null",
+      { siteHeightsLatitude: null, siteHeightsLongitude: null },
+    ],
+  ])("is about the site where %s", (_, place) => {
+    const inputs = placed(place);
+    expect(inputs?.siteHeights).toHaveLength(SIZE * SIZE);
+    expect(inputs?.siteHeightsEastMeters).toBeUndefined();
+    expect(inputs?.siteHeightsNorthMeters).toBeUndefined();
+  });
+
+  it("gives the ground at its own place, and about the site without one", () => {
+    const moved = {
+      ...shallow,
+      siteHeights: heightsOver(14_000, 500, -300),
+    };
+    const own = sceneOf({
+      ...moved,
+      siteHeightsEastMeters: 500,
+      siteHeightsNorthMeters: -300,
+    }).field;
+    expect(own.elevationAt(2_000, 1_000)).toBeCloseTo(
+      ground(2_000, 1_000),
+      -1.3,
+    );
+    expect(own.bounds).toEqual({
+      x0: -6_500,
+      x1: 7_500,
+      y0: -7_300,
+      y1: 6_700,
+    });
+    expect(sceneOf(moved).field.bounds).toEqual({
+      x0: -7_000,
+      x1: 7_000,
+      y0: -7_000,
+      y1: 7_000,
+    });
+  });
+});
+
 describe("where the second square lies", () => {
   const readings = (longitude: number, viewLongitude: number) =>
     ({

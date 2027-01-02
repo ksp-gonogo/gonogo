@@ -791,6 +791,8 @@ export function channelsFor(
       siteHeights: siteGridHeights(halfExtent, SITE_ELEVATION_M, relief),
       siteHeightsSize: SITE_GRID_SIZE,
       siteHeightsExtentMeters: 2 * halfExtent,
+      siteHeightsLatitude: pp.lat,
+      siteHeightsLongitude: pp.lon,
       ...(relief
         ? {
             horizonAngles: horizonAngles(

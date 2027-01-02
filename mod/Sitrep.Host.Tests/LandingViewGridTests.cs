@@ -134,13 +134,13 @@ namespace Sitrep.Host.Tests
             private readonly object _craft = new object();
 
             /// <summary>One sample, then the frames until the next.</summary>
-            public LandingViewSampler.Grid? Step(
+            public LandingHeldGrid.Grid? Step(
                 double distance, double height, object? craft = null, int frames = 1, double longitude = 10)
             {
                 Now += 0.05;
                 var grid = Sampler.Sample(
                     craft ?? _craft, Body, Now, 0, longitude, Look(distance, height),
-                    LandingSiteGrid.HalfExtentMeters(distance, height),
+                    LandingViewGrid.Patch.Square(0, 0, LandingSiteGrid.HalfExtentMeters(distance, height)),
                     (latitude, lon) => lon * 1_000 + 0.123, out _);
                 Reads = 0;
                 for (var i = 0; i < frames; i++)
@@ -150,7 +150,7 @@ namespace Sitrep.Host.Tests
                 return grid;
             }
 
-            public LandingViewSampler.Grid Whole(double distance, double height)
+            public LandingHeldGrid.Grid Whole(double distance, double height)
             {
                 for (var i = 0; i < 100; i++)
                 {
@@ -165,7 +165,7 @@ namespace Sitrep.Host.Tests
         {
             var flight = new Flight();
             Assert.Null(flight.Step(12_000, 3_000));
-            Assert.Equal(LandingViewSampler.MaxRowsPerFrame * LandingSiteGrid.Size, flight.Reads);
+            Assert.Equal(LandingHeldGrid.MaxRowsPerFrame * LandingSiteGrid.Size, flight.Reads);
             var grid = flight.Whole(12_000, 3_000);
 
             Assert.Equal(LandingSiteGrid.Size * LandingSiteGrid.Size, grid.Heights.Length);
@@ -199,7 +199,7 @@ namespace Sitrep.Host.Tests
         public void IsWholeForTheSampleAfterTheOneItStartedAtAndNotBefore()
         {
             var flight = new Flight();
-            var frames = LandingSiteGrid.Size / LandingViewSampler.MaxRowsPerFrame;
+            var frames = LandingSiteGrid.Size / LandingHeldGrid.MaxRowsPerFrame;
             Assert.Null(flight.Step(12_000, 3_000, frames: frames - 1));
             Assert.Null(flight.Step(12_000, 3_000, frames: 1));
             Assert.NotNull(flight.Step(12_000, 3_000));

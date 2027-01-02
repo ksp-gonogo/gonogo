@@ -584,11 +584,11 @@ namespace Gonogo.KSP
             }
             try
             {
-                KspHost.ReadLandingViewOn();
+                KspHost.ReadLandingGroundOn();
             }
             catch (Exception ex)
             {
-                GonogoLog.ErrorLimited("landing view grid failed to advance", ex);
+                GonogoLog.ErrorLimited("landing ground grids failed to advance", ex);
             }
             // The save's signal delay choice, taken into force within a frame
             // of an edit in the difficulty settings or from the app.

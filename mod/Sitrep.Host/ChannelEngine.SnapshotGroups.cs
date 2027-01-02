@@ -47,7 +47,8 @@ namespace Sitrep.Host
         /// <summary>
         /// Names the snapshot groups a sample may leave out, and what reads each. A
         /// channel owned by an Uplink outside <paramref name="core"/> and this assembly
-        /// counts as a reader of every group, since what it reads is not known. Called
+        /// counts as a reader of every group, since what it reads is not known, but for a
+        /// group whose <see cref="SnapshotGroupReaders.ReadOutsideTheCore"/> is false. Called
         /// before <see cref="Start"/>; without it every sample builds every group.
         /// </summary>
         public void ConfigureSkippableGroups(IReadOnlyDictionary<string, SnapshotGroupReaders> readers, Assembly core)
@@ -252,15 +253,16 @@ namespace Sitrep.Host
 
         private bool ReadsGroup(string topic, string group, IReadOnlyDictionary<string, SnapshotGroupReaders> readers)
         {
-            if (IsExternalChannel(topic))
+            var listed = readers.TryGetValue(group, out var reader);
+            if (IsExternalChannel(topic) && (!listed || reader!.ReadOutsideTheCore))
             {
                 return true;
             }
-            if (!readers.TryGetValue(group, out var reader))
+            if (!listed)
             {
                 return false;
             }
-            return reader.Topics.Contains(topic)
+            return reader!.Topics.Contains(topic)
                 || (_channelOwner.TryGetValue(topic, out var owner) && reader.Owners.Contains(owner));
         }
 

@@ -180,6 +180,8 @@
           ],
           "siteHeightsSize": 24,
           "siteHeightsExtentMeters": 352,
+          "siteHeightsLatitude": -0.05,
+          "siteHeightsLongitude": -74.6,
           "horizonAngles": [
             -1.04595682, -1.04595682, -1.04595682, -1.04595682, -1.04595682,
             -1.04595682, -1.04595682, -1.04595682, -1.04595682, -1.04595682,

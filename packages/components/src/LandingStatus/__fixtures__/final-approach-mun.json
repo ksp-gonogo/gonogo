@@ -275,6 +275,8 @@
           ],
           "siteHeightsSize": 24,
           "siteHeightsExtentMeters": 533.963843,
+          "siteHeightsLatitude": 0,
+          "siteHeightsLongitude": 0.00613685793,
           "viewHeights": [
             116.880085, 117.412689, 117.953551, 118.501777, 119.056443,
             119.616598, 120.181262, 120.749436, 121.320102, 121.892227,

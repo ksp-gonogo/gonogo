@@ -4627,37 +4627,25 @@ namespace Gonogo.KSP
 
         }
 
-        /// <summary>The terrain grid last taken around the site, kept between ticks so it is retaken less often than the strip.</summary>
-        private static double[]? siteGridHeights;
-        private static double siteGridHalfExtent;
-        private static double siteGridLat;
-        private static double siteGridLon;
-        private static long siteGridTicks;
-        private static Guid siteGridVessel;
-        private static CelestialBody? siteGridBody;
+        /// <summary>The two grids of ground, about the site and inside the craft's circle of view, kept between samples and read on over frames by <see cref="ReadLandingGroundOn"/>.</summary>
+        private static readonly LandingGroundSampler landingGround = new LandingGroundSampler();
+        private static Vessel? groundCraft;
+        private static CelestialBody? groundBody;
 
-        /// <summary>The grid being taken, a few rows a sample, and the site, extent, craft and body it is taken for.</summary>
-        private static LandingSiteGrid.Sweep? siteGridSweep;
-        private static double siteGridSweepHalfExtent;
-        private static double siteGridSweepLat;
-        private static double siteGridSweepLon;
-        private static long siteGridSweepTicks;
-        private static Guid siteGridSweepVessel;
-        private static CelestialBody? siteGridSweepBody;
-        private static long siteGridLastSampleTicks;
+        /// <summary>The longest one frame's share of the grids has taken since the last sample, <c>Stopwatch</c> ticks. Kept only while sample timing is on.</summary>
+        private static long groundFrameLongestTicks;
 
         /// <summary>
         /// Sample a square of terrain heights around the predicted site into
-        /// <c>siteHeights</c>, <c>siteHeightsSize</c> and
-        /// <c>siteHeightsExtentMeters</c>. It is many more PQS reads than the track
-        /// strip, so <see cref="LandingSiteGrid.NeedsRefresh"/> holds it to one
-        /// grid a second at most, and the last grid is sent again in between. The
-        /// site is the predicted touchdown point, or the sub-vessel point when none
-        /// was predicted.
+        /// <c>siteHeights</c> and the four fields that size and place it. It is many more
+        /// PQS reads than the track strip, so <see cref="LandingSiteGrid.NeedsRefresh"/>
+        /// holds it to one grid a second at most, and the last grid is sent again in
+        /// between. The site is the predicted touchdown point, or the sub-vessel point
+        /// when none was predicted.
         ///
-        /// <para>A grid is read a few rows a sample (see <see cref="LandingSweepPacing"/>),
-        /// so no one frame pays for all of it, and is sent only once every row is in: until
-        /// then the last whole grid stands. The first grid for a craft is read at once.</para>
+        /// <para>A sample starts a grid and the frames after it read it (see
+        /// <see cref="ReadLandingGroundOn"/>), so the site has moved on by the time it is
+        /// sent and it carries the place it was read for.</para>
         /// </summary>
         private static void SampleSiteGrid(
             Dictionary<string, object?> result,
@@ -4671,90 +4659,41 @@ namespace Gonogo.KSP
                 return;
             }
 
-            double r = body.Radius;
             // The grid holds the whole window the touchdown plot draws, so it narrows as the vessel comes down and nears the site.
-            double toSite = LandingGroundTrack.DistanceMeters(vessel.latitude, vessel.longitude, lat, lon, r);
-            double halfExtent = LandingSiteGrid.HalfExtentMeters(toSite, heightAboveTerrain);
-
-            // A grid taken for another craft or over another body describes nowhere this one is going.
-            if (vessel.id != siteGridVessel || !ReferenceEquals(body, siteGridBody))
-            {
-                siteGridHeights = null;
-            }
-            if (siteGridSweep != null && (vessel.id != siteGridSweepVessel || !ReferenceEquals(body, siteGridSweepBody)))
-            {
-                siteGridSweep = null;
-            }
-
-            long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            double interval = (now - siteGridLastSampleTicks) / (double)System.Diagnostics.Stopwatch.Frequency;
-            siteGridLastSampleTicks = now;
-            double seconds = (now - siteGridTicks) / (double)System.Diagnostics.Stopwatch.Frequency;
-            double moved = siteGridHeights == null
-                ? 0.0
-                : LandingGroundTrack.DistanceMeters(siteGridLat, siteGridLon, lat, lon, r);
-            if (siteGridSweep == null
-                && LandingSiteGrid.NeedsRefresh(siteGridHeights != null, seconds, moved, halfExtent, siteGridHalfExtent))
-            {
-                var sweepHalfExtent = halfExtent;
-                siteGridSweep = new LandingSiteGrid.Sweep((row, col) =>
-                {
-                    var (east, north) = LandingSiteGrid.Offset(row, col, sweepHalfExtent);
-                    var (la, lo) = LandingTerrain.Offset(r, lat, lon, east, north);
-                    // allowNegative so ocean floor reads honestly rather than clamping to 0.
-                    return body.TerrainAltitude(la, lo, allowNegative: true);
-                });
-                siteGridSweepHalfExtent = halfExtent;
-                siteGridSweepLat = lat;
-                siteGridSweepLon = lon;
-                siteGridSweepTicks = now;
-                siteGridSweepVessel = vessel.id;
-                siteGridSweepBody = body;
-            }
-
-            var reads = 0;
-            if (siteGridSweep != null)
-            {
-                var rows = siteGridHeights == null
-                    ? LandingSiteGrid.Size
-                    : LandingSweepPacing.PerSample(LandingSiteGrid.Size, interval, LandingSiteGrid.MinRefreshSeconds);
-                reads = siteGridSweep.Advance(rows);
-                if (siteGridSweep.Heights is { } heights)
-                {
-                    siteGridHeights = heights;
-                    siteGridHalfExtent = siteGridSweepHalfExtent;
-                    siteGridLat = siteGridSweepLat;
-                    siteGridLon = siteGridSweepLon;
-                    siteGridTicks = siteGridSweepTicks;
-                    siteGridVessel = siteGridSweepVessel;
-                    siteGridBody = siteGridSweepBody;
-                    siteGridSweep = null;
-                }
-            }
+            double toSite = LandingGroundTrack.DistanceMeters(vessel.latitude, vessel.longitude, lat, lon, body.Radius);
+            groundCraft = vessel;
+            groundBody = body;
+            var grid = landingGround.Site.Sample(
+                vessel,
+                body,
+                RealSeconds(),
+                lat,
+                lon,
+                LandingSiteGrid.HalfExtentMeters(toSite, heightAboveTerrain),
+                body.Radius,
+                // allowNegative so ocean floor reads honestly rather than clamping to 0.
+                (la, lo) => body.TerrainAltitude(la, lo, allowNegative: true),
+                out var reads);
             SampleTiming.Count("landing.grid.reads", reads);
-
-            if (siteGridHeights != null)
+            SampleTiming.Count("landing.ground.frame.us", groundFrameLongestTicks * 1_000_000 / System.Diagnostics.Stopwatch.Frequency);
+            groundFrameLongestTicks = 0;
+            if (grid == null || !(landingGround.Site.From(lat, lon, body.Radius) is { } square))
             {
-                result["siteHeights"] = siteGridHeights;
-                result["siteHeightsSize"] = LandingSiteGrid.Size;
-                result["siteHeightsExtentMeters"] = 2 * siteGridHalfExtent;
-                SampleViewGrid(result, vessel, body, heightAboveTerrain, siteGridHeights, toSite);
+                return;
             }
+            result["siteHeights"] = grid.Heights;
+            result["siteHeightsSize"] = LandingSiteGrid.Size;
+            result["siteHeightsExtentMeters"] = grid.ExtentMeters;
+            result["siteHeightsLatitude"] = grid.Latitude;
+            result["siteHeightsLongitude"] = grid.Longitude;
+            SampleViewGrid(result, vessel, body, heightAboveTerrain, grid.Heights, square, toSite);
         }
-
-        /// <summary>The grid of ground inside the craft's circle of view, kept between samples and read on over frames by <see cref="ReadLandingViewOn"/>.</summary>
-        private static readonly LandingViewSampler landingView = new LandingViewSampler();
-        private static Vessel? viewCraft;
-        private static CelestialBody? viewBody;
-
-        /// <summary>The longest one frame's share of the view grid has taken since the last sample, <c>Stopwatch</c> ticks. Kept only while sample timing is on.</summary>
-        private static long viewFrameLongestTicks;
 
         /// <summary>
         /// Sample the ground inside the circle the craft looks through into
         /// <c>viewHeights</c> and the four fields that place it, when the site's own grid
         /// does not hold that ground finely enough (see <see cref="LandingViewGrid.Wanted"/>).
-        /// A sample starts a grid and the frames after it read it (see <see cref="ReadLandingViewOn"/>).
+        /// A sample starts a grid and the frames after it read it (see <see cref="ReadLandingGroundOn"/>).
         /// </summary>
         private static void SampleViewGrid(
             Dictionary<string, object?> result,
@@ -4762,6 +4701,7 @@ namespace Gonogo.KSP
             CelestialBody body,
             double heightAboveTerrain,
             double[] siteHeights,
+            LandingViewGrid.Patch site,
             double toSite)
         {
             if (!(result["predictedLatitude"] is double lat) || !(result["predictedLongitude"] is double lon)
@@ -4781,21 +4721,17 @@ namespace Gonogo.KSP
                 Math.Max(floor, elevation),
                 Math.Max(floor, lowest),
                 body.Radius);
-            viewCraft = vessel;
-            viewBody = body;
-            var view = landingView.Sample(
+            var view = landingGround.View.Sample(
                 vessel,
                 body,
                 RealSeconds(),
                 lat,
                 lon,
                 look,
-                siteGridHalfExtent,
+                site,
                 (la, lo) => body.TerrainAltitude(la, lo, allowNegative: true),
                 out var reads);
             SampleTiming.Count("landing.view.reads", reads);
-            SampleTiming.Count("landing.view.frame.us", viewFrameLongestTicks * 1_000_000 / System.Diagnostics.Stopwatch.Frequency);
-            viewFrameLongestTicks = 0;
             if (view == null)
             {
                 return;
@@ -4808,24 +4744,25 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
-        /// One frame's share of the view grid, for <see cref="SampleViewGrid"/> to send once
-        /// it is whole. Main thread, every frame. Does nothing once the craft last sampled
-        /// is gone or is no longer the one being flown.
+        /// One frame's share of the grids of ground, for <see cref="SampleSiteGrid"/> and
+        /// <see cref="SampleViewGrid"/> to send once each is whole. Main thread, every
+        /// frame. Does nothing once the craft last sampled is gone or is no longer the one
+        /// being flown.
         /// </summary>
-        internal static void ReadLandingViewOn()
+        internal static void ReadLandingGroundOn()
         {
-            var vessel = viewCraft;
-            var body = viewBody;
+            var vessel = groundCraft;
+            var body = groundBody;
             if (vessel == null || body == null || !HighLogic.LoadedSceneIsFlight
                 || !ReferenceEquals(vessel, ActiveVesselScope.Focused ?? ActiveVesselScope.Current) || !ReferenceEquals(vessel.mainBody, body))
             {
-                viewCraft = null;
+                groundCraft = null;
                 return;
             }
             var started = SampleTiming.Enabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            if (landingView.Frame() > 0 && started != 0)
+            if (landingGround.Frame() > 0 && started != 0)
             {
-                viewFrameLongestTicks = Math.Max(viewFrameLongestTicks, System.Diagnostics.Stopwatch.GetTimestamp() - started);
+                groundFrameLongestTicks = Math.Max(groundFrameLongestTicks, System.Diagnostics.Stopwatch.GetTimestamp() - started);
             }
         }
 

@@ -6,8 +6,9 @@ namespace Sitrep.Host
     /// <summary>What reads one snapshot group: Topics by name, and every Topic an Uplink of a listed id owns.</summary>
     public sealed class SnapshotGroupReaders
     {
-        public SnapshotGroupReaders(IEnumerable<string> topics, IEnumerable<string> owners)
+        public SnapshotGroupReaders(IEnumerable<string> topics, IEnumerable<string> owners, bool readOutsideTheCore = true)
         {
+            ReadOutsideTheCore = readOutsideTheCore;
             Topics = new HashSet<string>(topics, StringComparer.Ordinal);
             Owners = new HashSet<string>(owners, StringComparer.Ordinal);
         }
@@ -15,6 +16,13 @@ namespace Sitrep.Host
         public HashSet<string> Topics { get; }
 
         public HashSet<string> Owners { get; }
+
+        /// <summary>
+        /// Whether every channel of an Uplink outside the core counts as a reader, since
+        /// what it reads is not known. Where false, such a channel finds the group absent
+        /// on a sample no listed reader was due for, as it finds a reused one.
+        /// </summary>
+        public bool ReadOutsideTheCore { get; }
     }
 
     /// <summary>
@@ -65,7 +73,13 @@ namespace Sitrep.Host
                     Array.Empty<string>()),
                 [Landing] = new SnapshotGroupReaders(
                     new[] { VesselViewProvider.LandingTopic },
-                    Array.Empty<string>()),
+                    Array.Empty<string>(),
+                    /*
+                     * The dearest group to build, and its raw figures are only what
+                     * vessel.landing is made of. An armed alarm on that Topic holds a
+                     * standing subscription to it, so it counts as the Topic's reader
+                     */
+                    readOutsideTheCore: false),
             };
     }
 }

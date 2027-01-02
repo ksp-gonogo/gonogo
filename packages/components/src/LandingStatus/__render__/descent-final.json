@@ -272,7 +272,9 @@
             122.371196
           ],
           "siteHeightsSize": 24,
-          "siteHeightsExtentMeters": 226.376096
+          "siteHeightsExtentMeters": 226.376096,
+          "siteHeightsLatitude": 0,
+          "siteHeightsLongitude": 3.62682126
         }
       }
     ]

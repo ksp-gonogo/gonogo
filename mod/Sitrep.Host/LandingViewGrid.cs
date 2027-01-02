@@ -244,12 +244,8 @@ namespace Sitrep.Host
         /// <summary>A grid over <paramref name="square"/>, its points placed from the site at a latitude and longitude as the site's own grid places them, to a tenth of a metre of height.</summary>
         public static LandingSiteGrid.Sweep Sweep(
             Patch square, double siteLatitude, double siteLongitude, double radius, Func<double, double, double> terrain) =>
-            new LandingSiteGrid.Sweep((row, column) =>
-            {
-                var (east, north) = LandingSiteGrid.Offset(row, column, square.HalfExtent);
-                var (latitude, longitude) = LandingTerrain.Offset(
-                    radius, siteLatitude, siteLongitude, square.MiddleEast + east, square.MiddleNorth + north);
-                return Math.Round(terrain(latitude, longitude), 1);
-            });
+            LandingSiteGrid.SweepOver(
+                square.MiddleEast, square.MiddleNorth, square.HalfExtent, siteLatitude, siteLongitude, radius,
+                (latitude, longitude) => Math.Round(terrain(latitude, longitude), 1));
     }
 }

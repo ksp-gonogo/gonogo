@@ -259,6 +259,14 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void OnlyTheLandingGroupIsLeftOutForUplinksOutsideTheCore()
+        {
+            Assert.Equal(
+                new[] { SnapshotGroups.Landing },
+                SnapshotGroups.Readers.Where(pair => !pair.Value.ReadOutsideTheCore).Select(pair => pair.Key).ToArray());
+        }
+
+        [Fact]
         public void TheListedReadersAreTheTopicsTheirBuildersPublish()
         {
             var career = SnapshotGroups.Readers[SnapshotGroups.Career];

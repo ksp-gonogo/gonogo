@@ -2977,7 +2977,7 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
-        public void BuildLandingCarriesTheSiteGridWithItsSizeAndWidth()
+        public void BuildLandingCarriesTheSiteGridWithItsSizeWidthAndPlace()
         {
             var heights = new double[LandingSiteGrid.Size * LandingSiteGrid.Size];
             for (var i = 0; i < heights.Length; i++)
@@ -2993,6 +2993,8 @@ namespace Sitrep.Host.Tests
                     ["siteHeights"] = heights,
                     ["siteHeightsSize"] = LandingSiteGrid.Size,
                     ["siteHeightsExtentMeters"] = 240.0,
+                    ["siteHeightsLatitude"] = 12.5,
+                    ["siteHeightsLongitude"] = -70.25,
                 });
 
             var landing = VesselViewProvider.BuildLanding(snapshot);
@@ -3001,10 +3003,14 @@ namespace Sitrep.Host.Tests
             Assert.Equal(heights, landing!.SiteHeights);
             Assert.Equal(LandingSiteGrid.Size, landing.SiteHeightsSize);
             Assert.Equal(240.0, landing.SiteHeightsExtentMeters);
+            Assert.Equal(12.5, landing.SiteHeightsLatitude);
+            Assert.Equal(-70.25, landing.SiteHeightsLongitude);
             var wire = (IDictionary<string, object?>)VesselViewProvider.BuildLandingWire(snapshot)!;
             Assert.Equal(heights, (double[])wire["siteHeights"]!);
             Assert.Equal(LandingSiteGrid.Size, wire["siteHeightsSize"]);
             Assert.Equal(240.0, wire["siteHeightsExtentMeters"]);
+            Assert.Equal(12.5, wire["siteHeightsLatitude"]);
+            Assert.Equal(-70.25, wire["siteHeightsLongitude"]);
         }
 
         [Fact]

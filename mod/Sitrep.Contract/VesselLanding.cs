@@ -136,11 +136,13 @@ public class VesselLanding
     /// site, for a top-down view of it: <see cref="SiteHeightsSize"/> by
     /// <see cref="SiteHeightsSize"/> values row by row, the northern row first and
     /// the western column first in each row, so laying them out in that order puts
-    /// north at the top. The grid is centred on the site and its width is
-    /// <see cref="SiteHeightsExtentMeters"/>: wide enough to hold the ground
-    /// between the vessel and the site, and about the vessel's height of it either
-    /// side, so it narrows as the vessel descends and closes on the site, and it may
-    /// be a second old. Null when no site could be sampled.</summary>
+    /// north at the top. The grid is centred on
+    /// <see cref="SiteHeightsLatitude"/> and <see cref="SiteHeightsLongitude"/>, where
+    /// the site was predicted when the grid was read, or on the predicted site when
+    /// those are null. Its width is <see cref="SiteHeightsExtentMeters"/>: wide
+    /// enough to hold the ground between the vessel and the site, and about the
+    /// vessel's height of it either side, so it narrows as the vessel descends and
+    /// closes on the site, and it may be a second old. Null when no site could be sampled.</summary>
     [SitrepUnit(Units.Metres)]
     public double[]? SiteHeights { get; set; }
 
@@ -168,6 +170,23 @@ public class VesselLanding
     [SitrepUnit(Units.Metres)]
     public double? SiteHeightsExtentMeters { get; set; }
 
+    /// <summary>The latitude of the middle of <see cref="SiteHeights"/>, north
+    /// positive. Null when there is no grid, or when a grid came without its own
+    /// place and is centred on the predicted site.
+    /// <internal>
+    /// A grid is read over several frames while the site moves, so the predicted
+    /// site of the same sample is not where it lies. A mod older than this field
+    /// sends the grid without it.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Degrees)]
+    public double? SiteHeightsLatitude { get; set; }
+
+    /// <summary>The longitude of the middle of <see cref="SiteHeights"/>, east
+    /// positive. Null whenever <see cref="SiteHeightsLatitude"/> is.</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double? SiteHeightsLongitude { get; set; }
+
     /// <summary>A second square of terrain elevations in metres, over the ground
     /// inside the circle the vessel looks through: <see cref="ViewHeightsSize"/> by
     /// <see cref="ViewHeightsSize"/> values, in the same row order as
@@ -178,8 +197,8 @@ public class VesselLanding
     /// enough. Either square may have its values closer together, so where the two
     /// overlap the one with the smaller spacing shows the ground better.
     /// <internal>
-    /// The site's own grid is centred on the site, so on a shallow approach the far
-    /// side of the circle lies past its edge, and near the horizon its points are
+    /// The site's own grid is centred on or near the site, so on a shallow approach
+    /// the far side of the circle lies past its edge, and near the horizon its points are
     /// several times further apart than those of one fitted to the circle.
     /// LandingViewGrid says when this one is wanted.
     /// </internal>
