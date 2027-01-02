@@ -27,10 +27,40 @@ export interface RunLanding {
   longitude: number;
 }
 
-/** The landing the run gives, `null` where it leaves the craft on an orbit, and `undefined` with no run that says either. */
-function runImpact(run: LiveRun | undefined): RunOutcome {
+/**
+ * `run` as it reads for a craft at the body `bodyIndex`: an impact on another
+ * body is no landing on this one, so the run is given with no outcome. Where
+ * either body is not known, the run is read as it stands.
+ */
+export function runAtBody<Run extends LiveRun | undefined>(
+  run: Run,
+  bodyIndex: number | null | undefined,
+): Run {
+  return run !== undefined && comesDownElsewhere(run, bodyIndex)
+    ? { ...run, outcome: undefined }
+    : run;
+}
+
+function comesDownElsewhere(
+  { outcome }: LiveRun,
+  bodyIndex: number | null | undefined,
+): boolean {
+  return (
+    outcome?.kind === "impact" &&
+    outcome.bodyIndex !== undefined &&
+    bodyIndex != null &&
+    outcome.bodyIndex !== bodyIndex
+  );
+}
+
+/** The landing the run gives on the body `bodyIndex`, `null` where it leaves the craft on an orbit or brings it down on another body, and `undefined` with no run that says either. */
+function runImpact(
+  run: LiveRun | undefined,
+  bodyIndex: number | null | undefined,
+): RunOutcome {
   if (!run || run.notKnown !== undefined) return undefined;
-  if (run.outcome?.kind === "orbit") return null;
+  if (run.outcome?.kind === "orbit" || comesDownElsewhere(run, bodyIndex))
+    return null;
   return run.outcome?.kind === "impact" ? run.outcome : undefined;
 }
 
@@ -44,18 +74,21 @@ function runImpact(run: LiveRun | undefined): RunOutcome {
 export function runLandingBetween(
   readUt: number,
   ut: number,
+  bodyIndex: number | null | undefined,
 ): RunInstant | undefined {
   const run = liveRunForReading();
-  const down = runImpact(run);
+  const down = runImpact(run, bodyIndex);
   return run && down && readUt <= down.ut && down.ut < ut
     ? instantOfLiveRun(run, down.ut)
     : undefined;
 }
 
 /** The height above sea level, in metres, the run has the craft reach the ground at: the ground there, as the game gave it to the run. `undefined` where the run does not bring the craft down. */
-export function runLandingAltitude(): number | undefined {
+export function runLandingAltitude(
+  bodyIndex: number | null | undefined,
+): number | undefined {
   const run = liveRunForReading();
-  const down = runImpact(run);
+  const down = runImpact(run, bodyIndex);
   return down ? run?.stateAt(down.ut)?.altitudeAsl : undefined;
 }
 
@@ -100,8 +133,9 @@ let shown: Standing | undefined;
 /** The speed in m/s the run has the craft `vesselId` touching down at: the run's own, else the one the widget is still showing. */
 export function runTouchdownSpeed(
   vesselId: string | undefined,
+  bodyIndex: number | null | undefined,
 ): number | undefined {
-  const given = runImpact(liveRunForReading());
+  const given = runImpact(liveRunForReading(), bodyIndex);
   if (given !== undefined) return given?.speed;
   return shown?.vesselId === vesselId ? shown?.speed : undefined;
 }
@@ -117,26 +151,30 @@ export interface CraftRunLanding {
  * The landing the live run has for the craft `vesselId`, read again on every
  * frame, which keeps the run flown. While the run is missing it is the last
  * landing one gave, for {@link RUN_KEPT_SECONDS}, or until a parachute in
- * `chutes`, each one's state by part id, changes.
+ * `chutes`, each one's state by part id, changes. `bodyIndex` is the body the
+ * craft is at: a run that brings it down on another gives no landing.
  */
 export function useRunLanding(
   viewUt: number,
   vesselId: string | undefined,
+  bodyIndex: number | null | undefined,
   chutes: Readonly<Record<string, string>>,
 ): CraftRunLanding {
   const ut = useFrameSelect(() => {
-    const given = runImpact(liveRunForReading());
+    const given = runImpact(liveRunForReading(), bodyIndex);
     return given && given.ut;
   });
-  const speed = useFrameSelect(() => runImpact(liveRunForReading())?.speed);
+  const speed = useFrameSelect(
+    () => runImpact(liveRunForReading(), bodyIndex)?.speed,
+  );
   const cannotFly = useFrameSelect(
     () => liveRunForReading()?.notKnown !== undefined,
   );
   const latitude = useFrameSelect(
-    () => runImpact(liveRunForReading())?.latitude,
+    () => runImpact(liveRunForReading(), bodyIndex)?.latitude,
   );
   const longitude = useFrameSelect(
-    () => runImpact(liveRunForReading())?.longitude,
+    () => runImpact(liveRunForReading(), bodyIndex)?.longitude,
   );
   const given =
     ut === null

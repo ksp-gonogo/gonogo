@@ -40,7 +40,7 @@ import {
 import { survivableSpeedOf } from "./fullDeployFall";
 import { surfaceGravityOf } from "./seaSurface";
 import type { LandingModel } from "./useLandingModel";
-import { RUN_KEPT_SECONDS } from "./useRunImpact";
+import { RUN_KEPT_SECONDS, runAtBody } from "./useRunImpact";
 
 /** How long of the flight is held onto, s: longer than the way down through any stock body's air. */
 const KEPT_SECONDS = 1_800;
@@ -177,7 +177,12 @@ export function useEntry(
   }, [client, store, inAir]);
 
   const seen = standingRun(given, before.seen, viewUt, vesselId);
-  const run = seen?.run;
+  const bodyIndex = identity?.parentBodyIndex;
+  const seenRun = seen?.run;
+  const run = useMemo(
+    () => runAtBody(seenRun, bodyIndex),
+    [seenRun, bodyIndex],
+  );
   const heardUt = mag(
     model.flightReading.state === "observed"
       ? model.flightReading.atUt

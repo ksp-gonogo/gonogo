@@ -37,15 +37,18 @@ const run = (outcome: LiveRun["outcome"]): LiveRun => ({
   spreadAt: () => undefined,
 });
 
-const downAt = (ut: number, speed = 6.35) =>
+const downAt = (ut: number, speed = 6.35, bodyIndex: number | undefined = 1) =>
   run({
     kind: "impact",
     ut,
     latitude: 0,
     longitude: 0,
     speed,
-    bodyIndex: 1,
+    bodyIndex,
   });
+
+/** A landing on the Mun, while the craft is at Kerbin. */
+const ON_THE_MUN = downAt(DOWN_AT, 6.35, 2);
 
 const NOT_FLOWN: LiveRun = {
   ...run(undefined),
@@ -111,6 +114,7 @@ describe("LandingStatus time to impact on the way down through air", () => {
       chutes = ["armed"],
       openSpeed = 5.9,
       sampled = false,
+      parentBodyIndex = 1,
     } = {},
   ): Promise<number | null> {
     const ut = UT + after;
@@ -131,6 +135,14 @@ describe("LandingStatus time to impact on the way down through air", () => {
               atmosphere: { depth: 70_000 },
               orbit: null,
             },
+            {
+              name: "Mun",
+              index: 2,
+              parentIndex: 1,
+              radius: 200_000,
+              hasAtmosphere: false,
+              orbit: null,
+            },
           ],
         },
         meta,
@@ -142,7 +154,7 @@ describe("LandingStatus time to impact on the way down through air", () => {
           name: "Hop",
           vesselType: 0,
           situation: Situation.Flying,
-          parentBodyIndex: 1,
+          parentBodyIndex,
           launchUt: null,
         },
         meta,
@@ -321,6 +333,55 @@ describe("LandingStatus time to impact on the way down through air", () => {
   it("gives the mod's touchdown speed with no run", async () => {
     await impactIn(0, 86);
     expect(visibleText()).toMatch(/touchdown\s*7\.5/i);
+  });
+
+  it("reads a run that comes down on another body as one with no landing here", async () => {
+    stream.transport.setCommandHandler((command) =>
+      command === "system.terrain.site"
+        ? { success: true, payload: { ready: false } }
+        : undefined,
+    );
+    act(() => setLiveRun(ON_THE_MUN));
+    expect(await impactIn(0, 86, { sampled: true })).toBeCloseTo(86, 0);
+    expect(visibleText()).toMatch(/touchdown\s*7\.5/i);
+    expect(visibleText()).not.toMatch(/6\.35|touchdown speed\s*6 m\/s/i);
+    await look();
+    expect(
+      stream.transport.sentCommands.filter(
+        (c) => c.command === "system.terrain.site",
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("drops the last landing at once for a run that comes down on another body", async () => {
+    setLiveRun(downAt(DOWN_AT));
+    await impactIn(0, 86);
+    act(() => setLiveRun(ON_THE_MUN));
+    expect(await impactIn(1, 86)).toBeCloseTo(86, 0);
+    expect(visibleText()).not.toMatch(/6\.35/);
+  });
+
+  it("shows that landing once the craft is at the body it comes down on", async () => {
+    stream.transport.setCommandHandler((command) =>
+      command === "system.terrain.site"
+        ? { success: true, payload: { ready: false } }
+        : undefined,
+    );
+    setLiveRun(ON_THE_MUN);
+    await impactIn(0, 86, { parentBodyIndex: 2, sampled: true });
+    await look();
+    expect(
+      stream.transport.sentCommands.find(
+        (c) => c.command === "system.terrain.site",
+      )?.args,
+    ).toMatchObject({ body: "Mun" });
+  });
+
+  it("takes a landing that names no body as one here", async () => {
+    setLiveRun(
+      run({ kind: "impact", ut: DOWN_AT, latitude: 0, longitude: 0, speed: 6 }),
+    );
+    expect(await impactIn(0, 86)).toBeCloseTo(100, 0);
   });
 
   it.each([

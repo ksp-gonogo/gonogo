@@ -340,7 +340,7 @@ export function useLandingModel(): LandingModel {
   const atLanding =
     readUt === undefined || carriedUt === undefined
       ? undefined
-      : runLandingBetween(readUt, carriedUt);
+      : runLandingBetween(readUt, carriedUt, identity?.parentBodyIndex);
   /* A run is flown from an older reading, and one that has a plane fall where its wings hold it up is seconds and tens of m/s out, so a current observation is never replaced by the run's figure for the same instant. */
   const flight =
     flightReading.state === "observed" && carriedUt === undefined
@@ -373,6 +373,7 @@ export function useLandingModel(): LandingModel {
   const { landing: runLanding, unflown } = useRunLanding(
     viewUt,
     identity?.vesselId,
+    identity?.parentBodyIndex,
     parachuteStates(vesselParts?.parts ?? []),
   );
   // The ground where the prediction has the craft coming down, in place of the mod's estimate of the place.
@@ -491,7 +492,9 @@ export function useLandingModel(): LandingModel {
    * or with no landing predicted over the ground last read under the craft.
    */
   const landingAltitude =
-    carriedUt === undefined ? undefined : runLandingAltitude();
+    carriedUt === undefined
+      ? undefined
+      : runLandingAltitude(identity?.parentBodyIndex);
   const readAltitude = received?.altitudeAsl;
   const groundUnder =
     landingAltitude !== undefined

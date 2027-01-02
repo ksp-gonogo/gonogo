@@ -722,7 +722,10 @@ CORE_UPLINK_CLIENT.registerContribution({
     const height = plain(surface?.heightFromTerrain ?? flight?.altitudeTerrain);
     const runSpeed = isPowered(landing)
       ? undefined
-      : runTouchdownSpeed(sample.vesselId ?? undefined);
+      : runTouchdownSpeed(
+          sample.vesselId ?? undefined,
+          lastValue(topics["vessel.identity"])?.parentBodyIndex,
+        );
     const judged = judgedTouchdown(landing, runSpeed);
     const inputs: DescentProfileInputs = {
       currentSpeed: plain(flight?.surfaceSpeed),

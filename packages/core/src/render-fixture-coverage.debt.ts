@@ -31,6 +31,8 @@ export const COINCIDENTAL: readonly string[] = [
   // `Math.max(run.startUt, fromUt)` and `run.outcome?.ut ?? run.endUt`, the live run's own span, not a Topic's
   "packages/components/src/LandingStatus#startUt",
   "packages/components/src/LandingStatus#endUt",
+  // `outcome.bodyIndex !== bodyIndex`, the body a live run's outcome comes down on, not a Topic's `bodyIndex`
+  "packages/components/src/LandingStatus#bodyIndex",
   // `heat.temperature` and `heat.share`, a part's heat against its limit as the widget works it out, not payload fields
   "packages/components/src/LandingStatus#temperature",
   "packages/components/src/LandingStatus#share",
