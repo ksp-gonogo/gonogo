@@ -9,6 +9,7 @@ import {
 import { useCallback, useMemo } from "react";
 import { magnitudeOf } from "../shared/magnitude";
 import { rosterDistanceById } from "../shared/rosterDistance";
+import { useFlightClock } from "../shared/useFlightClock";
 
 /** What the in-flight panel shows, for the vessel currently flying. */
 export function useFlightState() {
@@ -41,11 +42,12 @@ export function useFlightState() {
   const lastCrash = stillTrue(useTelemetry("crash.lastCrash"), undefined);
   // Stays an instant: its only use is the ordering against a crash snapshot's capture ut.
   const viewUt = useViewUt();
-  // Elapsed mission time is the view clock measured from liftoff, absent until the clamps release: `launchUt` is null until then.
+  const flightClock = useFlightClock(flownId);
+  // Elapsed mission time is measured from liftoff, absent until the clamps release: `launchUt` is null until then. For a lost craft it runs to the last contact.
   const missionTime =
-    identity?.launchUt == null || viewUt === undefined
+    identity?.launchUt == null || flightClock.ut === undefined
       ? undefined
-      : (magnitudeOf(viewUt.minus(identity.launchUt)) ?? undefined);
+      : (magnitudeOf(flightClock.ut.minus(identity.launchUt)) ?? undefined);
   /*
    * Switching vessel is a scene change that needs no link, so the list comes off
    * the save's own roster of identities. The ranges come off `target.available`,
@@ -99,6 +101,7 @@ export function useFlightState() {
   return {
     vesselName,
     noActiveVessel,
+    lostEntry: flightClock.lost,
     crewOutside,
     missionTime: missionTime ?? null,
     // The reading itself, so the figure carries its own mark: held keeps the square, a model's figure the triangle.

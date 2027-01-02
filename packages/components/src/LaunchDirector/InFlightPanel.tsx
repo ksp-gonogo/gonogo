@@ -8,6 +8,8 @@ import {
   Unit,
 } from "@ksp-gonogo/ui-kit";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { FleetContactCell } from "../VesselCatalog/FleetContactCell";
+import type { FleetContact } from "../VesselCatalog/fleet";
 import { ArmedButton } from "./ArmedButton";
 import { formatMissionTime } from "./flightFigures";
 import { SaveControls } from "./SaveControls";
@@ -25,6 +27,7 @@ import { VesselSwitchList } from "./VesselSwitchList";
 
 export function InFlightPanel({
   missionTime,
+  lostContact,
   altitude,
   crashInProgress,
   noActiveVessel,
@@ -41,6 +44,8 @@ export function InFlightPanel({
   quickloadCmd,
 }: {
   missionTime: number | null;
+  /** The craft's catalog entry once it is declared lost. */
+  lostContact: FleetContact | undefined;
   altitude: Reading<Value<"m">>;
   crashInProgress: boolean;
   /** The game has no vessel in this flight, so there is nothing to recover. */
@@ -95,6 +100,11 @@ export function InFlightPanel({
     <InFlightWrap>
       {crashInProgress && (
         <CrashChip role="status">Crash in progress</CrashChip>
+      )}
+      {lostContact && (
+        <div>
+          <FleetContactCell contact={lostContact} />
+        </div>
       )}
       <FlightStats>
         <FlightStatRow>

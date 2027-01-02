@@ -265,7 +265,7 @@ export function LaunchDirectorComponent({
                           : inFlight && flight.noActiveVessel
                             ? "No active vessel"
                             : inFlight
-                              ? `In flight: ${activeName}${launchSite && cols >= 6 ? ` · from ${launchSite}` : ""}`
+                              ? `${flight.lostEntry ? "" : "In flight: "}${activeName}${launchSite && cols >= 6 ? ` · from ${launchSite}` : ""}`
                               : padSummary({
                                   pads: pads.length,
                                   occupied: pads.filter(isPadTaken).length,
@@ -312,6 +312,7 @@ export function LaunchDirectorComponent({
                     ) : inFlight ? (
                       <InFlightPanel
                         missionTime={flight.missionTime}
+                        lostContact={flight.lostEntry}
                         altitude={flight.altitude}
                         crashInProgress={flight.crashInProgress}
                         noActiveVessel={flight.noActiveVessel}
