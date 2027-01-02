@@ -47,6 +47,11 @@ namespace Sitrep.Host
         // What the last load left owed, until the loaded world stands and says which craft is flown.
         private readonly Dictionary<(string Topic, long Id), OwedReading> _owedAgain = new Dictionary<(string Topic, long Id), OwedReading>();
 
+        private long _copiesLookedAt;
+
+        /// <summary>Test hook: how many held readings have been looked at one by one.</summary>
+        internal long CopiesLookedAtForTests => _copiesLookedAt;
+
         private long OwedAgainBytes => _owedAgain.Values.Sum(owed => owed.Sample.Bytes);
 
         /// <summary>
@@ -65,34 +70,39 @@ namespace Sitrep.Host
         /// a craft, in a span at a node or between two, or arrived and waiting to be
         /// shown. A null centre is a copy that has not left the craft.
         /// </summary>
-        private IEnumerable<(string? Craft, string Topic, string? Centre, RecordedSample Sample, bool AfterAHole, double? HoleSinceUt, IReadOnlyList<SpanHop>? Journey)> CopiesHeld()
+        /// <param name="which">The topics wanted, or null for all. What is held for any other is passed over whole, without a look at its readings.</param>
+        private IEnumerable<(string? Craft, string Topic, string? Centre, RecordedSample Sample, bool AfterAHole, double? HoleSinceUt, IReadOnlyList<SpanHop>? Journey)> CopiesHeld(Func<string, bool>? which = null)
         {
             foreach (var runs in new[] { _recordings, _untimed })
             {
-                foreach (var run in runs)
+                foreach (var run in runs.Where(run => which == null || which(run.Key)))
                 {
+                    var taker = TakerOf(run.Key);
                     double? holeSince = _pendingGapSinceUt.TryGetValue(run.Key, out var since) ? since : (double?)null;
                     foreach (var sample in run.Value.Samples)
                     {
-                        yield return (TakerOf(run.Key), run.Key, null, sample, holeSince != null, holeSince, null);
+                        _copiesLookedAt++;
+                        yield return (taker, run.Key, null, sample, holeSince != null, holeSince, null);
                         holeSince = null;
                     }
                 }
             }
-            foreach (var (span, journey) in _delivery?.EverySpan() ?? Array.Empty<(SpanMessage, IReadOnlyList<SpanHop>)>())
+            foreach (var (span, journey) in _delivery?.EverySpan(which) ?? Array.Empty<(SpanMessage, IReadOnlyList<SpanHop>)>())
             {
                 var afterAHole = span.StartsAfterAHole;
                 foreach (var sample in span.Samples)
                 {
+                    _copiesLookedAt++;
                     yield return (span.Craft, span.Topic, span.Centre, (RecordedSample)sample.Payload.Held!, afterAHole, null, journey);
                     afterAHole = false;
                 }
             }
-            foreach (var run in _inbound)
+            foreach (var run in _inbound.Where(run => which == null || which(run.Key.Topic)))
             {
                 var afterAHole = _holeAhead.Contains(run.Key);
                 foreach (var sample in run.Value.Samples)
                 {
+                    _copiesLookedAt++;
                     yield return (TakerOf(run.Key.Topic, sample.Arrival!.Craft), run.Key.Topic, run.Key.Centre, (RecordedSample)sample.Payload!.Held!, afterAHole, null, sample.Arrival!.Journey);
                     afterAHole = false;
                 }

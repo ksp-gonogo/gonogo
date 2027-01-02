@@ -928,18 +928,19 @@ namespace Sitrep.Core.StoreAndForward
         /// the next one has them are included, so the same samples can be listed more than
         /// once.
         /// </summary>
-        public IReadOnlyList<(SpanMessage Span, IReadOnlyList<SpanHop> Journey)> EverySpan()
+        /// <param name="which">The topics whose spans are wanted, or null for all.</param>
+        public IReadOnlyList<(SpanMessage Span, IReadOnlyList<SpanHop> Journey)> EverySpan(Func<string, bool>? which = null)
         {
             lock (_gate)
             {
                 var all = new List<(SpanMessage, IReadOnlyList<SpanHop>)>();
-                foreach (var span in _held.SelectMany(n => n.Value.Select(h => h.Message)).OfType<SpanMessage>().Distinct())
+                foreach (var span in _held.SelectMany(n => n.Value.Select(h => h.Message)).OfType<SpanMessage>().Where(span => which == null || which(span.Topic)).Distinct())
                 {
                     all.Add((span, span.Journey));
                 }
                 foreach (var flight in _flights)
                 {
-                    if (flight.Message is SpanMessage span)
+                    if (flight.Message is SpanMessage span && (which == null || which(span.Topic)))
                     {
                         all.Add((span, WithHop(span.Journey, flight)));
                     }

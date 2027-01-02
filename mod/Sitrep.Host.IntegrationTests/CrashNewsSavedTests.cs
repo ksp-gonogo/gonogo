@@ -276,6 +276,31 @@ namespace Sitrep.Host.IntegrationTests
             AssertHeard(news, 310.0);
         }
 
+        /// <summary>
+        /// News waiting at a relay is noted every tick for a save to carry, and the relay may wait
+        /// for its link for good. What a tick looks at is the news, however much else is held.
+        /// </summary>
+        [Fact]
+        public async Task ATickLooksAtNoMoreForWaitingNewsWhenFarMoreElseIsHeld()
+        {
+            var looked = new Dictionary<double, long>();
+            var held = new Dictionary<double, int>();
+            var news = await FlyAsync(new CrashFlight
+            {
+                AfterTick = (engine, ut) =>
+                {
+                    looked[ut] = engine.CopiesLookedAtForTests;
+                    held[ut] = engine.HeldSpansForTests.Sum(span => span.Samples.Count);
+                },
+            });
+
+            AssertHeard(news, 310.0);
+            var early = looked[130] - looked[120];
+            Assert.True(early > 0, "no news was waiting");
+            Assert.True(held[290] > 2 * held[130], "only " + held[130] + " then " + held[290] + " readings were held, too few to tell");
+            Assert.Equal(early, looked[290] - looked[280]);
+        }
+
         [Fact]
         public async Task ACraftWithNoLinkToAnythingTellsNoCentreOfItsCrash()
         {
@@ -415,6 +440,9 @@ namespace Sitrep.Host.IntegrationTests
             /// <summary>When that save is loaded: a second after it is made unless set.</summary>
             public double? LoadedAtUt { get; set; }
 
+            /// <summary>Called after each tick, with the instant of it.</summary>
+            public Action<ChannelEngine, double>? AfterTick { get; set; }
+
             /// <summary>Filled with the saved news on its way.</summary>
             public List<string>? Saved { get; set; }
 
@@ -486,6 +514,7 @@ namespace Sitrep.Host.IntegrationTests
             for (var ut = 2.0; ut <= 600.0; ut += 1.0)
             {
                 Step(ut);
+                flight.AfterTick?.Invoke(world.Engine, ut);
                 if (ut == flight.SaidAfterUt)
                 {
                     uplink.Crash(100.0, lost.Substring("vessel:".Length));

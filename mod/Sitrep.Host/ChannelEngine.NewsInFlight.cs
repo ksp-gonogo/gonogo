@@ -52,6 +52,9 @@ namespace Sitrep.Host
         /// <summary>Whether <paramref name="value"/> is said once: any of the news topics, and a craft's last word on the topic that carries its state.</summary>
         private static bool IsSaidOnce(string topic, object? value) => IsSaidOnce(topic) || value is CraftState { Exists: false };
 
+        /// <summary>Whether a reading on <paramref name="topic"/> can be one that is said once.</summary>
+        private static bool MayCarryNews(string topic) => IsSaidOnce(topic) || topic.StartsWith(CraftStatePrefix, StringComparison.Ordinal);
+
         private void KeepNewsInFlight(string topic, object? value, double ut, DelayStamp? sentUnder, string? saidBy)
         {
             if (!IsSaidOnce(topic))
@@ -208,7 +211,7 @@ namespace Sitrep.Host
                 return;
             }
             var waiting = new Dictionary<(string Topic, long Id), OwedReading>();
-            foreach (var held in CopiesHeld())
+            foreach (var held in CopiesHeld(MayCarryNews))
             {
                 if (held.Craft == null || !IsSaidOnce(held.Topic, held.Sample.Value))
                 {
