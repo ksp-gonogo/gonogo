@@ -108,6 +108,22 @@ export function deriveDelayClocks(inp: DelayClockInputs): DelayClocks {
   };
 }
 
+type DelayPayload = Parameters<typeof readOneWaySeconds>[0];
+
+/**
+ * The one-way delay over the link this screen has heard of, or `null` when it has heard there is none.
+ *
+ * The prediction is for the craft's present, a signal delay ahead of anything heard, so it moves the figure and never says whether there is a link: a route it finds lost or regained is news that has not arrived.
+ */
+export function delayOverHeardLink(
+  heard: DelayPayload,
+  predicted: DelayPayload,
+): number | null {
+  const heardSeconds = readOneWaySeconds(heard);
+  if (heardSeconds === null) return null;
+  return readOneWaySeconds(predicted) ?? heardSeconds;
+}
+
 /**
  * The one-way delay off `comms.delay`, or `null` when nothing has established one.
  *

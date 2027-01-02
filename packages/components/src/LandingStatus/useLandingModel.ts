@@ -51,8 +51,8 @@ import { deriveBurnInputs } from "./burnParams";
 import type { FlightReading } from "./CarriedAltitude";
 import {
   type DelayClocks,
+  delayOverHeardLink,
   deriveDelayClocks,
-  readOneWaySeconds,
 } from "./clocks";
 import {
   impactTimeOf,
@@ -325,8 +325,12 @@ export function useLandingModel(): LandingModel {
   const crash = useCrashEnding();
   const commsDelayReading = useTelemetry("comms.delay");
   const delayFromHere = useDelayFromHere();
-  // `oneWaySeconds` is carriable, so the model's projection is overlaid rather than taken whole.
-  const commsDelay = describeReckonable(commsDelayReading);
+  const delayHome = delayOverHeardLink(
+    commsDelayReading.state === "observed" || commsDelayReading.state === "held"
+      ? commsDelayReading.value
+      : undefined,
+    describeReckonable(commsDelayReading),
+  );
   const linkAwaited = useAwaitingFirstSignal();
   const linkUnheard = linkAwaited && commsDelayReading.state !== "observed";
 
@@ -547,7 +551,7 @@ export function useLandingModel(): LandingModel {
     ? null
     : (runImpactSeconds ?? pathImpact ?? runImpact);
 
-  const oneWaySeconds = delayFromHere ?? readOneWaySeconds(commsDelay);
+  const oneWaySeconds = delayFromHere ?? delayHome;
   const clocks = deriveDelayClocks({
     oneWaySeconds,
     suicideBurnCountdown: solution.suicideBurnCountdown,
