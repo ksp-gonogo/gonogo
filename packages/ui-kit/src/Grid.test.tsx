@@ -156,6 +156,73 @@ describe("Grid", () => {
     });
   });
 
+  it("is not measured again when only the words of a tooltip or a spoken label changed", async () => {
+    const row = (bands: string) => (
+      <Grid cols="auto 1fr">
+        <span>Prediction</span>
+        <span role="img" data-tooltip={`bands at ${bands}`} aria-label={bands}>
+          1.2 km
+        </span>
+      </Grid>
+    );
+    await withStatedWidths(60, 80, async (steps) => {
+      const { rerender } = render(row("640 metres"));
+      await measured();
+      const from = steps.length;
+      rerender(row("1,738 metres > 2 km"));
+      await measured();
+      expect(steps.slice(from)).not.toContain("read");
+    });
+  });
+
+  it("measures each length of a figure once, however often it goes back and forth between them", async () => {
+    const row = (value: string) => (
+      <Grid data-testid="grid" cols="auto 1fr">
+        <span>Time to impact</span>
+        <span>{value}</span>
+      </Grid>
+    );
+    await withStatedWidths(60, 80, async (steps) => {
+      const { rerender } = render(row("1.25 km"));
+      await measured();
+      rerender(row("1.2 km"));
+      await measured();
+      const afterBoth = steps.length;
+      for (const value of ["1.19 km", "1.1 km", "1.09 km", "1 km", "0.9 km"]) {
+        rerender(row(value));
+        await measured();
+      }
+      /* Only "1 km" is a length not drawn before. */
+      const read = steps.slice(afterBoth).filter((step) => step === "read");
+      expect(read).toHaveLength(2);
+    });
+  });
+
+  it("stacks and unstacks with a figure whose lengths were measured before", async () => {
+    const row = (value: string) => (
+      <Grid data-testid="grid" cols="auto 1fr">
+        <span>Time to impact</span>
+        <span>{value}</span>
+      </Grid>
+    );
+    const { rerender } = render(<div />);
+    await withStatedWidths(60, 80, async () => {
+      rerender(row("9 km"));
+      await measured();
+    });
+    await withStatedWidths(120, 80, async () => {
+      rerender(row("9.25 km"));
+      await measured();
+    });
+    expect(screen.getByTestId("grid")).toHaveAttribute("data-grid-stacked");
+    rerender(row("8 km"));
+    await measured();
+    expect(screen.getByTestId("grid")).not.toHaveAttribute("data-grid-stacked");
+    rerender(row("8.75 km"));
+    await measured();
+    expect(screen.getByTestId("grid")).toHaveAttribute("data-grid-stacked");
+  });
+
   it("keeps each cell at its own width at its column's start with justify start, and stretches by default", () => {
     const { rerender } = render(
       <Grid data-testid="grid" cols="1fr 1fr">

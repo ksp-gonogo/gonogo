@@ -291,11 +291,47 @@ const labelValueStacks = css`
   }
 `;
 
-/** The grids waiting to be measured, in the order they asked. */
-const awaitingMeasure = new Set<HTMLElement>();
+/** The grids waiting to be measured, in the order they asked, each with the key of what is drawn in it. */
+const awaitingMeasure = new Map<HTMLElement, string>();
 
 /** The width each grid was last measured against, which a resize is compared with. */
 const measuredRoom = new WeakMap<HTMLElement, number>();
+
+/** What one measure of a grid found: the width its columns need, and the width it had for them. */
+interface Fit {
+  needed: number;
+  room: number;
+}
+
+/**
+ * What each grid measured since its last resize, by the key of what was drawn
+ * in it. A live figure goes back and forth between a few lengths many times a
+ * second, and each length is worth one measure.
+ */
+const knownFits = new WeakMap<HTMLElement, Map<string, Fit>>();
+
+/** How many fits a grid remembers, so text that is never the same twice does not pile up. */
+const KNOWN_FITS_MAX = 64;
+
+function stacks({ needed, room }: Fit): boolean {
+  return needed > room + GUTTER_SPILL_PX;
+}
+
+function rememberFit(grid: HTMLElement, key: string, fit: Fit): void {
+  /* A font still loading changes the width of the same words. */
+  if (document.fonts?.status === "loading") return;
+  const known = knownFits.get(grid) ?? new Map<string, Fit>();
+  if (known.size >= KNOWN_FITS_MAX) known.clear();
+  known.set(key, fit);
+  knownFits.set(grid, known);
+}
+
+/** Lays `grid` out for a fit it measured before. Writes only a change and reads nothing. */
+function applyKnownFit(grid: HTMLElement, fit: Fit): void {
+  awaitingMeasure.delete(grid);
+  measuredRoom.set(grid, fit.room);
+  grid.toggleAttribute("data-grid-stacked", stacks(fit));
+}
 
 function measureAwaiting(): void {
   /*
@@ -307,8 +343,9 @@ function measureAwaiting(): void {
    * The columns' own minimum is compared rather than the scroll width, which
    * also counts marks that hang past a figure by design.
    */
-  const grids = [...awaitingMeasure].filter((grid) => grid.isConnected);
+  const asked = [...awaitingMeasure].filter(([grid]) => grid.isConnected);
   awaitingMeasure.clear();
+  const grids = asked.map(([grid]) => grid);
   const styles = grids.map((grid) => {
     grid.removeAttribute("data-grid-stacked");
     const style = grid.getAttribute("style");
@@ -324,30 +361,35 @@ function measureAwaiting(): void {
     else grid.setAttribute("style", style);
   });
   const room = grids.map((grid) => grid.clientWidth);
-  grids.forEach((grid, index) => {
-    measuredRoom.set(grid, room[index]);
-    if (needed[index] > room[index] + GUTTER_SPILL_PX) {
-      grid.setAttribute("data-grid-stacked", "");
-    }
+  asked.forEach(([grid, key], index) => {
+    const fit = { needed: needed[index], room: room[index] };
+    measuredRoom.set(grid, fit.room);
+    rememberFit(grid, key, fit);
+    if (stacks(fit)) grid.setAttribute("data-grid-stacked", "");
   });
 }
 
 /** A digit in the text of some markup, never one inside a tag. */
 const TEXT_DIGIT = /\d(?=[^<>]*(?:<|$))/g;
 
+/** An attribute whose words are shown on hover or read out, and take no room in the grid. */
+const UNDRAWN_WORDS =
+  / (?:data-tooltip|title|aria-label|aria-description)="[^"]*"/g;
+
 /**
  * What decides the width a grid's columns need, as a key. Figures are set in a
  * font whose digits are all one width, so a figure that only changed digits
- * needs the width it had.
+ * needs the width it had, and so does one whose tooltip alone changed.
  */
 function widthKey(grid: HTMLElement): string {
-  return `${grid.className}\n${grid.innerHTML.replace(TEXT_DIGIT, "0")}`;
+  const drawn = grid.innerHTML.replace(UNDRAWN_WORDS, "");
+  return `${grid.className}\n${drawn.replace(TEXT_DIGIT, "0")}`;
 }
 
-/** Measures `grid` with every other grid that asks before the page is next drawn. */
-function measureSoon(grid: HTMLElement): void {
+/** Measures `grid`, which draws what `key` names, with every other grid that asks before the page is next drawn. */
+function measureSoon(grid: HTMLElement, key: string): void {
   if (awaitingMeasure.size === 0) queueMicrotask(measureAwaiting);
-  awaitingMeasure.add(grid);
+  awaitingMeasure.set(grid, key);
 }
 
 /**
@@ -365,7 +407,9 @@ function LabelValueGrid(props: ComponentPropsWithoutRef<typeof Grid__Root>) {
     const now = widthKey(grid);
     if (now === drawn.current) return;
     drawn.current = now;
-    measureSoon(grid);
+    const known = knownFits.get(grid)?.get(now);
+    if (known) applyKnownFit(grid, known);
+    else measureSoon(grid, now);
   });
   useLayoutEffect(() => {
     const grid = ref.current;
@@ -375,7 +419,9 @@ function LabelValueGrid(props: ComponentPropsWithoutRef<typeof Grid__Root>) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         /* An observer reports once when it starts, at the width already measured against. */
-        if (grid.clientWidth !== measuredRoom.get(grid)) measureSoon(grid);
+        if (grid.clientWidth === measuredRoom.get(grid)) return;
+        knownFits.delete(grid);
+        measureSoon(grid, widthKey(grid));
       });
     });
     resize.observe(grid);
