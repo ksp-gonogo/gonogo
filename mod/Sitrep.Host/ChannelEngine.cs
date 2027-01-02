@@ -2111,6 +2111,7 @@ namespace Sitrep.Host
                 (node, vantage) => IsOwnSite(vantage, node) || IsOwnSeat(vantage, node) || SubjectConnected(node),
                 requestId => _courierJobs.Remove(requestId));
             _courier.SetLightTime(DelayAsACommandArrives, () => _deliveryInputs.LightFactor);
+            _courier.SetAnswerCheck((node, vantage, craft) => !_uplinkOnlySeconds.ContainsKey((vantage, craft == null ? node : LinkNodeOf(craft, node))));
             _listener = new FleckTransportListener(bindUri);
             _listener.ClientConnected += OnClientConnected;
             _listener.ConnectionRefused += refusal =>
@@ -13893,14 +13894,9 @@ namespace Sitrep.Host
             // actuation reached the craft near-instantly while the downlink
             // respected the full delay. When there is no live signal delay
             // (source absent, or magnitude NaN/Inf/≤0: same cases RevealDelayFor
-            // collapses to "reveal live"), pass null so the Courier keeps its
-            // historical network-hop delay.
-            // Command delay now rides the same per-(vantage, node) ledger as
-            // telemetry: DelayTo(vantage, node) == the whole-network
-            // default == the live signal delay (driven by SetDefaultDelay in
-            // CaptureSignalDelay). Used for the pending-uplink prediction here
-            // and, via the Courier's own DelayTo fallback below, for the actual
-            // round-trip. NaN/Inf/<=0 already collapse to 0 inside SetDefaultDelay.
+            // collapses to "reveal live") the ledger reads zero. Used for the
+            // pending-uplink prediction; the flight itself is timed on UplinkDelayTo
+            // below, whatever the centre's plan said.
             var uplinkDelay = sentSeconds.Value;
 
             var requestId = NextRequestId();
@@ -13970,9 +13966,8 @@ namespace Sitrep.Host
                 return;
             }
 
-            // No explicit uplinkDelaySeconds: the Courier falls back to
-            // DelayTo(vantage, node) -- the same ledger delay used above -- so
-            // telemetry and command delay share one per-(vantage, node) model.
+            // The uplink figure and not the ledger's own row, which says "never"
+            // for a craft that can be sent to and not heard.
             _courierJobs[requestId] = job;
             var clientRequestId = job.ClientRequestId;
             var command = job.Command;
@@ -13983,7 +13978,7 @@ namespace Sitrep.Host
                 job.Args,
                 job.Vantage,
                 response => AnswerLivePath(requestId, clientRequestId, command, response),
-                uplinkDelaySeconds: IsOwnSite(job.Vantage, node) ? 0.0 : (double?)null,
+                uplinkDelaySeconds: UplinkDelayTo(job.Vantage, node),
                 correlation: clientRequestId,
                 label: job.Label ?? "",
                 topic: job.Topic ?? "",

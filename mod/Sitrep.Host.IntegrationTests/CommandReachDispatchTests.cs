@@ -66,6 +66,61 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>
+        /// A craft that can be sent to and not heard: the throttle reaches it at the
+        /// delay it was quoted, and nothing it answers comes back.
+        /// </summary>
+        [Fact]
+        public void AThrottleToACraftThatCannotBeHeardRunsAtTheDelayItWasQuotedAndIsNotAnswered()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var uplink = new ThrottleTestUplink();
+            engine.RegisterUplink(uplink);
+            engine.Start();
+            try
+            {
+                Hear(CommsDirection.Both);
+                Tick(engine, 0.0);
+                Hear(CommsDirection.Forward);
+
+                double? quoted = null;
+                var answers = 0;
+                engine.DispatchCommandAndWait(
+                    ThrottleTestUplink.Command, new Dictionary<string, object?> { ["value"] = 0.5 }, Ground, _ => answers++, TestBudgets.Op, onAccepted: s => quoted = s);
+                Assert.Equal(ForwardSeconds, quoted);
+
+                Tick(engine, ForwardSeconds - 0.5);
+                Assert.Equal(0, uplink.HandledCount);
+                Tick(engine, ForwardSeconds + 0.5);
+                Assert.Equal(1, uplink.HandledCount);
+
+                Tick(engine, (2 * ForwardSeconds) + 10.0);
+                Assert.Equal(0, answers);
+
+                Hear(CommsDirection.Both);
+                engine.DispatchCommandAndWait(
+                    ThrottleTestUplink.Command, new Dictionary<string, object?> { ["value"] = 0.6 }, Ground, _ => answers++, TestBudgets.Op);
+                Tick(engine, 40.0);
+                Assert.Equal(2, uplink.HandledCount);
+                Assert.Equal(1, answers);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+
+            void Hear(CommsDirection carried)
+            {
+                engine.SetActiveVesselDelays(new Dictionary<string, double> { [Ground] = ForwardSeconds });
+                engine.SetCarried(new Dictionary<string, IReadOnlyDictionary<string, CommsDirection>>
+                {
+                    [Ground] = carried == CommsDirection.Both
+                        ? new Dictionary<string, CommsDirection>()
+                        : new Dictionary<string, CommsDirection> { [ChannelEngine.NodeId] = carried },
+                });
+            }
+        }
+
         [Fact]
         public void ACentrePairThatLostItsRouteLosesItsDelayRow()
         {
@@ -89,6 +144,45 @@ namespace Sitrep.Host.IntegrationTests
 
         private static void Tick(ChannelEngine engine, double ut) =>
             engine.TickAndWait(ut, new KspSnapshot { Ut = ut, Values = new Dictionary<string, object?>() }, TestBudgets.Op);
+
+        /// <summary>The active craft's throttle, a continuous input, which goes on the live path and is never held.</summary>
+        private sealed class ThrottleTestUplink : ISitrepUplink
+        {
+            public const string Command = "vessel.control.setThrottle";
+
+            private int _handled;
+
+            public int HandledCount => Volatile.Read(ref _handled);
+
+            public UplinkManifest Manifest { get; } = new UplinkManifest
+            {
+                Id = "throttle-reach-test",
+                Version = "1.0.0",
+                Channels = new List<ChannelDeclaration>
+                {
+                    new ChannelDeclaration
+                    {
+                        Topic = VesselViewProvider.ControlTopic,
+                        Kind = SampleKind.Continuous,
+                        Delivery = Delivery.LossyLatest,
+                        Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    },
+                },
+                Commands = new List<CommandDeclaration>
+                {
+                    new CommandDeclaration { Command = Command, Delay = DelayRole.Delayed, Subject = VesselViewProvider.ControlTopic },
+                },
+            };
+
+            public UplinkHealth Health() => UplinkHealth.Healthy;
+
+            public void Register(IUplinkHost host) =>
+                host.AddCommandHandler<object, string>(Command, _ =>
+                {
+                    Interlocked.Increment(ref _handled);
+                    return "done";
+                });
+        }
 
         /// <summary>One delayed command whose subject is a named craft's own node.</summary>
         private sealed class CraftCommandTestUplink : ISitrepUplink

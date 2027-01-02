@@ -423,6 +423,18 @@ namespace Sitrep.Core
             _lostOnArrival = lost;
         }
 
+        private Func<string, string, string?, bool>? _answerComesBack;
+
+        /// <summary>
+        /// Asks, as each command runs, whether its answer can get back to the vantage
+        /// that sent it: <paramref name="comesBack"/> is handed the node, the vantage
+        /// and the craft the command names, if any. A command whose answer cannot has
+        /// run and is never answered, and the lost callback of
+        /// <see cref="SetArrivalCheck"/> is told its request id. With no check set
+        /// every answer comes back.
+        /// </summary>
+        public void SetAnswerCheck(Func<string, string, string?, bool> comesBack) => _answerComesBack = comesBack;
+
         private Func<string, string, string?, double?>? _commandDelayNow;
         private Func<double>? _lightFactor;
 
@@ -608,6 +620,15 @@ namespace Sitrep.Core
                 {
                     pending.Result = result;
                     pending.Ran = true;
+                }
+                if (_answerComesBack != null && !_answerComesBack(pending.Node, pending.Vantage, pending.Craft))
+                {
+                    lock (_commandsGate)
+                    {
+                        _pendingCommands.Remove(pending.RequestId);
+                    }
+                    _lostOnArrival?.Invoke(pending.RequestId);
+                    return;
                 }
                 ScheduleConfirm(pending);
             });
