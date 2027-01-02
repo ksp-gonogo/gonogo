@@ -430,6 +430,9 @@ export function acrossRectangle(
   return enters < leaves ? [enters, leaves] : null;
 }
 
+/** The steps taken in looking for a crest along a ray, as a share of a survey cell. */
+const CREST_STEP = 0.04;
+
 /** The first surveyed ground along a ray from the eye, or null if it meets none. The cut edge of the survey is not a surface, so a ray that comes in under it meets nothing there. */
 function marchGround(eye: Vec3, d: Vec3, field: HeightField): Vec3 | null {
   const inside = field.across(eye, d);
@@ -444,7 +447,31 @@ function marchGround(eye: Vec3, d: Vec3, field: HeightField): Vec3 | null {
     d[2] < 0
       ? Math.min(inside[1], (eye[2] - field.min) / -d[2] + cell)
       : inside[1];
+  // How fast the ray and the ground can close on each other.
+  const closing = field.steepest * Math.hypot(d[0], d[1]) - d[2];
+  /** Where the ray goes into a crest and out again between two places along it, or null. */
+  const crestBetween = (from: number, to: number): [number, number] | null => {
+    const least = Math.max(
+      field.cellAt(eye[0] + d[0] * from, eye[1] + d[1] * from) * CREST_STEP,
+      1,
+    );
+    let into: [number, number] | null = null;
+    let last = from;
+    let clear = over(from);
+    while (clear != null) {
+      const t = last + Math.max(least, Math.abs(clear) / closing);
+      if (t >= to) break;
+      clear = over(t);
+      const under = clear != null && clear <= 0;
+      if (into && !under) return into;
+      if (under) into ??= [last, t];
+      last = t;
+    }
+    const out = into && over(to);
+    return out != null && out > 0 ? into : null;
+  };
   let above: number | null = null;
+  let clearance = 0;
   // Stepped by the spacing of the ground it is over, so a fine grid about the site costs nothing out over a coarse one.
   const step = (t: number) =>
     Math.max(
@@ -461,12 +488,20 @@ function marchGround(eye: Vec3, d: Vec3, field: HeightField): Vec3 | null {
     if (gap > 0) {
       // A ray climbing clear of the highest ground never meets it.
       if (d[2] >= 0 && eye[2] + d[2] * t > field.max) return null;
-      above = t;
-      continue;
     }
-    if (above == null) continue;
-    let lo: number = above;
-    let hi = t;
+    const from = above;
+    // Only a step this close to the ground at its ends can have gone through a crest.
+    const crest =
+      from != null && clearance + gap <= closing * (t - from)
+        ? crestBetween(from, t)
+        : null;
+    if (gap > 0) {
+      above = t;
+      clearance = gap;
+      if (!crest) continue;
+    }
+    if (from == null) continue;
+    let [lo, hi] = crest ?? [from, t];
     for (let k = 0; k < 10; k++) {
       const mid = (lo + hi) / 2;
       if ((over(mid) ?? 1) > 0) lo = mid;

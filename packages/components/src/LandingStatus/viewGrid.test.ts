@@ -131,6 +131,33 @@ describe("a second square of heights over the circle's ground", () => {
   });
 });
 
+describe("a crest close under a low line of sight", () => {
+  it("is met itself, rather than the ground hidden behind it", () => {
+    /* One row of the survey stands 300 m over level ground, and the craft looks along just above it. */
+    const row = (i: number) => Math.floor(i / SIZE);
+    const { meets, seen, camera } = sceneOf({
+      ...shallow,
+      driftBearingDeg: 0,
+      altitudeAsl: 1_500,
+      aglMeters: 700,
+      siteElevation: 800,
+      siteHeights: Array.from({ length: SIZE * SIZE }, (_, i) =>
+        row(i) === SIZE / 2 + 2 ? 1_100 : 800,
+      ),
+    });
+    const hidden: number[] = [];
+    let met = 0;
+    for (let y = -0.99; y <= 0.99; y += 0.005) {
+      const hit = meets(camera.ray(0, y));
+      if (!hit) continue;
+      met++;
+      if (!seen(hit)) hidden.push(y);
+    }
+    expect(met).toBeGreaterThan(100);
+    expect(hidden).toEqual([]);
+  });
+});
+
 describe("two squares read as one", () => {
   const level = (height: number, extent: number, east: number) => {
     const field = heightField(

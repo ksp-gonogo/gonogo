@@ -23,14 +23,64 @@ import {
   terrainAnswer,
 } from "../../scripts/landingLossModel";
 import { setupStreamFixture } from "../test/setupStreamFixture";
+import { WidgetContributions } from "../test/widgetDomSnapshot";
 import fall from "./__fixtures__/recorded/mun-fall-inside-delay.json";
+import shallow from "./__fixtures__/recorded/mun-shallow-approach.json";
 import { LandingStatusComponent } from "./index";
 import { lookAtTheGround } from "./siteSurvey";
+import { registerTouchdownPlot } from "./touchdownInputs";
+import { type SceneInputs, touchdownScene } from "./vesselView";
+
+/** What the plots were last worked out from. */
+let plotted: SceneInputs | undefined;
+registerTouchdownPlot("watched-ground", (inputs) => {
+  plotted = inputs;
+  return null;
+});
+
+/** A square this wide of level ground reaches past all the craft can see. */
+const WIDE = 400_000;
+
+/** Of the places in the circle where level ground would be seen, the share with surveyed ground to draw. */
+function groundInCircle(inputs: SceneInputs): number {
+  const scene = touchdownScene(inputs);
+  const whole = touchdownScene({
+    ...inputs,
+    siteHeights: Array<number>(4).fill(inputs.siteElevation ?? 0),
+    siteHeightsSize: 2,
+    siteHeightsExtentMeters: WIDE,
+    viewHeights: undefined,
+  });
+  if (!scene || !whole) return 0;
+  let drawn = 0;
+  let all = 0;
+  for (let x = -0.95; x <= 0.95; x += 0.1) {
+    for (let y = -0.95; y <= 0.95; y += 0.1) {
+      const way = scene.camera.ray(x, y);
+      if (Math.hypot(x, y) > 1 || !whole.meets(way)) continue;
+      all++;
+      const hit = scene.meets(way);
+      if (hit && scene.seen(hit)) drawn++;
+    }
+  }
+  return drawn / all;
+}
+
+/** A fall as it was recorded: what stood throughout it, and what was read as it went. */
+type Recording = Pick<typeof fall, "samples"> & {
+  once: Pick<(typeof fall)["once"], "comms.delay"> & {
+    "vessel.propulsion": { availableThrust: number };
+    "vessel.control": object;
+    "vessel.landing": { predictedTerrainElevation: number };
+  };
+};
 
 /** The one-way delay of the recorded fall, in seconds: longer than the craft has left to fall. */
 const DELAY = fall.once["comms.delay"].oneWaySeconds;
-/** The ground where the recorded craft comes down, in metres above the Mun's datum. */
-const GROUND = fall.once["vessel.landing"].predictedTerrainElevation;
+/** The ground where a recorded craft comes down, in metres above the Mun's datum. */
+const groundOf = ({ once }: Recording) =>
+  once["vessel.landing"].predictedTerrainElevation;
+const GROUND = groundOf(fall);
 /** The frames drawn to each second. */
 const FRAMES = 5;
 const MUN_RADIUS = 200_000;
@@ -205,6 +255,8 @@ interface Drawn {
   text: string;
   ignition: number | undefined;
   impact: number | undefined;
+  /** The share of the craft's circle of view with ground in it, where the game answers about the ground. */
+  ground: number | undefined;
 }
 
 interface Watched {
@@ -227,18 +279,21 @@ interface Watched {
  * answers what the widget asks about the ground.
  */
 async function watchTheFall({
+  recording = fall,
   delay,
   armed = 0,
   lit = Number.POSITIVE_INFINITY,
   strip = true,
   survey = false,
 }: {
+  recording?: Recording;
   delay: number;
   armed?: number;
   lit?: number;
   strip?: boolean;
   survey?: boolean;
 }): Promise<Watched> {
+  const ground = groundOf(recording);
   const fixture = setupStreamFixture({
     delaySeconds: delay,
     suspendFrames: true,
@@ -252,7 +307,7 @@ async function watchTheFall({
     readElsewhere: () => true,
     terrain: () => ({
       label: "terrain",
-      heights: async (_body, points) => points.map(() => GROUND),
+      heights: async (_body, points) => points.map(() => ground),
     }),
     client: {
       predict: async (request) =>
@@ -267,19 +322,26 @@ async function watchTheFall({
     act(async () => {
       await vi.advanceTimersByTimeAsync(ms);
     });
+  plotted = undefined;
   const questions: Asked[] = [];
-  let received = fall.samples[0]["vessel.flight"];
-  let at = fall.samples[0].ut;
+  let received = recording.samples[0]["vessel.flight"];
+  let at = recording.samples[0].ut;
   fixture.transport.setCommandHandler((command, args) => {
     if (!survey || command !== "system.terrain.site" || !isAskedSite(args))
       return undefined;
     questions.push({ asked: args, ut: at + delay, received });
-    return { success: true, payload: terrainAnswer(args, GROUND) };
+    return { success: true, payload: terrainAnswer(args, ground) };
   });
   const { container } = render(
     <fixture.Provider>
       <DashboardItemContext.Provider value={{ instanceId: "fall" }}>
-        <LandingStatusComponent id="fall" w={14} h={24} />
+        {survey ? (
+          <WidgetContributions Widget={LandingStatusComponent}>
+            <LandingStatusComponent id="fall" w={14} h={24} />
+          </WidgetContributions>
+        ) : (
+          <LandingStatusComponent id="fall" w={14} h={24} />
+        )}
       </DashboardItemContext.Provider>
     </fixture.Provider>,
   );
@@ -288,7 +350,7 @@ async function watchTheFall({
       validAt,
       deliveredAt: validAt + delay,
     });
-  const [first] = fall.samples;
+  const [first] = recording.samples;
   const {
     "vessel.orbit": _orbit,
     "vessel.flight": _flight,
@@ -296,7 +358,7 @@ async function watchTheFall({
   } = TOPICS;
   const standing = {
     ...craftTopics,
-    ...fall.once,
+    ...recording.once,
     ...(!strip && { "vessel.landing": null }),
   };
   /* Each of these is a second apart, and the last of them half a minute before the recording. */
@@ -305,7 +367,10 @@ async function watchTheFall({
     act(() => {
       const armedToo = {
         ...standing,
-        "vessel.control": { ...fall.once["vessel.control"], flyByWire: true },
+        "vessel.control": {
+          ...recording.once["vessel.control"],
+          flyByWire: true,
+        },
       };
       for (const [topic, payload] of Object.entries(armedToo))
         emit(topic, payload, ut);
@@ -320,14 +385,14 @@ async function watchTheFall({
   const drawn: Drawn[] = [];
   let impactUt: number | undefined;
   let burned: Orbit | undefined;
-  const end = fall.samples.at(-1)?.ut ?? at;
+  const end = recording.samples.at(-1)?.ut ?? at;
   for (let next = 0; at < end; at += 1 / FRAMES) {
     act(() => {
       if (next === 0)
         for (const [topic, payload] of Object.entries(standing))
           emit(topic, payload, first.ut);
-      for (; (fall.samples[next]?.ut ?? end + 1) <= at; next++) {
-        const { ut, ...topics } = fall.samples[next];
+      for (; (recording.samples[next]?.ut ?? end + 1) <= at; next++) {
+        const { ut, ...topics } = recording.samples[next];
         if (ut >= lit) burned ??= slowed(topics["vessel.orbit"], SLOWED);
         const orbit = burned && orbitAt(burned, ut);
         const readings = {
@@ -338,10 +403,14 @@ async function watchTheFall({
               ...topics["vessel.flight"],
               ...fallingOn(orbit),
             },
-            "vessel.control": { ...fall.once["vessel.control"], throttle: 1 },
+            "vessel.control": {
+              ...recording.once["vessel.control"],
+              throttle: 1,
+            },
             "vessel.propulsion": {
-              ...fall.once["vessel.propulsion"],
-              currentThrust: fall.once["vessel.propulsion"].availableThrust,
+              ...recording.once["vessel.propulsion"],
+              currentThrust:
+                recording.once["vessel.propulsion"].availableThrust,
             },
           }),
         };
@@ -361,6 +430,7 @@ async function watchTheFall({
       text,
       ignition: ignitionOf(text),
       impact: impactOf(text),
+      ground: plotted && groundInCircle(plotted),
     });
     act(() => fixture.wall.advanceBy(1 / FRAMES));
   }
@@ -444,6 +514,18 @@ describe("a fall predicted to end before the news of its end can arrive", () => 
     }
     /* The craft last received is that far short of the site, wherever the prediction has it by now. */
     expect(drawn.at(-1)?.text).toContain("4 km downrange");
+  }, 120_000);
+
+  it("keeps the ground in the circle of a craft coming in low with the signal up", async () => {
+    const { drawn } = await watchTheFall({
+      recording: shallow,
+      delay: shallow.once["comms.delay"].oneWaySeconds,
+      survey: true,
+    });
+    /* The first second goes by before the ground is asked about and drawn. */
+    const shares = drawn.slice(FRAMES).map((d) => d.ground ?? 0);
+    expect(Math.min(...shares)).toBeGreaterThan(0.9);
+    expect(Math.min(...shares.slice(-4 * FRAMES))).toBeGreaterThan(0.99);
   }, 120_000);
 
   it("shows the burn once it is heard of, past the predicted impact", async () => {
