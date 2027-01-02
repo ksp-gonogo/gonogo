@@ -297,7 +297,8 @@ namespace Sitrep.Host.IntegrationTests
             await using var lost = await ReckonedVantageWorld.StartAsync();
             await using var landed = await ReckonedVantageWorld.StartAsync();
             var refused = new Dictionary<ReckonedVantageWorld, FaultCode?> { [lost] = null, [landed] = null };
-            var light = 0.0;
+            // Each centre times its command by what it was quoted: the plan's figure where nothing joins the two, the measured one where something does.
+            var light = new Dictionary<ReckonedVantageWorld, double>();
             foreach (var world in new[] { lost, landed })
             {
                 await HasHeardOfTheRelayAsync(world);
@@ -310,25 +311,25 @@ namespace Sitrep.Host.IntegrationTests
                     _ => { },
                     TestBudgets.Op,
                     onRefused: (code, _) => refused[world] = code,
-                    onAccepted: seconds => light = seconds!.Value);
+                    onAccepted: seconds => light[world] = seconds!.Value);
             }
 
             foreach (var world in new[] { lost, landed })
             {
-                world.Tick(T0 + (1.5 * light));
+                world.Tick(T0 + (1.5 * light[world]));
                 object? reply = null;
                 var cancel = new UplinkCancelRequest { Epoch = world.Engine.JourneyAt(Home).Epoch, Craft = Relay, LaneSeq = 1 };
                 world.Engine.DispatchCommandAndWait(ChannelEngine.UplinkCancelCommand, cancel, Home, r => reply = r, TestBudgets.Op);
                 var sent = Assert.IsType<CommandResult<UplinkActionReply>>(reply);
                 Assert.Equal(1, sent.Payload!.ThroughSeq);
-                world.Tick(T0 + (2.0 * light) - 5.0);
+                world.Tick(T0 + (2.0 * light[world]) - 5.0);
             }
 
             Reckoned.Same(Told(landed), Told(lost), "what the centre has been told, before twice the light-time, of a command whose hop was lost");
             Reckoned.True(Journey(lost).Count == 0, "the centre was told the command was stopped before it could know it still had it");
             Reckoned.True(refused[lost] == null && refused[landed] == null, "the request was refused as cancelled before a report came home");
 
-            lost.Tick(T0 + (2.0 * light) + 5.0);
+            lost.Tick(T0 + (2.0 * light[lost]) + 5.0);
             Assert.Equal(JourneyEventKind.Cancelled, Assert.Single(Journey(lost)).Kind);
             Assert.Equal(FaultCode.CommandCancelled, refused[lost]);
             Assert.Equal(0, lost.Uplink.HandledCount);

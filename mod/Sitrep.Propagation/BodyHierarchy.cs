@@ -50,6 +50,19 @@ namespace Sitrep.Propagation
         }
 
         /// <summary>
+        /// The nearest body that is, or is above, both <paramref name="a"/> and
+        /// <paramref name="b"/>, or null when no path joins them.
+        /// </summary>
+        public static int? SharedBy(int a, int b, IReadOnlyList<SystemBody>? bodies)
+        {
+            if (!TryPathBetween(a, b, bodies, out var climb, out _))
+            {
+                return null;
+            }
+            return climb.Count == 0 ? a : bodies![climb[climb.Count - 1]].ParentIndex;
+        }
+
+        /// <summary>
         /// The path from <paramref name="fromIndex"/> to <paramref name="toIndex"/>,
         /// split at their common ancestor.
         ///

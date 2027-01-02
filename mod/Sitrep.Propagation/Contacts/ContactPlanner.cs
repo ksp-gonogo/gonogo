@@ -108,8 +108,9 @@ namespace Sitrep.Propagation.Contacts
     /// <summary>Two nodes the plan predicts contact between, with what can block or limit their link.</summary>
     public sealed class PlanPair
     {
-        public PlanPair(string a, string b, IReadOnlyList<OccludingBody> occluders, double? maxRangeMeters, IContactLinkModel? link = null, string? noReachReason = null)
+        public PlanPair(string a, string b, IReadOnlyList<OccludingBody> occluders, double? maxRangeMeters, IContactLinkModel? link = null, string? noReachReason = null, int? sharedBodyIndex = null)
         {
+            SharedBodyIndex = sharedBodyIndex;
             A = a;
             B = b;
             Occluders = occluders ?? new OccludingBody[0];
@@ -117,6 +118,13 @@ namespace Sitrep.Propagation.Contacts
             Link = link;
             NoReachReason = noReachReason;
         }
+
+        /// <summary>
+        /// The nearest body both ends go round, on, or with: their planet for two craft of
+        /// one planet and its moons, the star for craft of two planets. What moved while
+        /// light crossed is measured about it. Null to measure it in the plan's frame.
+        /// </summary>
+        public int? SharedBodyIndex { get; }
 
         /// <summary>Why <see cref="MaxRangeMeters"/> is 0, as the comms model gave it, or null.</summary>
         public string? NoReachReason { get; }
@@ -205,6 +213,9 @@ namespace Sitrep.Propagation.Contacts
         private readonly double _stepSeconds;
         private readonly double[] _separation;
         private readonly IContactPositions? _positions;
+        private readonly Vector3d?[]? _placesOfA;
+        private readonly Vector3d?[]? _placesOfB;
+        private readonly Vector3d?[]? _placesOfShared;
 
         /// <param name="positions">Where the plan's nodes and bodies are, for placing a hop, or null for a pair planned without them.</param>
         /// <param name="separationMeters">
@@ -212,6 +223,13 @@ namespace Sitrep.Propagation.Contacts
         /// <paramref name="stepSeconds"/> apart, which is what a signal delay is read
         /// from. Empty for a pair planned without it.
         /// </param>
+        /// <param name="placesOfA">
+        /// Where <paramref name="a"/> is at each of the same grid points, in metres in the
+        /// plan's frame, or null for a pair planned without it. Shared with every other pair of the same node, so it may
+        /// run past the pair's own grid; never written once the pair is made.
+        /// </param>
+        /// <param name="placesOfB">The same for <paramref name="b"/>.</param>
+        /// <param name="placesOfShared">The same for the body the two ends share, or null where that is the body the plan's frame is centred on.</param>
         public PairPlan(
             string a,
             string b,
@@ -224,8 +242,14 @@ namespace Sitrep.Propagation.Contacts
             IContactPositions? positions = null,
             string? noReachReason = null,
             IReadOnlyList<ContactWindow>? notKnown = null,
-            IReadOnlyList<RetargetWindow>? retargetNotKnown = null)
+            IReadOnlyList<RetargetWindow>? retargetNotKnown = null,
+            Vector3d?[]? placesOfA = null,
+            Vector3d?[]? placesOfB = null,
+            Vector3d?[]? placesOfShared = null)
         {
+            _placesOfA = placesOfA;
+            _placesOfB = placesOfB;
+            _placesOfShared = placesOfShared;
             RetargetNotKnown = retargetNotKnown ?? new RetargetWindow[0];
             _positions = positions;
             NotKnown = notKnown ?? new ContactWindow[0];
@@ -264,9 +288,64 @@ namespace Sitrep.Propagation.Contacts
             return _separation[below] + ((_separation[below + 1] - _separation[below]) * fraction);
         }
 
+        /// <summary>
+        /// How far light goes from one end, where it is at <paramref name="leaveUt"/>, to
+        /// the other, where it is at <paramref name="landUt"/>, in metres, or null where
+        /// <see cref="SeparationAt"/> of the landing is. Both are placed about the body the
+        /// two ends share, so two craft of one planet are not parted by the planet's own
+        /// way round its star. A pair planned without the places of its ends is measured
+        /// between them at the landing.
+        /// </summary>
+        /// <param name="fromA">Whether <see cref="A"/> sends, rather than <see cref="B"/>.</param>
+        public double? LightPath(bool fromA, double leaveUt, double landUt)
+        {
+            var apart = SeparationAt(landUt);
+            var sender = fromA ? _placesOfA : _placesOfB;
+            var receiver = fromA ? _placesOfB : _placesOfA;
+            if (apart == null || sender == null || receiver == null || !(leaveUt >= _fromUt && leaveUt <= landUt))
+            {
+                return apart;
+            }
+            var leave = GridPoint(leaveUt, out var leaveFraction);
+            var land = GridPoint(landUt, out var landFraction);
+            if (!Placed(sender, leave) || !Placed(sender, land) || !Placed(receiver, land))
+            {
+                return apart;
+            }
+            var moved = PlaceAt(sender, land, landFraction);
+            var left = PlaceAt(sender, leave, leaveFraction);
+            if (_placesOfShared != null)
+            {
+                left += PlaceAt(_placesOfShared, land, landFraction) - PlaceAt(_placesOfShared, leave, leaveFraction);
+            }
+            var lands = PlaceAt(receiver, land, landFraction);
+            /*
+             * The separation is solved and the places are drawn straight between grid
+             * points, so only what the sender's own movement adds is taken from the places.
+             */
+            return apart.Value + ((lands - left).Magnitude() - (lands - moved).Magnitude());
+        }
+
+        /// <summary>The grid point an instant inside the pair's grid follows, never the last one, and how far past it the instant is, as a share of a step.</summary>
+        private int GridPoint(double ut, out double fraction)
+        {
+            var position = (ut - _fromUt) / _stepSeconds;
+            var below = Math.Min((int)position, _separation.Length - 2);
+            fraction = position - below;
+            return below;
+        }
+
+        private static bool Placed(Vector3d?[] places, int point) => places[point].HasValue && places[point + 1].HasValue;
+
+        private static Vector3d PlaceAt(Vector3d?[] places, int point, double fraction)
+        {
+            var from = places[point].GetValueOrDefault();
+            return from + ((places[point + 1].GetValueOrDefault() - from) * fraction);
+        }
+
         /// <summary>This plan with <paramref name="retargets"/> as its retarget windows.</summary>
         internal PairPlan WithRetargetWindows(IReadOnlyList<RetargetWindow> retargets, IReadOnlyList<RetargetWindow> retargetNotKnown) =>
-            new PairPlan(A, B, HorizonUt, Windows, _fromUt, _stepSeconds, _separation, retargets, _positions, NoReachReason, NotKnown, retargetNotKnown);
+            new PairPlan(A, B, HorizonUt, Windows, _fromUt, _stepSeconds, _separation, retargets, _positions, NoReachReason, NotKnown, retargetNotKnown, _placesOfA, _placesOfB, _placesOfShared);
 
         /// <summary>
         /// Where the two ends of a hop between this pair are at <paramref name="ut"/>,
@@ -782,7 +861,10 @@ namespace Sitrep.Propagation.Contacts
                 {
                     defects.Add(geometry.Defect);
                 }
-                plans.Add(new PairPlan(pair.A, pair.B, sweepEnd, windows, fromUt, stepSeconds, separation, null, kept, pair.NoReachReason, notKnown));
+                var shared = pair.SharedBodyIndex is int body && body != frameBodyIndex ? cache.PlacesOfBody(body, samples) : null;
+                plans.Add(new PairPlan(
+                    pair.A, pair.B, sweepEnd, windows, fromUt, stepSeconds, separation, null, kept, pair.NoReachReason, notKnown, null,
+                    cache.PlacesOf(pair.A), cache.PlacesOf(pair.B), shared));
                 geometries[pair] = geometry;
             }
 
@@ -1179,6 +1261,24 @@ namespace Sitrep.Propagation.Contacts
             public long MarginEvaluations { get; set; }
 
             public bool Has(string id) => _index.ContainsKey(id);
+
+            /*
+             * The node's row of solved places, one to a grid point. A point is written once,
+             * by the first to ask for it, and a pair's sweep asks for every point of its own
+             * span before its plan is made, so a finished plan reads its span with no lock.
+             * A point where the node has no place stays null.
+             */
+            public Vector3d?[] PlacesOf(string id) => _nodeAt[_index[id]];
+
+            /// <summary>A body's row as <see cref="PlacesOf"/> gives a node's, solved as far as grid point <paramref name="last"/>.</summary>
+            public Vector3d?[] PlacesOfBody(int bodyIndex, int last)
+            {
+                for (var g = 0; g <= last; g++)
+                {
+                    BodyAt(bodyIndex, _fromUt + (g * _step));
+                }
+                return _bodyAt[bodyIndex];
+            }
 
             /// <summary>Whether the id names a ground station or landed craft, or a craft whose path has met the ground by <paramref name="ut"/>.</summary>
             public bool IsOnSurface(string id, double ut) =>

@@ -240,7 +240,7 @@ namespace Sitrep.Propagation.Tests.Contacts
                 .ToArray();
             var pair = new PairPlan("ground:a", "vessel:b", Horizon, new[] { Always() }, 0.0, Step, separation);
 
-            var light = ContactRouter.LightTime(pair, 0.0)!.Value;
+            var light = ContactRouter.LightTime(pair, "ground:a", 0.0)!.Value;
 
             Assert.InRange(light, (10.0 / 0.9) - 0.01, (10.0 / 0.9) + 0.01);
         }

@@ -166,9 +166,9 @@ namespace Sitrep.Propagation.Contacts
     /// time, and leaving later can never arrive sooner. So the search runs on
     /// nodes as a Dijkstra over earliest-arrival labels, with a message free to wait
     /// at a node for its next window. A hop is admitted only if it can land: it
-    /// leaves inside a window of its pair, and arrives, one signal delay later at
-    /// where the receiver will then be, before that window closes and before the
-    /// message's own deadline.</para>
+    /// leaves inside a window of its pair, and arrives, one signal delay later, from
+    /// where the sender was to where the receiver will then be, before that window
+    /// closes and before the message's own deadline.</para>
     ///
     /// <para>Ties go, in SABR's order, to the earlier arrival, then fewer hops, then
     /// the later route termination (the soonest a used window closes), then node id
@@ -184,6 +184,8 @@ namespace Sitrep.Propagation.Contacts
     public static class ContactRouter
     {
         private const double Tolerance = 1e-6;
+
+        private const double SettledSeconds = 1e-5;
 
         /// <summary>
         /// The earliest-arriving route from <paramref name="source"/> to
@@ -349,7 +351,7 @@ namespace Sitrep.Propagation.Contacts
                          * A search tries every pair of the plan from both ends, and one
                          * object for each try is most of what routing would allocate.
                          */
-                        if (!TryFirstAdmissible(plan, pair, at.ArrivalUt, mustArriveByUt, lightFactor, out var window, out var times))
+                        if (!TryFirstAdmissible(plan, pair, current, at.ArrivalUt, mustArriveByUt, lightFactor, out var window, out var times))
                         {
                             continue;
                         }
@@ -398,7 +400,7 @@ namespace Sitrep.Propagation.Contacts
         /// </summary>
         public static RouteHop? FirstAdmissibleHop(
             ContactPlan plan, PairPlan pair, string from, string to, double readyUt, double? mustArriveByUt, double lightFactor = 1.0) =>
-            TryFirstAdmissible(plan, pair, readyUt, mustArriveByUt, lightFactor, out var window, out var times)
+            TryFirstAdmissible(plan, pair, from, readyUt, mustArriveByUt, lightFactor, out var window, out var times)
                 ? HopOver(pair, window, from, to, times)
                 : null;
 
@@ -424,7 +426,7 @@ namespace Sitrep.Propagation.Contacts
 
         /// <summary>The window and the times of <see cref="FirstAdmissibleHop"/>, with no hop made, or false where that gives none.</summary>
         private static bool TryFirstAdmissible(
-            ContactPlan plan, PairPlan pair, double readyUt, double? mustArriveByUt, double lightFactor, out ContactWindow window, out HopTimes times)
+            ContactPlan plan, PairPlan pair, string from, double readyUt, double? mustArriveByUt, double lightFactor, out ContactWindow window, out HopTimes times)
         {
             var windows = pair.Windows;
             for (var i = 0; i < windows.Count; i++)
@@ -437,7 +439,7 @@ namespace Sitrep.Propagation.Contacts
                 {
                     continue;
                 }
-                var crossing = Crossing(pair, depart, lightFactor);
+                var crossing = Crossing(pair, from, depart, lightFactor);
                 if (crossing == null)
                 {
                     continue;
@@ -497,7 +499,7 @@ namespace Sitrep.Propagation.Contacts
                 {
                     continue;
                 }
-                var crossing = Crossing(pair, depart, lightFactor);
+                var crossing = Crossing(pair, from, depart, lightFactor);
                 if (crossing == null)
                 {
                     continue;
@@ -513,18 +515,19 @@ namespace Sitrep.Propagation.Contacts
         }
 
         /// <summary>
-        /// The signal delay for a message leaving at <paramref name="departUt"/>, to
-        /// where the receiver will be when it lands: the separation at the landing
-        /// instant, solved by fixed-point iteration, which converges in a few steps
-        /// because nothing in a planetary system moves at a sizeable fraction of
-        /// light speed.
+        /// The signal delay for a message leaving <paramref name="from"/> at
+        /// <paramref name="departUt"/>: from where the sender is then to where the
+        /// receiver will be when it lands, solved by fixed-point iteration, which
+        /// converges in a few steps because nothing in a planetary system moves at a
+        /// sizeable fraction of light speed.
         /// </summary>
-        public static double? LightTime(PairPlan pair, double departUt, double lightFactor = 1.0) =>
-            Crossing(pair, departUt, lightFactor)?.Seconds;
+        public static double? LightTime(PairPlan pair, string from, double departUt, double lightFactor = 1.0) =>
+            Crossing(pair, from, departUt, lightFactor)?.Seconds;
 
-        /// <summary>The signal delay of <see cref="LightTime"/>, with the separation it was taken over.</summary>
-        private static (double Seconds, double Meters)? Crossing(PairPlan pair, double departUt, double lightFactor)
+        /// <summary>The signal delay of <see cref="LightTime"/>, with how far the light goes.</summary>
+        private static (double Seconds, double Meters)? Crossing(PairPlan pair, string from, double departUt, double lightFactor)
         {
+            var fromA = string.Equals(from, pair.A, StringComparison.Ordinal);
             var separation = pair.SeparationAt(departUt);
             if (separation == null)
             {
@@ -532,15 +535,27 @@ namespace Sitrep.Propagation.Contacts
             }
             var meters = separation.Value;
             var light = meters / PairPlan.SpeedOfLight * lightFactor;
-            for (var i = 0; i < 3; i++)
+            /*
+             * The first pass reads the separation alone, which is most of the answer for a
+             * third of the work. Each pass after it takes the sender where it was, and is as
+             * good as its last change times the speed of the ends over that of light, so a
+             * change under SettledSeconds ends it. A search crosses every pair of the plan
+             * from both ends.
+             */
+            for (var i = 0; i < 4; i++)
             {
-                var then = pair.SeparationAt(departUt + light);
+                var then = i == 0 ? pair.SeparationAt(departUt + light) : pair.LightPath(fromA, departUt, departUt + light);
                 if (then == null)
                 {
                     break;
                 }
                 meters = then.Value;
+                var before = light;
                 light = meters / PairPlan.SpeedOfLight * lightFactor;
+                if (i > 0 && Math.Abs(light - before) < SettledSeconds)
+                {
+                    break;
+                }
             }
             return (light, meters);
         }

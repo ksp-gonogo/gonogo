@@ -188,6 +188,7 @@ namespace Sitrep.Host.Comms
             {
                 return;
             }
+            var shared = BodyHierarchy.SharedBy(from.BodyIndex, toBodyIndex, ground.Bodies);
             // A link model is made for its own craft as the first end, so a pair
             // that has one stays that way round. A pair without one is the same
             // pair either way round, and is always given in id order, so which of
@@ -195,10 +196,10 @@ namespace Sitrep.Host.Comms
             var craftPair = toId.StartsWith(CraftStateRecorder.VesselPrefix, StringComparison.Ordinal);
             if (link.Link == null && craftPair && string.CompareOrdinal(toId, from.Id) < 0)
             {
-                pairs.Add(new PlanPair(toId, from.Id, occluders, link.MaxRangeMeters, null, link.NoReachReason));
+                pairs.Add(new PlanPair(toId, from.Id, occluders, link.MaxRangeMeters, null, link.NoReachReason, shared));
                 return;
             }
-            pairs.Add(new PlanPair(from.Id, toId, occluders, link.MaxRangeMeters, link.Link, link.NoReachReason));
+            pairs.Add(new PlanPair(from.Id, toId, occluders, link.MaxRangeMeters, link.Link, link.NoReachReason, shared));
         }
 
         /// <summary>
