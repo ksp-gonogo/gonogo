@@ -20,6 +20,7 @@ import {
 } from "./touchdownInputs";
 import {
   bearingLabel,
+  courseOf,
   craftFrom,
   groundDots,
   RING_MARK,
@@ -106,15 +107,16 @@ export function sideViewBuilder(
 ): (inputs: Readonly<SideViewInputs>) => PlotEntry | null {
   let kept: { inputs: SideViewInputs; ground: Ground | null } | undefined;
   return (inputs) => {
-    const { driftMeters, driftBearingDeg, aglMeters } = inputs;
-    if (driftMeters == null || driftBearingDeg == null) return null;
+    const { driftMeters, aglMeters } = inputs;
+    const course = courseOf(inputs);
+    if (driftMeters == null || course == null) return null;
     if (aglMeters == null || !Number.isFinite(aglMeters)) return null;
     if (inputs.impact) return null;
     if (!siteWorthPlotting(inputs.hasAtmosphere, aglMeters)) return null;
     const craftOver = ({ scene }: Ground) =>
       craftFrom(
         driftMeters,
-        driftBearingDeg,
+        course,
         inputs.altitudeAsl ?? scene.siteElevation + Math.max(0, aglMeters),
       );
     const last = kept;
@@ -124,7 +126,7 @@ export function sideViewBuilder(
     if (!stands || !last.ground || moved(last.ground, craftOver(last.ground))) {
       const overhead = driftMeters <= OVERHEAD_SHARE * aglMeters;
       const headingDeg =
-        overhead && last?.ground ? last.ground.headingDeg : driftBearingDeg;
+        overhead && last?.ground ? last.ground.headingDeg : course;
       kept = { inputs, ground: drawGround(inputs, headingDeg, tiltDeg) };
     }
     const ground = kept?.ground;

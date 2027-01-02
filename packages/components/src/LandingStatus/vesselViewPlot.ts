@@ -10,12 +10,15 @@ import {
   type TouchdownInputs,
 } from "./touchdownInputs";
 import {
+  awayFrom,
   bearingLabel,
   type Camera,
   circleOnGround,
+  courseOf,
   footprintAcross,
   groundDots,
   groundLattice,
+  northTurnOf,
   RING_MARK,
   renderTerrain,
   SITE_MARK_SCALE,
@@ -48,7 +51,10 @@ export function buildVesselViewPlot(
 ): PlotEntry | null {
   const { driftMeters, driftBearingDeg, zoneRadiusMeters, slope, biome } =
     inputs;
-  if (driftMeters == null || driftBearingDeg == null) return null;
+  const course = courseOf(inputs);
+  if (driftMeters == null || driftBearingDeg == null || course == null)
+    return null;
+  const northTurn = northTurnOf(inputs);
   if (!siteWorthPlotting(inputs.hasAtmosphere, inputs.aglMeters)) return null;
   const scene = touchdownScene(inputs);
   if (!scene) return null;
@@ -60,7 +66,7 @@ export function buildVesselViewPlot(
   const xs = footprint.map(([x]) => x);
   const ys = footprint.map(([, y]) => y);
   const reference = groundLattice(
-    footprintAcross(footprint, driftBearingDeg),
+    footprintAcross(footprint, course),
     Math.min(...xs),
     Math.max(...xs),
     Math.min(...ys),
@@ -100,7 +106,7 @@ export function buildVesselViewPlot(
         : {}),
     });
   });
-  if (skyline) layers.push(...skylineLayers(camera, skyline));
+  if (skyline) layers.push(...skylineLayers(camera, skyline, northTurn));
 
   const drawn = (
     id: string,
@@ -191,9 +197,7 @@ export function buildVesselViewPlot(
 
   const impact = inputs.impact;
   if (impact) {
-    const b = (impact.bearingDeg * Math.PI) / 180;
-    const x = eye[0] + impact.distanceMeters * Math.sin(b);
-    const y = eye[1] + impact.distanceMeters * Math.cos(b);
+    const [x, y] = awayFrom(eye, impact, northTurn);
     layers.push(
       ...drawn(
         "unknown-path",
@@ -224,7 +228,10 @@ export function buildVesselViewPlot(
   const slopeAllowsFlat = !slope?.isFinite() || slopeBand(slope) === "SAFE";
   const onlySea =
     terrain?.allSea === true &&
-    !(skyline && landOnSkyline(camera, skyline, inputs.bodyRadiusMeters));
+    !(
+      skyline &&
+      landOnSkyline(camera, skyline, northTurn, inputs.bodyRadiusMeters)
+    );
   /*
    * Never over sea: not with only water on the ground and land far off, nor
    * coming down in water with a sliver of low coast at the rim, which one
@@ -352,10 +359,15 @@ function lineLayers(
   );
 }
 
-/** Where the skyline at a whole bearing falls on the screen, or null behind the craft. */
-function onSkyline(camera: Camera, angles: readonly number[], deg: number) {
+/** Where the skyline at a whole bearing from the craft falls on the screen, or null behind the craft. */
+function onSkyline(
+  camera: Camera,
+  angles: readonly number[],
+  northTurnDeg: number,
+  deg: number,
+) {
   const e = (skylineAt(angles, deg) ?? 0) * (Math.PI / 180);
-  const az = (deg * Math.PI) / 180;
+  const az = ((deg + northTurnDeg) * Math.PI) / 180;
   const { eye } = camera;
   return camera.project([
     eye[0] + Math.sin(az) * Math.cos(e) * 1e6,
@@ -373,6 +385,7 @@ const SEA_HORIZON_SLACK_DEG = 0.1;
 function landOnSkyline(
   camera: Camera,
   angles: readonly number[],
+  northTurnDeg: number,
   radiusMeters: number | null | undefined,
 ): boolean {
   const up = Math.max(0, camera.eye[2]);
@@ -384,16 +397,20 @@ function landOnSkyline(
     if (angle == null || angle <= seaHorizon + SEA_HORIZON_SLACK_DEG) {
       return false;
     }
-    const at = onSkyline(camera, angles, deg);
+    const at = onSkyline(camera, angles, northTurnDeg, deg);
     return at != null && Math.hypot(at.x, at.y) <= 1;
   });
 }
 
 /** The skyline as a line across the circle, where the profile's bearings fall inside it. */
-function skylineLayers(camera: Camera, angles: readonly number[]): PlotLayer[] {
+function skylineLayers(
+  camera: Camera,
+  angles: readonly number[],
+  northTurnDeg: number,
+): PlotLayer[] {
   // A bearing every degree, interpolated, so the line is not a polygon of the profile's own steps.
   const line = Array.from({ length: 361 }, (_, deg) =>
-    onSkyline(camera, angles, deg),
+    onSkyline(camera, angles, northTurnDeg, deg),
   );
   return insideCircle(line).map(
     (points, n): PlotLayer => ({

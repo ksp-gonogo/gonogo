@@ -9,13 +9,16 @@ import {
   type TouchdownInputs,
 } from "./touchdownInputs";
 import {
+  awayFrom,
   bearingLabel,
   cellCentre,
   circleOnGround,
+  courseOf,
   footprintAcross,
   groundDots,
   groundLattice,
   latticePitch,
+  northTurnOf,
   RING_MARK,
   SITE_MARK_SCALE,
   SITE_MARK_TONE,
@@ -56,14 +59,16 @@ export function buildTouchdownReticlePlot(
 ): PlotEntry | null {
   const { driftMeters, driftBearingDeg, zoneRadiusMeters, slope, biome } =
     inputs;
-  if (driftMeters == null || driftBearingDeg == null) return null;
+  const course = courseOf(inputs);
+  if (driftMeters == null || driftBearingDeg == null || course == null)
+    return null;
   if (!siteWorthPlotting(inputs.hasAtmosphere, inputs.aglMeters)) return null;
   const scene = touchdownScene(inputs);
   if (!scene) return null;
   const { eye, field, groundAt, seen } = scene;
 
   // Heading up: the way the craft looks is the way the map points. `(u, v)` is right and forward of the site.
-  const heading = (driftBearingDeg * Math.PI) / 180;
+  const heading = (course * Math.PI) / 180;
   const sin = Math.sin(heading);
   const cos = Math.cos(heading);
   const uOf = (x: number, y: number) => x * cos - y * sin;
@@ -81,9 +86,7 @@ export function buildTouchdownReticlePlot(
   // A crash site is shown with the prediction it is judged against, so the map opens wide enough to hold it.
   const impactReach = inputs.impact
     ? (() => {
-        const b = (inputs.impact.bearingDeg * Math.PI) / 180;
-        const x = eye[0] + inputs.impact.distanceMeters * Math.sin(b);
-        const y = eye[1] + inputs.impact.distanceMeters * Math.cos(b);
+        const [x, y] = awayFrom(eye, inputs.impact, northTurnOf(inputs));
         return 2 * IMPACT_MARGIN * Math.hypot(uOf(x, y) - cu, vOf(x, y) - cv);
       })()
     : 0;
@@ -112,7 +115,7 @@ export function buildTouchdownReticlePlot(
   if (field) {
     // The ground at each cell of the map, which is a rotated sample of the grid; a cell is drawn only where the vessel sees its ground.
     const n = TERRAIN_CELLS;
-    const pitch = latticePitch(footprintAcross(footprint, driftBearingDeg));
+    const pitch = latticePitch(footprintAcross(footprint, course));
     const values: number[] = [];
     const veil: number[] = [];
     for (let row = 0; row < n; row++) {
@@ -183,7 +186,7 @@ export function buildTouchdownReticlePlot(
   const centreX = cu * cos + cv * sin;
   const centreY = -cu * sin + cv * cos;
   const reference = groundLattice(
-    footprintAcross(footprint, driftBearingDeg),
+    footprintAcross(footprint, course),
     centreX - reach,
     centreX + reach,
     centreY - reach,
@@ -248,9 +251,7 @@ export function buildTouchdownReticlePlot(
   const craft = onMap(eye[0], eye[1]);
   const impact = inputs.impact;
   if (impact) {
-    const b = (impact.bearingDeg * Math.PI) / 180;
-    const x = eye[0] + impact.distanceMeters * Math.sin(b);
-    const y = eye[1] + impact.distanceMeters * Math.cos(b);
+    const [x, y] = awayFrom(eye, impact, northTurnOf(inputs));
     layers.push(
       {
         kind: "series",
@@ -335,7 +336,7 @@ export function buildTouchdownReticlePlot(
   }
   // The bearings round the map, written as the navball writes a heading: the map points the way the craft looks, so each is where that bearing lies.
   for (const bearing of BEARING_MARKS) {
-    const rel = ((bearing - driftBearingDeg) * Math.PI) / 180;
+    const rel = ((bearing - course) * Math.PI) / 180;
     // Out to the map's edge along the bearing; the plot holds the word inside it.
     const toEdge =
       0.5 / Math.max(Math.abs(Math.sin(rel)), Math.abs(Math.cos(rel)));

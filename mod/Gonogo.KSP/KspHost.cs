@@ -4784,7 +4784,7 @@ namespace Gonogo.KSP
             var floor = body.ocean ? 0.0 : double.NegativeInfinity;
             var look = new LandingViewGrid.Look(
                 toSite,
-                LandingGroundTrack.BearingDegrees(vessel.latitude, vessel.longitude, lat, lon),
+                LandingGroundTrack.CourseAtSiteDegrees(vessel.latitude, vessel.longitude, lat, lon),
                 vessel.altitude,
                 heightAboveTerrain,
                 Math.Max(floor, elevation),

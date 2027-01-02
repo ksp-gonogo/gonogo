@@ -118,6 +118,19 @@ namespace Sitrep.Host
             return (Math.Atan2(y, x) * 180.0 / Math.PI + 360.0) % 360.0;
         }
 
+        /// <summary>
+        /// The way a craft heading for a site is going as it arrives there, degrees
+        /// clockwise from the site's own north: the site's bearing to the craft,
+        /// turned round. Away from the equator it differs from the bearing at the
+        /// craft, whose north points another way.
+        /// </summary>
+        public static double CourseAtSiteDegrees(
+            double fromLatDeg,
+            double fromLonDeg,
+            double siteLatDeg,
+            double siteLonDeg) =>
+            (BearingDegrees(siteLatDeg, siteLonDeg, fromLatDeg, fromLonDeg) + 180.0) % 360.0;
+
         /// <summary>The lat/lon (degrees) reached by travelling a distance along a bearing from a start point, on a sphere of the given radius.</summary>
         public static (double lat, double lon) Destination(
             double fromLatDeg,

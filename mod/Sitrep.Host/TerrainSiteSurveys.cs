@@ -210,7 +210,7 @@ namespace Sitrep.Host
                 var look = new LandingViewGrid.Look(
                     LandingGroundTrack.DistanceMeters(
                         _args.FromLatitude, _args.FromLongitude, _args.Latitude, _args.Longitude, _body.Radius),
-                    LandingGroundTrack.BearingDegrees(
+                    LandingGroundTrack.CourseAtSiteDegrees(
                         _args.FromLatitude, _args.FromLongitude, _args.Latitude, _args.Longitude),
                     ground + _args.HeightAboveTerrain,
                     _args.HeightAboveTerrain,

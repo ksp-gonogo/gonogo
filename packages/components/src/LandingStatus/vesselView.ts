@@ -500,6 +500,8 @@ export interface SceneInputs {
   driftMeters: number | null;
   /** Bearing from the vessel to the site, degrees clockwise from north. */
   driftBearingDeg: number | null;
+  /** The same way as it lies on the ground about the site, degrees clockwise from the site's own north. Absent, it is taken to be the bearing at the vessel, which near the equator it is. */
+  courseAtSiteDeg?: number | null;
   /** The vessel's altitude above sea level, metres. */
   altitudeAsl: number | null;
   /** The predicted site's ground elevation above sea level, metres. */
@@ -563,13 +565,42 @@ const LEAST_EYE_HEIGHT_M = 2;
 /** The circle the craft looks through, in the screen's own units, with room for a point that lies on it. */
 const CIRCLE_EDGE = 1 + 1e-6;
 
+/** The way from the craft to the site on the ground the plots draw, whose north is the site's; null without one. */
+export function courseOf(
+  i: Pick<SceneInputs, "driftBearingDeg" | "courseAtSiteDeg">,
+): number | null {
+  return i.driftBearingDeg == null
+    ? null
+    : (i.courseAtSiteDeg ?? i.driftBearingDeg);
+}
+
+/** What a bearing taken at the craft gains to be one on the ground the plots draw, whose north is the site's, degrees. */
+export function northTurnOf(
+  i: Pick<SceneInputs, "driftBearingDeg" | "courseAtSiteDeg">,
+): number {
+  return (courseOf(i) ?? 0) - (i.driftBearingDeg ?? 0);
+}
+
+/** The point of the ground a distance from `from` on a bearing taken at the craft, metres east and north of the site. */
+export function awayFrom(
+  from: Vec3,
+  way: { distanceMeters: number; bearingDeg: number },
+  northTurnDeg: number,
+): [east: number, north: number] {
+  const bearing = (way.bearingDeg + northTurnDeg) * DEG;
+  return [
+    from[0] + way.distanceMeters * Math.sin(bearing),
+    from[1] + way.distanceMeters * Math.cos(bearing),
+  ];
+}
+
 /** Where the craft is, with the site as the origin: back from it along the way it came, at `altitude`. */
 export function craftFrom(
   driftMeters: number,
-  driftBearingDeg: number,
+  courseDeg: number,
   altitude: number,
 ): Vec3 {
-  const bearing = driftBearingDeg * DEG;
+  const bearing = courseDeg * DEG;
   return [
     -driftMeters * Math.sin(bearing),
     -driftMeters * Math.cos(bearing),
@@ -622,17 +653,18 @@ const LEAST_LEVEL_REACH_M = 1000;
 export function touchdownScene(
   i: Readonly<SceneInputs>,
 ): TouchdownScene | null {
-  const { driftMeters, driftBearingDeg } = i;
+  const { driftMeters } = i;
+  const course = courseOf(i);
   if (
     driftMeters == null ||
     !Number.isFinite(driftMeters) ||
-    driftBearingDeg == null ||
-    !Number.isFinite(driftBearingDeg)
+    course == null ||
+    !Number.isFinite(course)
   ) {
     return null;
   }
   const height = Math.max(0, i.aglMeters ?? 0);
-  const [craftEast, craftNorth] = craftFrom(driftMeters, driftBearingDeg, 0);
+  const [craftEast, craftNorth] = craftFrom(driftMeters, course, 0);
   const curve = bodyCurve([craftEast, craftNorth], i.bodyRadiusMeters);
   const field = surveyed(i, curve);
   const siteElevation =
@@ -656,7 +688,7 @@ export function touchdownScene(
       (field?.at(eye[0], eye[1]) ?? siteElevation) + LEAST_EYE_HEIGHT_M,
     ),
   ];
-  const camera = cameraAt(lens, [0, 0, siteGround], driftBearingDeg, fov);
+  const camera = cameraAt(lens, [0, 0, siteGround], course, fov);
   // Ground nobody surveyed is taken to lie as low as any that is known, so it hides only what the body itself does.
   const underCraft = Math.max(
     eyeAltitude - height,

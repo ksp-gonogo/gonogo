@@ -37,3 +37,47 @@ export function greatCircle(
 
   return { distanceMeters, bearingDeg };
 }
+
+/**
+ * How far east and north of one place another lies, along the great circle
+ * between them: how the mod lays out its squares of heights about the site
+ * (`LandingTerrain.Offset`), which this is the way back from.
+ */
+export function offsetTo(
+  from: { latitude: number; longitude: number },
+  to: { latitude: number; longitude: number },
+  radiusMeters: number,
+): { east: number; north: number } {
+  const { distanceMeters, bearingDeg } = greatCircle(
+    from.latitude,
+    from.longitude,
+    to.latitude,
+    to.longitude,
+    radiusMeters,
+  );
+  const bearing = bearingDeg * DEG;
+  return {
+    east: distanceMeters * Math.sin(bearing),
+    north: distanceMeters * Math.cos(bearing),
+  };
+}
+
+/**
+ * The way a craft heading for a site is going as it arrives there, degrees
+ * clockwise from the site's own north: the site's bearing to the craft, turned
+ * round. Away from the equator it differs from the bearing at the craft, whose
+ * north points another way.
+ */
+export function courseAtSite(
+  from: { latitude: number; longitude: number },
+  site: { latitude: number; longitude: number },
+): number {
+  const back = greatCircle(
+    site.latitude,
+    site.longitude,
+    from.latitude,
+    from.longitude,
+    1,
+  ).bearingDeg;
+  return (back + 180) % 360;
+}

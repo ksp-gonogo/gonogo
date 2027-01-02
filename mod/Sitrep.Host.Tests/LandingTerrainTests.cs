@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Sitrep.Host;
 using Xunit;
@@ -11,7 +12,7 @@ namespace Sitrep.Host.Tests
     public class LandingTerrainTests
     {
         /// <summary>A 3x3 grid at +/- 5 m, heights from h(east, north).</summary>
-        private static List<LandingTerrain.Sample> Grid(System.Func<double, double, double> h)
+        private static List<LandingTerrain.Sample> Grid(Func<double, double, double> h)
         {
             var samples = new List<LandingTerrain.Sample>();
             foreach (var e in new[] { -5.0, 0.0, 5.0 })
@@ -105,6 +106,63 @@ namespace Sitrep.Host.Tests
             var fit = LandingTerrain.FitSurface(Grid((_, n) => 0.5 * n), hasOcean: true);
             Assert.InRange(fit!.Value.SlopeDeg, 1.0, 26.0);
             Assert.Equal(180.0, fit.Value.HeadingDeg!.Value, 2);
+        }
+
+        public static IEnumerable<object[]> Places()
+        {
+            foreach (var latitude in new[] { 0.0, 60.0, -60.0, 80.0, -80.0 })
+                foreach (var longitude in new[] { 20.0, 179.9, -179.9 })
+                    foreach (var radius in new[] { 60_000.0, 200_000.0, 600_000.0 })
+                        yield return new object[] { latitude, longitude, radius };
+        }
+
+        private static readonly (double East, double North)[] Steps =
+        {
+            (30_000, 0), (-30_000, 0), (0, 30_000), (0, -30_000), (21_000, -12_000), (-3, 4), (0, 0),
+        };
+
+        [Theory]
+        [MemberData(nameof(Places))]
+        public void AnOffsetIsAsFarAsItSaysAndComesBackTheSame(double latitude, double longitude, double radius)
+        {
+            Assert.Equal((latitude, longitude), LandingTerrain.Offset(radius, latitude, longitude, 0, 0));
+            foreach (var (east, north) in Steps)
+            {
+                var (la, lo) = LandingTerrain.Offset(radius, latitude, longitude, east, north);
+                Assert.Equal(
+                    Math.Sqrt(east * east + north * north),
+                    LandingGroundTrack.DistanceMeters(latitude, longitude, la, lo, radius), 2);
+                var back = LandingTerrain.OffsetTo(radius, latitude, longitude, la, lo);
+                Assert.Equal(east, back.East, 2);
+                Assert.Equal(north, back.North, 2);
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Places))]
+        public void ACraftPlacedByItsCourseAtTheSiteIsOverItsOwnGround(double latitude, double longitude, double radius)
+        {
+            for (var way = 0; way < 360; way += 30)
+            {
+                var (craftLat, craftLon) = LandingGroundTrack.Destination(latitude, longitude, way, 30_000, radius);
+                var course = LandingGroundTrack.CourseAtSiteDegrees(craftLat, craftLon, latitude, longitude) * Math.PI / 180;
+                var (la, lo) = LandingTerrain.Offset(
+                    radius, latitude, longitude, -30_000 * Math.Sin(course), -30_000 * Math.Cos(course));
+                Assert.InRange(LandingGroundTrack.DistanceMeters(craftLat, craftLon, la, lo, radius), 0, 0.1);
+            }
+        }
+
+        [Fact]
+        public void AnOffsetNearTheEquatorIsTheFlatOneToWithinAHundredMetres()
+        {
+            const double mun = 200_000;
+            foreach (var (east, north) in Steps)
+            {
+                var (la, lo) = LandingTerrain.Offset(mun, 0, 20, east, north);
+                var flatLatitude = north / mun * 180 / Math.PI;
+                var flatLongitude = 20 + east / mun * 180 / Math.PI;
+                Assert.InRange(LandingGroundTrack.DistanceMeters(flatLatitude, flatLongitude, la, lo, mun), 0, 100);
+            }
         }
     }
 }

@@ -13,7 +13,7 @@ import { magnitudeOf } from "../shared/magnitude";
 import { parentBodyFromTopics } from "../shared/streamBody";
 import { crashImpactOf } from "./crashImpact";
 import { impactTimeOf } from "./fullDeployFall";
-import { greatCircle } from "./geo";
+import { courseAtSite, greatCircle, offsetTo } from "./geo";
 import { surveyedLanding } from "./siteSurvey";
 import type { SceneInputs } from "./vesselView";
 
@@ -196,22 +196,6 @@ export interface TouchdownReadings {
   body: ReturnType<typeof parentBodyFromTopics>;
 }
 
-/** How far east and north of the site a place lies, metres, the short way round. */
-function offsetFrom(
-  site: { latitude: number; longitude: number },
-  latitude: number,
-  longitude: number,
-  bodyRadius: number,
-): { east: number; north: number } {
-  const rad = Math.PI / 180;
-  const turn = longitude - site.longitude;
-  const shortest = turn - 360 * Math.round(turn / 360);
-  return {
-    east: shortest * rad * bodyRadius * Math.cos(site.latitude * rad),
-    north: (latitude - site.latitude) * rad * bodyRadius,
-  };
-}
-
 /** Where the middle of the site's own grid lies from the site; nothing from a mod that does not say, whose grid is about the site. */
 function sitePlaceOf(
   landing: TopicPayload<"vessel.landing">,
@@ -223,7 +207,11 @@ function sitePlaceOf(
     landing.siteHeightsLongitude,
   ]);
   if (place === null) return {};
-  const { east, north } = offsetFrom(site, place[0], place[1], bodyRadius);
+  const { east, north } = offsetTo(
+    site,
+    { latitude: place[0], longitude: place[1] },
+    bodyRadius,
+  );
   return { siteHeightsEastMeters: east, siteHeightsNorthMeters: north };
 }
 
@@ -244,7 +232,7 @@ function viewSurveyOf(
     return {};
   }
   const [extent, latitude, longitude] = square;
-  const { east, north } = offsetFrom(site, latitude, longitude, bodyRadius);
+  const { east, north } = offsetTo(site, { latitude, longitude }, bodyRadius);
   return {
     viewHeights,
     viewHeightsSize,
@@ -303,6 +291,8 @@ export function touchdownInputsOf(
     driftMeters: drift.distanceMeters,
     // With the craft over the site there is no direction to it: the heading is due east, as the cross-section's track is, so it does not swing to north when the drift reaches nothing.
     driftBearingDeg: drift.distanceMeters > 1 ? drift.bearingDeg : DUE_EAST_DEG,
+    courseAtSiteDeg:
+      drift.distanceMeters > 1 ? courseAtSite(from, site) : DUE_EAST_DEG,
     zoneRadiusMeters: dispersionRadiusMeters({
       sampled: landing.sampleSource != null,
       heightMeters: aglMeters,

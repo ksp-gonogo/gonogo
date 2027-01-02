@@ -170,8 +170,10 @@ namespace Sitrep.Host.Tests
 
             Assert.Equal(LandingSiteGrid.Size * LandingSiteGrid.Size, grid.Heights.Length);
             Assert.All(grid.Heights, h => Assert.Equal(Math.Round(h, 1), h));
-            // Heights here rise with longitude alone, so the middle of a row is the middle's own.
-            var middle = (grid.Heights[11] + grid.Heights[12]) / 2;
+            // Heights here rise with longitude alone, so the four points about the middle average to the middle's own.
+            const int half = LandingSiteGrid.Size / 2;
+            double At(int row, int column) => grid.Heights[row * LandingSiteGrid.Size + column];
+            var middle = (At(half - 1, half - 1) + At(half - 1, half) + At(half, half - 1) + At(half, half)) / 4;
             Assert.Equal(grid.Longitude * 1_000, middle, 0);
             Assert.Equal(0, grid.Latitude, 6);
         }
@@ -262,6 +264,33 @@ namespace Sitrep.Host.Tests
             var flight = new Flight();
             Assert.Null(flight.Step(5, 40));
             Assert.Equal(0, flight.Reads);
+        }
+
+        [Theory]
+        [InlineData(0, 20)]
+        [InlineData(60, 179.99)]
+        [InlineData(-60, 20)]
+        [InlineData(80, -179.99)]
+        [InlineData(-80, 20)]
+        public void AHeldGridIsPlacedFromASiteThatHasMovedWhereItWasRead(double latitude, double longitude)
+        {
+            const double radius = 200_000;
+            var held = new LandingHeldGrid();
+            held.For(new object(), new object());
+            var square = LandingViewGrid.Patch.Square(0, 0, 500);
+            held.Begin(square, latitude, longitude, radius, 0,
+                LandingViewGrid.Sweep(square, latitude, longitude, radius, (_, __) => 0));
+            for (var i = 0; i < LandingSiteGrid.Size && held.Reading; i++)
+            {
+                held.Frame();
+            }
+
+            var (siteLatitude, siteLongitude) = LandingTerrain.Offset(radius, latitude, longitude, 900, -700);
+            var moved = held.From(siteLatitude, siteLongitude, radius)!.Value;
+            var (la, lo) = LandingTerrain.Offset(
+                radius, siteLatitude, siteLongitude, moved.MiddleEast, moved.MiddleNorth);
+
+            Assert.InRange(LandingGroundTrack.DistanceMeters(latitude, longitude, la, lo, radius), 0, 0.1);
         }
     }
 }

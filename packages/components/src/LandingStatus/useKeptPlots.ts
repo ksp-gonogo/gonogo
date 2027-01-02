@@ -6,7 +6,7 @@ import type { MergedPlot } from "../Plots/mergePlots";
 import { lastValue } from "../shared/drawnFrom";
 import { bodyAtIndex } from "../shared/streamBody";
 import { useTrajectoryKind } from "../shared/useTrajectoryKind";
-import { greatCircle } from "./geo";
+import { greatCircle, offsetTo } from "./geo";
 import type { FromSite } from "./landedSideView";
 import type { LandingModel, SurfacePoint } from "./useLandingModel";
 
@@ -152,18 +152,7 @@ function fromSite(
   radius: number | undefined,
 ): FromSite | undefined {
   if (!site || !craft || radius === undefined) return undefined;
-  const { distanceMeters, bearingDeg } = greatCircle(
-    site.latitude,
-    site.longitude,
-    craft.latitude,
-    craft.longitude,
-    radius,
-  );
-  const bearing = (bearingDeg * Math.PI) / 180;
-  return {
-    east: distanceMeters * Math.sin(bearing),
-    north: distanceMeters * Math.cos(bearing),
-  };
+  return offsetTo(site, craft, radius);
 }
 
 /** What the landing reading in hand describes, or nothing where there is none. A reading with no square of ground stands on the width of the last that had one. */

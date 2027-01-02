@@ -1,15 +1,39 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
+import { courseAtSite, greatCircle, offsetTo } from "./geo";
 import { sideView } from "./sideView";
 import { type TouchdownReadings, touchdownInputsOf } from "./touchdownInputs";
 import {
+  awayFrom,
   circleOnGround,
   footprintAcross,
   heightField,
   joinedField,
+  northTurnOf,
   type SceneInputs,
   touchdownScene,
 } from "./vesselView";
+
+/** Where the mod's `LandingTerrain.Offset` puts a point so far east and north of a place. */
+function placeAt(
+  from: { latitude: number; longitude: number },
+  east: number,
+  north: number,
+  radius: number,
+): [latitude: number, longitude: number] {
+  const deg = Math.PI / 180;
+  const away = Math.hypot(east, north) / radius;
+  const way = Math.atan2(east, north);
+  const lat = from.latitude * deg;
+  const sin =
+    Math.sin(lat) * Math.cos(away) +
+    Math.cos(lat) * Math.sin(away) * Math.cos(way);
+  const turn = Math.atan2(
+    Math.sin(way) * Math.sin(away) * Math.cos(lat),
+    Math.cos(away) - Math.sin(lat) * sin,
+  );
+  return [Math.asin(sin) / deg, from.longitude + turn / deg];
+}
 
 const SIZE = 24;
 const MUN = 200_000;
@@ -186,13 +210,18 @@ describe("where the square about the site lies", () => {
     touchdownInputsOf(readings(place), () => null);
 
   it("is measured from the site to the place it was read for, the short way round", () => {
-    const perDegree = (Math.PI / 180) * MUN;
     const inputs = placed({
       siteHeightsLatitude: value("°", 59.5),
       siteHeightsLongitude: value("°", -179.5),
     });
-    expect(inputs?.siteHeightsNorthMeters).toBeCloseTo(-perDegree / 2, 3);
-    expect(inputs?.siteHeightsEastMeters).toBeCloseTo(perDegree / 2, 3);
+    const [latitude, longitude] = placeAt(
+      { latitude: 60, longitude: 179.5 },
+      inputs?.siteHeightsEastMeters ?? 0,
+      inputs?.siteHeightsNorthMeters ?? 0,
+      MUN,
+    );
+    expect(latitude).toBeCloseTo(59.5, 6);
+    expect(longitude).toBeCloseTo(180.5, 6);
   });
 
   it.each([
@@ -260,13 +289,21 @@ describe("where the second square lies", () => {
   const placed = (longitude: number, viewLongitude: number) =>
     touchdownInputsOf(readings(longitude, viewLongitude), () => null);
 
-  it("is measured from the site, narrowed by its latitude and the short way round", () => {
-    const perDegree = (Math.PI / 180) * MUN;
-    for (const inputs of [placed(10, 11), placed(179.5, -179.5)]) {
+  it("is measured from the site along the great circle to it, the short way round", () => {
+    for (const [inputs, longitude] of [
+      [placed(10, 11), 10],
+      [placed(179.5, -179.5), 179.5],
+    ] as const) {
       expect(inputs?.viewHeights).toEqual([1, 2, 3, 4]);
       expect(inputs?.viewHeightsExtentMeters).toBe(500);
-      expect(inputs?.viewHeightsNorthMeters).toBeCloseTo(perDegree / 2, 3);
-      expect(inputs?.viewHeightsEastMeters).toBeCloseTo(perDegree / 2, 3);
+      const [latitude, there] = placeAt(
+        { latitude: 60, longitude },
+        inputs?.viewHeightsEastMeters ?? 0,
+        inputs?.viewHeightsNorthMeters ?? 0,
+        MUN,
+      );
+      expect(latitude).toBeCloseTo(60.5, 6);
+      expect(there - longitude).toBeCloseTo(1, 6);
     }
   });
 
@@ -275,5 +312,140 @@ describe("where the second square lies", () => {
     if (unplaced.landing) unplaced.landing.viewHeightsLatitude = null;
     const inputs = touchdownInputsOf(unplaced, () => null);
     expect(inputs?.viewHeights).toBeUndefined();
+  });
+});
+
+describe("the craft over its own ground", () => {
+  const OUT = 30_000;
+  /** Heights that say where on the body they are, and change slowly enough to read between points. */
+  const heightAt = (latitude: number, longitude: number) => {
+    const deg = Math.PI / 180;
+    const across = Math.cos(latitude * deg);
+    return (
+      5_000 +
+      4_000 * across * Math.sin(longitude * deg) +
+      3_000 * across * Math.cos(longitude * deg) +
+      2_000 * Math.sin(latitude * deg)
+    );
+  };
+
+  const SITES = [0, 60, -60, 80, -80].flatMap((latitude) =>
+    [20, 179.9].map((longitude) => ({ latitude, longitude })),
+  );
+  const WAYS = [0, 45, 90, 135, 180, 225, 270, 315];
+
+  /** What the plots draw from with the craft `OUT` metres from the site on a bearing from it, and where that is. */
+  function seenFrom(site: (typeof SITES)[number], way: number) {
+    const turn = (way * Math.PI) / 180;
+    const [latitude, longitude] = placeAt(
+      site,
+      OUT * Math.sin(turn),
+      OUT * Math.cos(turn),
+      MUN,
+    );
+    const craft = {
+      latitude,
+      longitude: longitude > 180 ? longitude - 360 : longitude,
+    };
+    const extent = 80_000;
+    const cell = extent / SIZE;
+    const heights = Array.from({ length: SIZE * SIZE }, (_, i) => {
+      const east = -extent / 2 + ((i % SIZE) + 0.5) * cell;
+      const north = extent / 2 - (Math.floor(i / SIZE) + 0.5) * cell;
+      const [la, lo] = placeAt(site, east, north, MUN);
+      return value("m", heightAt(la, lo));
+    });
+    const inputs = touchdownInputsOf(
+      {
+        flight: {
+          latitude: value("°", craft.latitude),
+          longitude: value("°", craft.longitude),
+          altitudeAsl: value("m", 20_000),
+          altitudeTerrain: value("m", 12_000),
+        },
+        body: { radius: MUN },
+        landing: {
+          predictedLatitude: value("°", site.latitude),
+          predictedLongitude: value("°", site.longitude),
+          siteHeights: heights,
+          siteHeightsSize: value("count", SIZE),
+          siteHeightsExtentMeters: value("m", extent),
+        },
+      } as TouchdownReadings,
+      () => null,
+    );
+    if (!inputs) throw new Error("expected inputs");
+    return { craft, inputs, scene: sceneOf(inputs) };
+  }
+
+  it.each(SITES)("at $latitude, $longitude", (site) => {
+    for (const way of WAYS) {
+      const { craft, scene } = seenFrom(site, way);
+      const [east, north] = scene.eye;
+      const [latitude, longitude] = placeAt(site, east, north, MUN);
+      expect(
+        greatCircle(latitude, longitude, craft.latitude, craft.longitude, MUN)
+          .distanceMeters,
+      ).toBeLessThan(1);
+      expect(scene.field.elevationAt(east, north)).toBeCloseTo(
+        heightAt(craft.latitude, craft.longitude),
+        -1,
+      );
+    }
+  });
+
+  it("puts a crash at the site on the site, by its bearing from the craft", () => {
+    for (const site of SITES) {
+      const { craft, inputs, scene } = seenFrom(site, 90);
+      const crash = greatCircle(
+        craft.latitude,
+        craft.longitude,
+        site.latitude,
+        site.longitude,
+        MUN,
+      );
+      const [east, north] = awayFrom(scene.eye, crash, northTurnOf(inputs));
+      expect(Math.hypot(east, north)).toBeLessThan(1);
+    }
+  });
+
+  it("turns nothing near the equator, and keeps the heading the craft flies", () => {
+    const level = seenFrom({ latitude: 0, longitude: 20 }, 90).inputs;
+    expect(Math.abs(northTurnOf(level))).toBeLessThan(0.01);
+    const high = seenFrom({ latitude: 60, longitude: 20 }, 90);
+    expect(Math.abs(northTurnOf(high.inputs))).toBeGreaterThan(5);
+    expect(high.inputs.driftBearingDeg).toBeCloseTo(
+      greatCircle(high.craft.latitude, high.craft.longitude, 60, 20, MUN)
+        .bearingDeg,
+      6,
+    );
+  });
+});
+
+describe("east and north of a place", () => {
+  it("is the way back from where the mod puts a point", () => {
+    for (const latitude of [0, 60, -60, 80, -80]) {
+      for (const radius of [60_000, 200_000, 600_000]) {
+        const site = { latitude, longitude: 179.9 };
+        for (const [east, north] of [
+          [30_000, 0],
+          [-30_000, 0],
+          [0, 30_000],
+          [21_000, -12_000],
+          [0, 0],
+        ]) {
+          const [la, lo] = placeAt(site, east, north, radius);
+          const there = { latitude: la, longitude: lo > 180 ? lo - 360 : lo };
+          const back = offsetTo(site, there, radius);
+          expect(back.east).toBeCloseTo(east, 2);
+          expect(back.north).toBeCloseTo(north, 2);
+          if (east === 0 && north === 0) continue;
+          const course = (courseAtSite(there, site) * Math.PI) / 180;
+          const away = Math.hypot(east, north);
+          expect(-away * Math.sin(course)).toBeCloseTo(east, 2);
+          expect(-away * Math.cos(course)).toBeCloseTo(north, 2);
+        }
+      }
+    }
   });
 });

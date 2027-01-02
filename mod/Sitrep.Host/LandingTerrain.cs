@@ -48,16 +48,29 @@ namespace Sitrep.Host
             public double Roughness;
         }
 
-        /// <summary>The latitude and longitude a number of metres east and north of a place.</summary>
+        /// <summary>
+        /// The latitude and longitude a number of metres east and north of a place,
+        /// along the great circle that leaves it in that direction. East and north
+        /// are those at the place itself, so the distance and the direction from it
+        /// are true at any latitude and across a pole.
+        /// </summary>
         public static (double Latitude, double Longitude) Offset(
             double radius, double latitude, double longitude, double east, double north)
         {
-            var cosLat = Math.Cos(latitude * Math.PI / 180.0);
-            if (Math.Abs(cosLat) < 1e-6) cosLat = 1e-6;
-            // A place near a pole has no ground past it, so the latitude stays on the globe.
-            return (
-                Math.Max(-90.0, Math.Min(90.0, latitude + north / radius * (180.0 / Math.PI))),
-                longitude + east / (radius * cosLat) * (180.0 / Math.PI));
+            // No way at all is the place itself, without the rounding of going nowhere.
+            if (east == 0 && north == 0) return (latitude, longitude);
+            var bearing = Math.Atan2(east, north) * 180.0 / Math.PI;
+            return LandingGroundTrack.Destination(
+                latitude, longitude, bearing, Math.Sqrt(east * east + north * north), radius);
+        }
+
+        /// <summary>How far east and north of a place another lies, metres: what <see cref="Offset"/> is given to reach it.</summary>
+        public static (double East, double North) OffsetTo(
+            double radius, double latitude, double longitude, double toLatitude, double toLongitude)
+        {
+            var distance = LandingGroundTrack.DistanceMeters(latitude, longitude, toLatitude, toLongitude, radius);
+            var bearing = LandingGroundTrack.BearingDegrees(latitude, longitude, toLatitude, toLongitude) * Math.PI / 180.0;
+            return (distance * Math.Sin(bearing), distance * Math.Cos(bearing));
         }
 
         /// <summary>A place and its eight compass neighbours, each read at <paramref name="footprintMeters"/> from it, as samples for the plane fit.</summary>

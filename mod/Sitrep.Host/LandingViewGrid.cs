@@ -81,7 +81,7 @@ namespace Sitrep.Host
             /// <summary>Ground distance from the craft to the site, metres.</summary>
             public double DistanceMeters { get; }
 
-            /// <summary>Bearing from the craft to the site, degrees clockwise from north.</summary>
+            /// <summary>The way from the craft to the site, degrees clockwise from the site's own north: see <see cref="LandingGroundTrack.CourseAtSiteDegrees"/>.</summary>
             public double BearingDegrees { get; }
 
             /// <summary>The craft's altitude above sea level, metres.</summary>

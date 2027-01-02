@@ -1,5 +1,3 @@
-using System;
-
 namespace Sitrep.Host
 {
     /// <summary>
@@ -110,9 +108,7 @@ namespace Sitrep.Host
             {
                 return null;
             }
-            var north = (held.SiteLatitude - latitude) * Math.PI / 180.0 * radius;
-            var turn = Math.IEEERemainder(held.SiteLongitude - longitude, 360.0) * Math.PI / 180.0;
-            var east = turn * radius * Math.Cos(latitude * Math.PI / 180.0);
+            var (east, north) = LandingTerrain.OffsetTo(radius, latitude, longitude, held.SiteLatitude, held.SiteLongitude);
             return LandingViewGrid.Patch.Square(
                 held.Square.MiddleEast + east, held.Square.MiddleNorth + north, held.Square.HalfExtent);
         }
