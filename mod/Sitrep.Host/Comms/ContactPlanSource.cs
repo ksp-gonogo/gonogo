@@ -1137,9 +1137,9 @@ namespace Sitrep.Host.Comms
         /// load. A craft the game still has is handed to the host, once the
         /// game's links have come up, which sends the centre word under the
         /// route's delay if it has no route now. A craft the game no longer
-        /// has sends nothing more. Its centre is told by the word of its end
-        /// where that is on its way there, and otherwise has no route from
-        /// this look.
+        /// has sends nothing more. Its centre is told by the word of its end,
+        /// or of the route lost before it, where either is on its way there,
+        /// and otherwise has no route from this look.
         /// </summary>
         private void SettleRoutesOwed(Looked looked)
         {
@@ -1163,13 +1163,13 @@ namespace Sitrep.Host.Comms
         {
             if (!inGame)
             {
-                if (_craftHost!.EndOnItsWay(owed.VesselId, owed.Centre) != null)
+                if (_craftHost!.EndOnItsWay(owed.VesselId, owed.Centre) != null || _craftHost.NoRouteOnItsWay(owed.VesselId, owed.Centre))
                 {
                     return true;
                 }
                 /*
-                 * With no word of the craft's end on its way, as from a save
-                 * that does not hold it, the centre would read the craft in
+                 * With no word of the craft's end or its lost route on its way, as from a save
+                 * that does not hold either, the centre would read the craft in
                  * contact for good. It is told when the crash report is due.
                  * A craft with no report on its way, or one that does not name
                  * it, has its centre told at this look.

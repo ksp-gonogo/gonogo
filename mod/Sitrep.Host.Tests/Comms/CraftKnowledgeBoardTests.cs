@@ -549,6 +549,8 @@ namespace Sitrep.Host.Tests.Comms
 
             public CraftEnd? EndOnItsWay(string vesselId, string centre) => null;
 
+            public bool NoRouteOnItsWay(string vesselId, string centre) => false;
+
             public Action HearCraftReach(string vesselId, string centre, Action<CraftReach> heard)
             {
                 Reach = heard;

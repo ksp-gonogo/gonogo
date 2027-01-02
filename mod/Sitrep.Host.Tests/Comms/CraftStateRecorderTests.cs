@@ -999,6 +999,8 @@ namespace Sitrep.Host.Tests.Comms
 
             public CraftEnd? EndOnItsWay(string vesselId, string centre) => null;
 
+            public bool NoRouteOnItsWay(string vesselId, string centre) => false;
+
             public void RecordCentreReport(string vesselId, CentreReport report, double ut) => Calls.Add("report " + vesselId + "@" + ut);
 
             public System.Action HearCentreReport(string vesselId, string centre, System.Action<CentreReport> heard) => () => { };

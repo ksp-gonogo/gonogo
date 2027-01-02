@@ -256,12 +256,7 @@ namespace Sitrep.Host.Comms
                 var reaches = new List<object?>();
                 foreach (var reach in centre.Reaches)
                 {
-                    var last = new Dictionary<string, object?>(StringComparer.Ordinal);
-                    foreach (var row in reach.LastReachedUt)
-                    {
-                        last[row.Key] = row.Value;
-                    }
-                    reaches.Add(new Dictionary<string, object?> { ["id"] = reach.Id, ["capturedUt"] = reach.CapturedUt, ["lastReachedUt"] = last });
+                    reaches.Add(ReachMap(reach));
                 }
                 var reports = new List<object?>();
                 foreach (var report in centre.Reports)
@@ -409,19 +404,10 @@ namespace Sitrep.Host.Comms
                     var reaches = new List<CraftReach>();
                     foreach (var item3 in List(centre, "reaches"))
                     {
-                        var reach = (Dictionary<string, object?>)item3!;
-                        var last = new Dictionary<string, double>(StringComparer.Ordinal);
-                        if (Get(reach, "lastReachedUt") is Dictionary<string, object?> rows)
+                        if (ReachFrom((Dictionary<string, object?>)item3!) is { } reach)
                         {
-                            foreach (var row in rows)
-                            {
-                                if (row.Value is double ut)
-                                {
-                                    last[row.Key] = ut;
-                                }
-                            }
+                            reaches.Add(reach);
                         }
-                        reaches.Add(new CraftReach((string)reach["id"]!, (double)reach["capturedUt"]!, last));
                     }
                     var reports = new List<CentreReport>();
                     foreach (var item4 in List(centre, "reports"))
@@ -693,6 +679,38 @@ namespace Sitrep.Host.Comms
             Get(map, "id") is string id && Get(map, "capturedUt") is double ut
                 ? CraftSighting.Gone(id, ut, EndOf(map), EndListed(map), EndCrewOf(map))
                 : null;
+
+        /// <summary>Word of which centres can hear a craft, as a save keeps it.</summary>
+        internal static Dictionary<string, object?> ReachMap(CraftReach reach)
+        {
+            var last = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (var row in reach.LastReachedUt)
+            {
+                last[row.Key] = row.Value;
+            }
+            return new Dictionary<string, object?> { ["id"] = reach.Id, ["capturedUt"] = reach.CapturedUt, ["lastReachedUt"] = last };
+        }
+
+        /// <summary>What <see cref="ReachMap"/> saved, or null where the entry is not whole.</summary>
+        internal static CraftReach? ReachFrom(Dictionary<string, object?> map)
+        {
+            if (!(Get(map, "id") is string id) || !(Get(map, "capturedUt") is double capturedUt))
+            {
+                return null;
+            }
+            var last = new Dictionary<string, double>(StringComparer.Ordinal);
+            if (Get(map, "lastReachedUt") is Dictionary<string, object?> rows)
+            {
+                foreach (var row in rows)
+                {
+                    if (row.Value is double ut)
+                    {
+                        last[row.Key] = ut;
+                    }
+                }
+            }
+            return new CraftReach(id, capturedUt, last);
+        }
 
         private static IReadOnlyDictionary<string, object?>? EndListed(Dictionary<string, object?> map) =>
             Get(map, "listed") is Dictionary<string, object?> listed ? Listed(listed) : null;

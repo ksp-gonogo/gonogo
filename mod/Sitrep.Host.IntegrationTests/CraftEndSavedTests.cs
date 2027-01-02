@@ -164,6 +164,21 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(atNear, End(seated.DistantView));
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task ACraftDestroyedInContactWithNoCrashReportIsInContactUntilWordOfItIsDue(bool intoAFreshStart)
+        {
+            await using var seated = await LoadedAsync(intoAFreshStart, crashReport: false);
+
+            await seated.RunAsync(1006, 1298);
+            Assert.Null(End(seated.NearView));
+            Assert.Equal((int)CatalogContact.InContact, seated.NearView.Vessel(Relay)!.Value.GetProperty("contact").GetInt32());
+
+            await seated.RunAsync(1299, 1306);
+            Assert.Equal(CatalogEnd.Destroyed, End(seated.NearView)?.Kind);
+        }
+
         /// <summary>
         /// The craft being flown is destroyed and the player leaves for the Space
         /// Center. The game's list holds the wreck until the scene has changed,

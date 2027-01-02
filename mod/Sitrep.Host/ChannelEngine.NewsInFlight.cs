@@ -16,7 +16,8 @@ namespace Sitrep.Host
     /// world would say it again: each sample is saved with the arrival each centre still waits for, and
     /// a load sends it on to arrive then. News still waiting for a link, aboard a
     /// craft or at a relay, is saved where it waits and put back there. The last word
-    /// of a craft that has left the game, and the last sight of it, are kept the same way.
+    /// of a craft that has left the game, the last sight of it, and word of which centres
+    /// could still hear it, are kept the same way.
     /// </summary>
     public sealed partial class ChannelEngine
     {
@@ -35,6 +36,10 @@ namespace Sitrep.Host
         }
 
         private readonly object _newsGate = new object();
+
+        /// <summary>The craft that have left the game, by bare guid: no later word of a route to one will replace the word still on its way.</summary>
+        private readonly HashSet<string> _craftSaidItsLast = new HashSet<string>(StringComparer.Ordinal);
+
         private readonly List<NewsSample> _news = new List<NewsSample>();
 
         // What is waiting for a link, as of the last tick, and whether anything might be.
@@ -70,18 +75,44 @@ namespace Sitrep.Host
             }
         }
 
-        /// <summary>Keeps the last word or the last sight of a craft that has left the game, until it has reached every centre.</summary>
-        private void KeepEndInFlight(string vesselId, string topic, object end, double ut, DelayStamp sentUnder)
+        /// <summary>Keeps the last word or the last sight of a craft, or word of which centres can hear it, until it has reached every centre.</summary>
+        private void KeepCraftWordInFlight(string vesselId, string topic, object word, double ut, DelayStamp sentUnder)
         {
             lock (_newsGate)
             {
                 var vantages = NewsVantages();
                 _news.RemoveAll(sample => StillOwedTo(sample, vantages) == null);
-                _news.Add(new NewsSample { Node = NodeFor(topic), Craft = vesselId, Topic = topic, Value = end, ValidAt = ut, Stamp = sentUnder });
+                _news.Add(new NewsSample { Node = NodeFor(topic), Craft = vesselId, Topic = topic, Value = word, ValidAt = ut, Stamp = sentUnder });
             }
         }
 
         private static bool IsEnd(NewsSample sample) => sample.Value is CraftState || sample.Value is CraftSighting;
+
+        /// <summary>Notes whether the craft has left the game. Word of its routes is saved only once it has, since a craft still in the game says it again after a load.</summary>
+        private void NoteSaidItsLast(string vesselId, bool gone)
+        {
+            lock (_newsGate)
+            {
+                if (gone)
+                {
+                    _craftSaidItsLast.Add(vesselId);
+                }
+                else
+                {
+                    _craftSaidItsLast.Remove(vesselId);
+                }
+            }
+        }
+
+        private bool HasSaidItsLast(string vesselId)
+        {
+            lock (_newsGate)
+            {
+                return _craftSaidItsLast.Contains(vesselId);
+            }
+        }
+
+        private bool IsLastWordOfRoutes(NewsSample sample) => sample.Value is CraftReach && _craftSaidItsLast.Contains(sample.Craft!);
 
         public IReadOnlyCollection<string> CraftWhoseEndIsCrossing()
         {
@@ -96,7 +127,7 @@ namespace Sitrep.Host
                 var vantages = NewsVantages();
                 foreach (var sample in _news)
                 {
-                    if (IsEnd(sample) && StillOwedTo(sample, vantages) != null)
+                    if ((IsEnd(sample) || IsLastWordOfRoutes(sample)) && StillOwedTo(sample, vantages) != null)
                     {
                         crossing.Add(sample.Craft!);
                     }
@@ -134,6 +165,27 @@ namespace Sitrep.Host
             return null;
         }
 
+        public bool NoRouteOnItsWay(string vesselId, string centre)
+        {
+            var now = _clock.Now();
+            lock (_newsGate)
+            {
+                foreach (var sample in _news)
+                {
+                    if (!(sample.Value is CraftReach reach) || reach.Reaches(centre) || !SameCraft(sample.Craft!, vesselId))
+                    {
+                        continue;
+                    }
+                    var at = sample.ValidAt + sample.Stamp.For(centre);
+                    if (at > now && !double.IsInfinity(at))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         /// <summary>When the last of the craft's news still on its way lands, or null when none is.</summary>
         private double? LastNewsDueUt(string vesselId)
         {
@@ -164,7 +216,7 @@ namespace Sitrep.Host
             {
                 foreach (var sample in _news)
                 {
-                    if (sample.Craft == null || IsEnd(sample) || !SameCraft(sample.Craft, vesselId))
+                    if (sample.Craft == null || IsEnd(sample) || sample.Value is CraftReach || !SameCraft(sample.Craft, vesselId))
                     {
                         continue;
                     }
@@ -269,6 +321,7 @@ namespace Sitrep.Host
             var vantages = NewsVantages();
             var crossing = new List<object?>();
             var ends = new List<object?>();
+            var routes = new List<object?>();
             List<object?> waiting;
             lock (_newsGate)
             {
@@ -283,6 +336,20 @@ namespace Sitrep.Host
                     // A delay with no finite value is written as null and read back as never.
                     var others = Finite(owed.BaseSeconds);
                     var centres = owed.ByVantage()!.ToDictionary(row => row.Key, row => Finite(row.Value));
+                    if (sample.Value is CraftReach reach)
+                    {
+                        if (IsLastWordOfRoutes(sample))
+                        {
+                            routes.Add(new Dictionary<string, object?>
+                            {
+                                ["craft"] = sample.Craft,
+                                ["reach"] = HeardSnapshotCodec.ReachMap(reach),
+                                ["others"] = others,
+                                ["centres"] = centres,
+                            });
+                        }
+                        continue;
+                    }
                     if (IsEnd(sample))
                     {
                         ends.Add(new Dictionary<string, object?>
@@ -307,12 +374,12 @@ namespace Sitrep.Host
                     });
                 }
             }
-            if (crossing.Count == 0 && ends.Count == 0 && waiting.Count == 0)
+            if (crossing.Count == 0 && ends.Count == 0 && routes.Count == 0 && waiting.Count == 0)
             {
                 return null;
             }
             var text = new StringBuilder();
-            JsonWriter.AppendValue(text, new Dictionary<string, object?> { ["crossing"] = crossing, ["ends"] = ends, ["waiting"] = waiting });
+            JsonWriter.AppendValue(text, new Dictionary<string, object?> { ["crossing"] = crossing, ["ends"] = ends, ["routes"] = routes, ["waiting"] = waiting });
             return text.ToString();
 
             static object? Finite(double delay) => double.IsInfinity(delay) ? null : (object)delay;
@@ -328,6 +395,7 @@ namespace Sitrep.Host
             lock (_newsGate)
             {
                 _news.Clear();
+                _craftSaidItsLast.Clear();
                 _newsWaiting = new List<object?>();
             }
             var saved = Parsed(kept);
@@ -338,6 +406,10 @@ namespace Sitrep.Host
             foreach (var entry in Entries(saved, "ends"))
             {
                 RestoreEnd(entry);
+            }
+            foreach (var entry in Entries(saved, "routes"))
+            {
+                RestoreRoutes(entry);
             }
             foreach (var entry in Entries(saved, "waiting"))
             {
@@ -404,17 +476,28 @@ namespace Sitrep.Host
             var stamp = SavedStamp(entry, centres);
             if (Field(entry, "heard") is Dictionary<string, object?> heard && HeardSnapshotCodec.EndHeardFrom(heard) is { } gone)
             {
-                SendEndOn(craft, CraftStateTopic(craft), gone, gone.CapturedUt, stamp);
+                SendWordOn(craft, CraftStateTopic(craft), gone, gone.CapturedUt, stamp);
             }
             if (Field(entry, "seen") is Dictionary<string, object?> seen && HeardSnapshotCodec.EndSeenFrom(seen) is { } sighting)
             {
-                SendEndOn(craft, CraftSightingTopic(craft), sighting, sighting.CapturedUt, stamp);
+                SendWordOn(craft, CraftSightingTopic(craft), sighting, sighting.CapturedUt, stamp);
             }
         }
 
-        private void SendEndOn(string craft, string topic, object end, double ut, DelayStamp stamp)
+        private void RestoreRoutes(Dictionary<string, object?> entry)
         {
-            KeepEndInFlight(craft, topic, end, ut, stamp);
+            if (Field(entry, "craft") is not string craft || Field(entry, "centres") is not Dictionary<string, object?> centres
+                || Field(entry, "reach") is not Dictionary<string, object?> saved || HeardSnapshotCodec.ReachFrom(saved) is not { } reach)
+            {
+                return;
+            }
+            NoteSaidItsLast(craft, gone: true);
+            SendWordOn(craft, CraftReachTopic(craft), reach, reach.CapturedUt, SavedStamp(entry, centres));
+        }
+
+        private void SendWordOn(string craft, string topic, object word, double ut, DelayStamp stamp)
+        {
+            KeepCraftWordInFlight(craft, topic, word, ut, stamp);
             var node = NodeFor(topic);
             // A load of this run's own save finds it in the archive still, on its way under the delays it left with.
             if (_courier.Holds(node, topic, ut))
@@ -422,7 +505,7 @@ namespace Sitrep.Host
                 return;
             }
             _lastRecordedUt[topic] = ut;
-            _courier.Record(node, topic, end, ut, sentUnder: stamp);
+            _courier.Record(node, topic, word, ut, sentUnder: stamp);
         }
 
         private void RestoreWaiting(Dictionary<string, object?> entry)

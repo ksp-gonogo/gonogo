@@ -82,6 +82,8 @@ namespace Sitrep.Host.Tests.Comms
 
             public CraftEnd? EndOnItsWay(string vesselId, string centre) => null;
 
+            public bool NoRouteOnItsWay(string vesselId, string centre) => false;
+
             public void RecordCentreReport(string vesselId, CentreReport report, double ut)
             {
             }

@@ -51,6 +51,7 @@ namespace Sitrep.Host
         /// <summary>Notes the links of a craft that has gone, as <paramref name="links"/> had them. The first report of its going stands: a wreck may stay listed a while.</summary>
         private void NoteLinksItWentWith(string vesselId, LiveLinkGraph links)
         {
+            NoteSaidItsLast(vesselId, gone: true);
             if (!_goneCraftLinks.ContainsKey(vesselId))
             {
                 _goneCraftLinks[vesselId] = links.LinksOf(CraftPrefix + vesselId);
@@ -140,7 +141,7 @@ namespace Sitrep.Host
             _courier.Record(NodeFor(topic), topic, sighting, ut, sentUnder: stamp);
             if (!sighting.Exists)
             {
-                KeepEndInFlight(vesselId, topic, sighting, ut, stamp);
+                KeepCraftWordInFlight(vesselId, topic, sighting, ut, stamp);
             }
             _craftSightStamps[vesselId] = stamp;
             // A sighting of an object already gone, its going included, is held for until it lands.
@@ -268,8 +269,14 @@ namespace Sitrep.Host
                 var topic = CraftReachTopic(vesselId);
                 var sent = new DelayStamp(double.PositiveInfinity, sentUnder);
                 _lastRecordedUt[topic] = ut;
-                _courier.Record(NodeFor(topic), topic, new CraftReach(CraftStateRecorder.VesselPrefix + vesselId, ut, lastReachedUt), ut, sentUnder: sent);
+                var reach = new CraftReach(CraftStateRecorder.VesselPrefix + vesselId, ut, lastReachedUt);
+                _courier.Record(NodeFor(topic), topic, reach, ut, sentUnder: sent);
                 _craftReachStamps[vesselId] = sent;
+                // A link can still be quoted to a wreck, and a craft already gone has no route to tell of.
+                if (!HasSaidItsLast(vesselId))
+                {
+                    KeepCraftWordInFlight(vesselId, topic, reach, ut, sent);
+                }
             }
         }
 
@@ -344,6 +351,7 @@ namespace Sitrep.Host
             {
                 _destroyedCraft.Remove(activeVesselId);
                 _goneCraftLinks.Remove(activeVesselId);
+                NoteSaidItsLast(activeVesselId, gone: false);
             }
             if (destroyedVesselId != null)
             {
@@ -732,6 +740,7 @@ namespace Sitrep.Host
             if (!_destroyedCraft.Contains(vesselId))
             {
                 _goneCraftLinks.Remove(vesselId);
+                NoteSaidItsLast(vesselId, gone: false);
             }
             var node = FleetNodePrefix + vesselId;
             if (!SubjectConnected(node))
@@ -818,7 +827,7 @@ namespace Sitrep.Host
             _lastRecordedUt[topic] = ut;
             var sentUnder = end == CraftEnd.Terminated ? AtOnceAtHome(stamp) : stamp;
             _courier.Record(NodeFor(topic), topic, gone, ut, sentUnder: sentUnder);
-            KeepEndInFlight(vesselId, topic, gone, ut, sentUnder);
+            KeepCraftWordInFlight(vesselId, topic, gone, ut, sentUnder);
         }
 
         /*
