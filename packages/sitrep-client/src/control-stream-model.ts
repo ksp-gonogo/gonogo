@@ -12,6 +12,8 @@ export interface ControlSample {
   age: number;
   /** Value mapped into the shared 0..1 band. */
   value: number;
+  /** On a readback: SAS was on, so the axis was SAS's wherever the command left it centred. */
+  autopilot?: boolean;
 }
 
 export interface LoggedSample {
@@ -19,6 +21,8 @@ export interface LoggedSample {
   atUt: number;
   /** Already mapped into the shared 0..1 band. */
   value: number;
+  /** As on {@link ControlSample}. */
+  autopilot?: boolean;
 }
 
 /**
@@ -91,6 +95,13 @@ export function exceedsDeadband(
   );
 }
 
+/**
+ * How much longer than the strip the command history is kept. A readback can
+ * come home up to 1.5 s late, so the one at the strip's far end answers a
+ * command that has already left it, and is compared with that one.
+ */
+export const COMMAND_HISTORY_MARGIN_SECONDS = 2;
+
 export interface DeriveStripArgs {
   commandLog: readonly LoggedSample[];
   readbackLog: readonly LoggedSample[];
@@ -106,7 +117,8 @@ export interface DerivedStrip {
 /**
  * Turn the raw command + readback rings into the two age-indexed sample arrays
  * the sparkline draws, now-left / age-right. The strip spans 3*T: a command ages
- * 0..T (outgoing), T..2T (echo inbound), 2T..3T (confirmed). A readback received
+ * 0..T (outgoing), T..2T (echo inbound), 2T..3T (confirmed), and is kept
+ * {@link COMMAND_HISTORY_MARGIN_SECONDS} past that. A readback received
  * at UT r reflects the command issued at r - 2T, so it lands at age (nowUt-r)+2T,
  * i.e. the last T of received readback fills the confirmed zone [2T, 3T].
  */
@@ -120,7 +132,7 @@ export function deriveStrip({
   const inTransit: ControlSample[] = [];
   for (const s of commandLog) {
     const age = nowUt - s.atUt;
-    if (age < 0 || age > span) continue;
+    if (age < 0 || age > span + COMMAND_HISTORY_MARGIN_SECONDS) continue;
     inTransit.push({ age, value: s.value });
   }
   inTransit.sort((a, b) => a.age - b.age);
@@ -129,7 +141,7 @@ export function deriveStrip({
   for (const s of readbackLog) {
     const age = nowUt - s.atUt + 2 * oneWaySeconds;
     if (age < 2 * oneWaySeconds || age > span) continue;
-    echo.push({ age, value: s.value });
+    echo.push({ age, value: s.value, autopilot: s.autopilot });
   }
   echo.sort((a, b) => a.age - b.age);
 

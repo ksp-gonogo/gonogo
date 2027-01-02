@@ -151,12 +151,120 @@ describe("ControlDelayStream", () => {
     ).toBeNull();
   });
 
+  it("draws no deviation for a late readback whose own command has just left the strip", () => {
+    // The nudge ran from 5 s to 6 s ago, so it is off the 4.8 s strip, and its readback came home 1 s late.
+    const obeyed = stream({
+      inTransit: [
+        { age: 0, value: 0.5 },
+        { age: 4.95, value: 0.5 },
+        { age: 5, value: 0.3 },
+        { age: 6, value: 0.3 },
+        { age: 6.05, value: 0.5 },
+        { age: 6.8, value: 0.5 },
+      ],
+      echo: [
+        { age: 3.2, value: 0.5 },
+        { age: 3.9, value: 0.5 },
+        { age: 4, value: 0.3 },
+        { age: 4.8, value: 0.3 },
+      ],
+    });
+    const { container } = render(<ControlDelayStream streams={[obeyed]} />);
+    expect(container.querySelector('[data-role="echo"]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-role="deviation-actual"]'),
+    ).toBeNull();
+  });
+
+  it("draws no deviation where the history stops too soon to say what a readback answers", () => {
+    const cut = stream({
+      inTransit: [
+        { age: 0, value: 0.5 },
+        { age: 4.8, value: 0.5 },
+      ],
+      echo: [
+        { age: 4, value: 0.3 },
+        { age: 4.8, value: 0.3 },
+      ],
+    });
+    const { container } = render(<ControlDelayStream streams={[cut]} />);
+    expect(
+      container.querySelector('[data-role="deviation-actual"]'),
+    ).toBeNull();
+  });
+
+  it("ends the commanded line at the strip's far end, whatever history runs past it", () => {
+    const d = (oldest: number) =>
+      render(
+        <ControlDelayStream
+          streams={[
+            stream({
+              inTransit: [
+                { age: 0, value: 0.6 },
+                { age: oldest, value: 0.6 },
+              ],
+            }),
+          ]}
+        />,
+      )
+        .container.querySelector('[data-role="commanded"]')
+        ?.getAttribute("d");
+    expect(d(4.8)).toBeTruthy();
+    expect(d(6.8)).toBe(d(4.8));
+  });
+
+  it.each([
+    {
+      name: "a centred axis the autopilot flies",
+      at: 0.5,
+      autopilot: true,
+      off: false,
+    },
+    {
+      name: "a stick resting a hair off centre",
+      at: 0.52,
+      autopilot: true,
+      off: false,
+    },
+    {
+      name: "an axis held over with the autopilot on",
+      at: 0.3,
+      autopilot: true,
+      off: true,
+    },
+    {
+      name: "a centred axis with no autopilot",
+      at: 0.5,
+      autopilot: false,
+      off: true,
+    },
+  ])("says whether a moved reading is off-command: $name", ({
+    at,
+    autopilot,
+    off,
+  }) => {
+    const moved = stream({
+      inTransit: [
+        { age: 0, value: at },
+        { age: 6.8, value: at },
+      ],
+      echo: [
+        { age: 3, value: 0.9, autopilot },
+        { age: 4, value: 0.9, autopilot },
+      ],
+    });
+    const { container } = render(<ControlDelayStream streams={[moved]} />);
+    expect(
+      container.querySelector('[data-role="deviation-actual"]') !== null,
+    ).toBe(off);
+  });
+
   it("colours only the echo path from the first diverging sample onward, not the whole path", () => {
     // The first sample matches, the next two diverge: the warning treatment starts at the divergence, not the whole path.
     const partiallyDiverged = stream({
       inTransit: [
         { age: 0, value: 0.6 },
-        { age: 4.8, value: 0.6 },
+        { age: 6.8, value: 0.6 },
       ],
       echo: [
         { age: 3.2, value: 0.6 }, // matches: still "confirmed", not deviating
@@ -944,6 +1052,10 @@ describe("delivery decides the return leg and nothing else", () => {
       <ControlDelayStream
         streams={[
           stream({
+            inTransit: [
+              { age: 0, value: 0.6 },
+              { age: 6.8, value: 0.6 },
+            ],
             echo: [
               { age: 3.2, value: 0.6 },
               { age: 4.8, value: 0.1 },

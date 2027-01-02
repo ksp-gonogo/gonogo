@@ -41,6 +41,14 @@ export interface ControlStreamSample {
   age: number;
   /** Value in the shared 0..1 band. */
   value: number;
+  /**
+   * On a confirmed reading: the vessel's own autopilot, such as SAS, was
+   * flying this axis wherever the command left it centred. Such a reading is
+   * not drawn as off-command while the command it answers was at `0.5`, the
+   * centre of a signed axis. Absent or `false`, every reading is held to the
+   * command.
+   */
+  autopilot?: boolean;
 }
 
 /**
@@ -58,7 +66,12 @@ export interface ControlStreamDatum {
   label: string;
   /** One-way delay in seconds; the strip spans three times this. Below {@link STREAM_MIN_DELAY_SECONDS}, or `null`, nothing is drawn. */
   oneWaySeconds: number | null;
-  /** Commanded values still on their way to the craft. */
+  /**
+   * The commanded values, newest first. They are drawn to the end of the
+   * strip, three delays ago. Keep two seconds more than that: a confirmed
+   * reading can arrive late, and one whose command is no longer here is never
+   * drawn as off-command.
+   */
   inTransit: ControlStreamSample[];
   /** Values the craft has confirmed back. */
   echo: ControlStreamSample[];
@@ -190,8 +203,10 @@ const DEVIATION_EPSILON = 0.02;
  * show the value before it.
  */
 const READING_LATENESS_SECONDS = 1.5;
-/** How close to the rail's far end the oldest command must be for the history to count as running past it: a little over one 10 Hz sample. */
-const HISTORY_EDGE_SECONDS = 0.25;
+/** The middle of the 0..1 band, where a signed axis is centred. */
+const CENTRE = 0.5;
+/** How far off centre an axis is still the autopilot's: the 0.05 of full travel at which SAS gives way to the stick, in the 0..1 band. */
+const AUTOPILOT_CENTRE_REACH = 0.025;
 
 /** Soft distinct hues, in axis order (throttle, pitch, yaw, roll, ...). Wraps past four. */
 const STREAM_TOKENS = [
@@ -275,14 +290,14 @@ function clipToConfirmed(
   const span = first.age - before.age || 1;
   const t = (boundaryAge - before.age) / span;
   const value = before.value + t * (first.value - before.value);
-  return [{ age: boundaryAge, value }, ...echo.slice(after)];
+  const autopilot = before.autopilot === true || first.autopilot === true;
+  return [{ age: boundaryAge, value, autopilot }, ...echo.slice(after)];
 }
 
 /**
- * Clip a line so it ends exactly at the outgoing-stage boundary (`oneWay`, the
- * same value the T divider is drawn from), the mirror of `clipToConfirmed`.
- *
- * What a `fire-and-forget` entry gets for its solid leg. An interpolated vertex
+ * Clip a line so it ends exactly at `boundaryAge`, the mirror of
+ * `clipToConfirmed`: the strip's far end for an entry with a return leg, the T
+ * divider for the solid leg of a `fire-and-forget` one. An interpolated vertex
  * is placed on the boundary itself so the line's end lands on the divider rather
  * than short of or past it; what happens immediately past the divider is
  * {@link OUTGOING_TAIL}'s business, and it is not this line.
@@ -349,21 +364,16 @@ function commandedAt(
  * that do not, by index into `echo`. Neighbouring runs share their boundary
  * reading, so the line is drawn unbroken. A reading agrees when it lies within
  * the range the command took in the {@link READING_LATENESS_SECONDS} either
- * side of its moment. One whose allowance reaches back before the first
- * command on the rail always agrees, since what the craft was told then is
- * unknown.
+ * side of its moment. One whose allowance reaches back before the oldest
+ * command held always agrees, since what the craft was told then is unknown.
+ * So does one taken with the autopilot flying, where that range takes in the
+ * centre: a centred axis is the autopilot's to move.
  */
 function offCommandRuns(
   echo: readonly ControlStreamSample[],
   inTransit: ControlStreamSample[],
-  span: number,
 ): { from: number; to: number; off: boolean }[] {
-  // History reaching the rail's far end was cut there, and its oldest value held before it.
-  const heldPastRail =
-    inTransit.length > 0 &&
-    inTransit[inTransit.length - 1].age >= span - HISTORY_EDGE_SECONDS;
   const off = echo.map((s) => {
-    if (commandedAt(inTransit, s.age) === null) return false;
     let lo = Number.POSITIVE_INFINITY;
     let hi = Number.NEGATIVE_INFINITY;
     const take = (v: number | null) => {
@@ -373,14 +383,18 @@ function offCommandRuns(
     };
     const from = s.age - READING_LATENESS_SECONDS;
     const to = s.age + READING_LATENESS_SECONDS;
-    let before = commandedAt(inTransit, to);
-    if (before === null) {
-      if (!heldPastRail) return false;
-      before = inTransit[inTransit.length - 1].value;
-    }
+    const before = commandedAt(inTransit, to);
+    if (before === null) return false;
     take(commandedAt(inTransit, from));
     take(before);
     for (const c of inTransit) if (c.age > from && c.age < to) take(c.value);
+    if (
+      s.autopilot === true &&
+      lo <= CENTRE + AUTOPILOT_CENTRE_REACH &&
+      hi >= CENTRE - AUTOPILOT_CENTRE_REACH
+    ) {
+      return false;
+    }
     return s.value < lo - DEVIATION_EPSILON || s.value > hi + DEVIATION_EPSILON;
   });
   const runs: { from: number; to: number; off: boolean }[] = [];
@@ -434,9 +448,7 @@ function StreamPaths({
    * dissolving tail, and no return leg. The dividers never move.
    */
   const returnLeg = railDrawsReturnLeg(stream.tags);
-  const outgoing = returnLeg
-    ? stream.inTransit
-    : clipToOutgoing(stream.inTransit, oneT);
+  const outgoing = clipToOutgoing(stream.inTransit, returnLeg ? span : oneT);
   const cmd = outgoing.map((s) => ({
     x: xAt(s.age, span, padX),
     y: yAt(s.value),
@@ -473,7 +485,7 @@ function StreamPaths({
     x: xAt(s.age, span, padX),
     y: yAt(commandedAt(stream.inTransit, s.age) ?? s.value),
   }));
-  const runs = offCommandRuns(confirmedEcho, stream.inTransit, span);
+  const runs = offCommandRuns(confirmedEcho, stream.inTransit);
   /*
    * The readings older than anything this screen commanded have no commanded
    * line above them to carry the glow, so they carry it themselves from where

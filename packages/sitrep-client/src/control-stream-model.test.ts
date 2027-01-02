@@ -33,18 +33,19 @@ describe("normalize01", () => {
 describe("deriveStrip", () => {
   const oneWaySeconds = 1; // strip spans 3s: outgoing 0..1, echo 1..2, confirmed 2..3
 
-  it("ages commands now-left, oldest-right, dropping past the 3T span", () => {
+  it("ages commands now-left, oldest-right, keeping them two seconds past the 3T span", () => {
     const { inTransit } = deriveStrip({
       commandLog: [
         { atUt: 100, value: 0.5 }, // age 0 (now)
         { atUt: 98.5, value: 0.6 }, // age 1.5
-        { atUt: 96, value: 0.9 }, // age 4 -> dropped (> 3s)
+        { atUt: 96, value: 0.9 }, // age 4: off the strip, kept for a late readback
+        { atUt: 94.5, value: 0.2 }, // age 5.5 -> dropped (> 3s + 2s)
       ],
       readbackLog: [],
       nowUt: 100,
       oneWaySeconds,
     });
-    expect(inTransit.map((s) => s.age)).toEqual([0, 1.5]);
+    expect(inTransit.map((s) => s.age)).toEqual([0, 1.5, 4]);
     expect(inTransit[0].value).toBe(0.5);
   });
 

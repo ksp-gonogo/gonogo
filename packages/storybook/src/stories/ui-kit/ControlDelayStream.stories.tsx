@@ -58,7 +58,7 @@ function axis(
     id,
     label,
     oneWaySeconds: ONE_WAY,
-    inTransit: history(at),
+    inTransit: history(at, 0, 3 * ONE_WAY + 2),
     echo: history(echoAt, 2 * ONE_WAY),
     current: at(0),
     tags,

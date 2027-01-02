@@ -17,6 +17,7 @@ import {
   useTelemetryStoreOptional,
 } from "./context";
 import {
+  COMMAND_HISTORY_MARGIN_SECONDS,
   type ControlRange,
   type ControlSample,
   deriveStrip,
@@ -63,6 +64,13 @@ const CLIENT_FAULTS: ReadonlySet<string> = new Set(
   ).map((d) => d.id),
 );
 
+/** The axes SAS flies. It never touches the throttle or the translation axes. */
+const SAS_AXES: ReadonlySet<string> = new Set([
+  "vessel.control.pitch",
+  "vessel.control.yaw",
+  "vessel.control.roll",
+]);
+
 /** Coalescing cadence: record one command + readback sample and (past the deadband) dispatch, at 10 Hz. */
 const COALESCE_MS = 100;
 /**
@@ -97,7 +105,7 @@ export interface ControlStream {
   label: string;
   /** One-way delay seconds; the strip spans 3x this. null / near-zero => the component renders nothing. */
   oneWaySeconds: number | null;
-  /** Commanded path, now-left (age 0) to oldest (age ~ 3T), values in the shared 0..1 band. */
+  /** Commanded path, now-left (age 0) to oldest (a little past the strip's 3T, for a readback that comes home late), values in the shared 0..1 band. */
   inTransit: ControlSample[];
   /** Confirmed readback samples, populated for age ~ 2T..3T, empty when the axis has no readback. */
   echo: ControlSample[];
@@ -356,6 +364,10 @@ export function useControlStream(
   );
   const echoRawRef = useRef(echoRaw);
   echoRawRef.current = echoRaw;
+  // From the same report as the readback, so the two describe one moment.
+  const sasFlying = SAS_AXES.has(channelId) && readback?.sas === true;
+  const sasFlyingRef = useRef(sasFlying);
+  sasFlyingRef.current = sasFlying;
 
   // `toArgs` mirrored into a ref for the same reason `echoRawRef` above is:
   // `getControlChannel` hands back a FRESH object (and a fresh `toArgs`
@@ -418,6 +430,7 @@ export function useControlStream(
         recordSample(readbackRing.current, {
           atUt: utNowOf(clockRef.current) ?? 0,
           value: normalize01(echo, range),
+          autopilot: sasFlyingRef.current,
         });
       }
       const last = lastSentRef.current;
@@ -452,7 +465,11 @@ export function useControlStream(
       };
     }
     const span = 3 * oneWaySeconds;
-    trimBySpan(commandRing.current, nowUt, span);
+    trimBySpan(
+      commandRing.current,
+      nowUt,
+      span + COMMAND_HISTORY_MARGIN_SECONDS,
+    );
     trimBySpan(readbackRing.current, nowUt, span);
     const { inTransit, echo } = deriveStrip({
       commandLog: commandRing.current,

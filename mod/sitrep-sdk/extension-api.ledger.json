@@ -68176,6 +68176,10 @@
         "note": "New: the liquid colour a relief layer gives its open water, a CSS colour; the theme's water when absent"
       },
       {
+        "key": "ui-kit . ControlStreamSample#autopilot?",
+        "note": "New: the vessel's autopilot was flying the axis at this reading, so a centred command does not make it off-command"
+      },
+      {
         "key": "ui-kit . GraphProps#plotSize?",
         "note": "New: the plot's size in px, for a caller that sets its frame's size itself"
       },
