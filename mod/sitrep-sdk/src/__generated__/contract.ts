@@ -14520,6 +14520,62 @@ export interface SettledUplink
 	message?: string | null;
 }
 /**
+* A refused, failed or unanswered command whose notice the command centre has
+* finished with, an entry of `PendingUplinkQueue.cleared`. Useful for taking
+* the notice off every screen at the centre once one operator has dismissed
+* it, or once the same command has been sent again and has run.
+*
+* @category Comms
+*/
+export interface ClearedUplink
+{
+	/**
+	* Gonogo's own id for the dispatch, as on `SettledUplink.id`; empty when the
+	* command was never on the queue, or had left it unanswered.
+	*/
+	id: string;
+	/**
+	* The `requestId` the dispatching client gave the command, as on
+	* `SettledUplink.clientRequestId`.
+	*/
+	clientRequestId: string;
+	/** Wire command name (e.g. `vessel.control.setRcs`). */
+	command: string;
+	/**
+	* The id of the command centre that sent the command, as on
+	* `commandCentre.roster`.
+	*/
+	vantage: string;
+}
+/**
+* Takes the notice of one refused, failed or unanswered command off every
+* screen at the command centre that sent it. Useful for letting one operator
+* dismiss a notice that other screens at the centre are showing too.
+*
+* The notice is then listed in `PendingUplinkQueue.cleared`. A notice that is
+* already cleared is accepted again, and so is a command Gonogo has no answer
+* for, which leaves the list if its answer comes after all. A command known to
+* be another centre's is refused with `NotFound`, and so is a request that
+* names none.
+*
+* @category Command arguments
+*/
+export interface UplinkDismissRequest
+{
+	/** The command the notice is about, as `SettledUplink.command`. */
+	command: string;
+	/**
+	* The `requestId` its client gave it, as `SettledUplink.clientRequestId`;
+	* empty to name it by `UplinkDismissRequest.id`.
+	*/
+	clientRequestId: string;
+	/**
+	* Gonogo's own id for it, as `SettledUplink.id`, read only when
+	* `UplinkDismissRequest.clientRequestId` is empty.
+	*/
+	id: string;
+}
+/**
 * The `system.uplink.pending` payload: the whole queue, sent in full each
 * time.
 *
@@ -14541,6 +14597,16 @@ export interface PendingUplinkQueue
 	* only the latest few are kept. Empty, never null, when there are none.
 	*/
 	settled: SettledUplink[];
+	/**
+	* The refused, failed and unanswered commands this session may know of whose
+	* notice is finished with, oldest first, by the same rule as
+	* `PendingUplinkQueue.pending`: an operator dismissed it, or the same command
+	* was sent again and ran. A command stays in `PendingUplinkQueue.settled` for
+	* its usual time after it is listed here, and stays here after it has left
+	* `PendingUplinkQueue.settled`. Only the latest few are kept. Empty, never
+	* null, when there are none.
+	*/
+	cleared: ClearedUplink[];
 }
 /**
 * What a setting may hold, the mod's own or an Uplink's.

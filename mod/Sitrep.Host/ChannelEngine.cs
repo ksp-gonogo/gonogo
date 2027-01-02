@@ -2258,6 +2258,7 @@ namespace Sitrep.Host
             {
                 Pending = _pending.Where(p => !InternalCommands.Contains(p.Command)).Select(SnapshotOf).ToList(),
                 Settled = _settled.Where(s => !InternalCommands.Contains(s.Command)).ToList(),
+                Cleared = ClearedNotices(),
             };
             _engineStateTopics.Add(UplinkPendingTopic);
 
@@ -7204,6 +7205,7 @@ namespace Sitrep.Host
                     break;
                 default:
                     NoteLateAnswer(job, pendingId);
+                    ClearNoticesOf(job.Command, job.Vantage);
                     break;
             }
         }
@@ -7301,6 +7303,14 @@ namespace Sitrep.Host
         private void ListOutcome(DispatchCommandJob job, string? pendingId, SettledUplink entry)
         {
             var id = pendingId ?? job.PendingId;
+            if (job.GroupMembers == null)
+            {
+                ReopenNotice(job, id);
+                if (entry.Outcome != "answered")
+                {
+                    RememberNotice(job, id);
+                }
+            }
             // Only a command other screens saw on the queue has an outcome for them to hear.
             if (id == null)
             {
@@ -12636,6 +12646,8 @@ namespace Sitrep.Host
                 // What became of a command on the abandoned timeline is no news on this one.
                 _settled.Clear();
                 _settledDispatcher.Clear();
+                _notices.Clear();
+                _clearedNotices.Clear();
                 LogHost("timeline reset at UT " + resetUt.ToString("F2", ic) + ", " + why + ": " + ResetDelivery(tick.Ut, tick.Save, pendingBefore, dispatchersBefore));
                 RecomputeChannelBirthFromArchive();
                 _failedCommands.Clear();
@@ -13611,8 +13623,8 @@ namespace Sitrep.Host
         }
 
         /// <summary>
-        /// Refuses a cancel, a send again or a gate check whose args cannot be
-        /// read, with the argument named. These three are answered on the
+        /// Refuses a cancel, a send again, a dismissal or a gate check whose args
+        /// cannot be read, with the argument named. These are answered on the
         /// Courier thread ahead of the handler stores, so the dispatch-time
         /// check that covers every registered command never sees them.
         /// </summary>
@@ -13622,6 +13634,7 @@ namespace Sitrep.Host
             {
                 UplinkCancelCommand => typeof(UplinkCancelRequest),
                 UplinkResendCommand => typeof(UplinkResendRequest),
+                UplinkDismissCommand => typeof(UplinkDismissRequest),
                 GateCheckCommand => typeof(GateCheckRequest),
                 _ => HostCommandArgsType(job.Command),
             };
@@ -13661,8 +13674,8 @@ namespace Sitrep.Host
                 return;
             }
 
-            // A cancel or a send again acts on the store-and-forward network, which
-            // lives on this thread; it never runs on the game's main thread.
+            // A cancel, a send again or a dismissal acts on the store-and-forward network
+            // or the queue, which live on this thread; it never runs on the game's main thread.
             if (TryHandleUplinkAction(job) || TryHandleHostCommand(job) || TryHandleModeCommand(job))
             {
                 return;
@@ -13761,6 +13774,7 @@ namespace Sitrep.Host
                 // classifyCommandRejection reports "the machinery broke, a retry
                 // may work". A limit breach is neither of those things. Nothing
                 // broke, and no number of retries moves a limit.
+                RememberNotice(job, null);
                 job.OnResult(GateRefusalResult(gate));
                 job.Done?.Set();
                 return;
@@ -13853,6 +13867,7 @@ namespace Sitrep.Host
             // order by. Refused where it was pressed.
             if (!DelayKnown(job.Vantage, node))
             {
+                RememberNotice(job, null);
                 job.OnResult(CommandResult.Fail(CommandErrorCode.NoConnection, SubjectDelayUnknownDetail));
                 job.Done?.Set();
                 return;
@@ -13865,6 +13880,7 @@ namespace Sitrep.Host
             var sentSeconds = plannedSeconds ?? (lostOnTheWay ? SecondsIntoALostLink(job.Vantage, node) : UplinkDelayTo(job.Vantage, node));
             if (sentSeconds == null)
             {
+                RememberNotice(job, null);
                 job.OnResult(CommandResult.Fail(CommandErrorCode.NoConnection, SubjectDelayUnknownDetail));
                 job.Done?.Set();
                 return;
@@ -14290,6 +14306,8 @@ namespace Sitrep.Host
                 Settled = queue.Settled.FindAll(entry =>
                     entry.Vantage == viewer.Vantage
                     || (_settledDispatcher.TryGetValue(entry.Id, out var dispatcher) && dispatcher == viewer.SessionId)),
+                Cleared = queue.Cleared.FindAll(entry =>
+                    entry.Vantage == viewer.Vantage || ClearedFor(entry, viewer.SessionId)),
             };
         }
 

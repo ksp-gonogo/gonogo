@@ -4,7 +4,7 @@ info:
   version: 52.31.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
-    subscribes to and 105 commands it sends, each with its payload and what it
+    subscribes to and 106 commands it sends, each with its payload and what it
     means, all over one socket.
 
     ## Frames the mod sends
@@ -3565,6 +3565,26 @@ channels:
         $ref: "#/components/messages/commandRequest.system.uplink.cancel"
       commandResponse:
         $ref: "#/components/messages/commandResponse.system.uplink.cancel"
+  system.uplink.dismiss:
+    address: system.uplink.dismiss
+    description: |-
+      Takes the notice of one refused, failed or unanswered command off every
+      screen at the command centre that sent it. Useful for letting one operator
+      dismiss a notice that other screens at the centre are showing too.
+
+      The notice is then listed in `PendingUplinkQueue.cleared`. A notice that is
+      already cleared is accepted again, and so is a command Gonogo has no answer
+      for, which leaves the list if its answer comes after all. A command known to
+      be another centre's is refused with `NotFound`, and so is a request that
+      names none.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delayed: false
+    messages:
+      commandRequest:
+        $ref: "#/components/messages/commandRequest.system.uplink.dismiss"
+      commandResponse:
+        $ref: "#/components/messages/commandResponse.system.uplink.dismiss"
   system.uplink.resend:
     address: system.uplink.resend
     description: |-
@@ -5967,6 +5987,20 @@ operations:
         $ref: "#/channels/system.uplink.cancel"
       messages:
         - $ref: "#/channels/system.uplink.cancel/messages/commandResponse"
+  dispatch:system.uplink.dismiss:
+    action: send
+    channel:
+      $ref: "#/channels/system.uplink.dismiss"
+    title: Dispatch system.uplink.dismiss
+    tags:
+      - name: system
+    messages:
+      - $ref: "#/channels/system.uplink.dismiss/messages/commandRequest"
+    reply:
+      channel:
+        $ref: "#/channels/system.uplink.dismiss"
+      messages:
+        - $ref: "#/channels/system.uplink.dismiss/messages/commandResponse"
   dispatch:system.uplink.resend:
     action: send
     channel:
@@ -8781,6 +8815,21 @@ components:
                 const: system.uplink.cancel
               args:
                 $ref: "#/components/schemas/UplinkCancelRequest"
+    commandRequest.system.uplink.dismiss:
+      name: command-request
+      title: Dispatch system.uplink.dismiss
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-request` envelope for `system.uplink.dismiss`, with its typed `args`.
+        allOf:
+          - $ref: "#/components/schemas/CommandRequest"
+          - properties:
+              command:
+                const: system.uplink.dismiss
+              args:
+                $ref: "#/components/schemas/UplinkDismissRequest"
     commandRequest.system.uplink.resend:
       name: command-request
       title: Dispatch system.uplink.resend
@@ -10342,6 +10391,19 @@ components:
           - properties:
               result:
                 $ref: "#/components/schemas/UplinkActionReply"
+    commandResponse.system.uplink.dismiss:
+      name: command-response
+      title: Reply to system.uplink.dismiss
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-response` envelope for `system.uplink.dismiss`, with its typed `result`.
+        allOf:
+          - $ref: "#/components/schemas/CommandResponse"
+          - properties:
+              result:
+                $ref: "#/components/schemas/CommandResult"
     commandResponse.system.uplink.resend:
       name: command-response
       title: Reply to system.uplink.resend
@@ -31923,6 +31985,39 @@ components:
           description: |-
             Whether to cancel every later number on the lane too, up to the newest this
             centre has sent.
+    UplinkDismissRequest:
+      type: object
+      description: |-
+        Takes the notice of one refused, failed or unanswered command off every
+        screen at the command centre that sent it. Useful for letting one operator
+        dismiss a notice that other screens at the centre are showing too.
+
+        The notice is then listed in `PendingUplinkQueue.cleared`. A notice that is
+        already cleared is accepted again, and so is a command Gonogo has no answer
+        for, which leaves the list if its answer comes after all. A command known to
+        be another centre's is refused with `NotFound`, and so is a request that
+        names none.
+      required:
+        - command
+        - clientRequestId
+        - id
+      properties:
+        command:
+          type: string
+          x-sitrep-unit: id
+          description: The command the notice is about, as `SettledUplink.command`.
+        clientRequestId:
+          type: string
+          x-sitrep-unit: id
+          description: |-
+            The `requestId` its client gave it, as `SettledUplink.clientRequestId`;
+            empty to name it by `UplinkDismissRequest.id`.
+        id:
+          type: string
+          x-sitrep-unit: id
+          description: |-
+            Gonogo's own id for it, as `SettledUplink.id`, read only when
+            `UplinkDismissRequest.clientRequestId` is empty.
     UplinkResendRequest:
       type: object
       description: |-

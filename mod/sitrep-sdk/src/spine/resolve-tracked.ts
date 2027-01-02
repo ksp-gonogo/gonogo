@@ -1,3 +1,4 @@
+import type { ClearedUplink } from "../__generated__/contract";
 import {
   classifyRetained,
   type InFlightCommand,
@@ -39,6 +40,8 @@ export interface PendingUplinkQueueLike {
   pending: PendingEntry[];
   /** Absent from a mod that reports no outcomes. */
   settled?: SettledEntry[];
+  /** Absent from a mod that keeps no record of which notices are finished with. */
+  cleared?: ClearedUplink[];
 }
 
 export type TrackedResolution =

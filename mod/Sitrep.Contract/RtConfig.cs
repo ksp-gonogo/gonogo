@@ -357,6 +357,7 @@ public static class RtConfig
                 typeof(PendingUplinkQueue),
                 // Its settled outcomes, on the same payload.
                 typeof(SettledUplink),
+                typeof(ClearedUplink),
                 // A declared command gate's verdict: the refusal payload and the
                 // per-command entry of the addressability set. Registered here
                 // for AutoI(false) so the generated interfaces stay I-prefix-free
@@ -563,6 +564,7 @@ public static class RtConfig
                 typeof(CommsJourneyEvent),
                 typeof(UplinkCancelRequest),
                 typeof(UplinkResendRequest),
+                typeof(UplinkDismissRequest),
                 typeof(UplinkActionReply),
                 typeof(GateCheckRequest),
                 // commcast.ledger, and the descriptor that opens every

@@ -134,6 +134,7 @@ namespace Sitrep.Host
                 }
                 if (gate.Outcome == GateOutcome.Fail)
                 {
+                    RememberNotice(job, null);
                     job.OnResult(GateRefusalResult(gate));
                     RefuseGroup(group, job, "\"" + job.Command + "\" was refused");
                     return;
@@ -153,6 +154,7 @@ namespace Sitrep.Host
                 var memberNode = ResolveSubjectNode(job);
                 if (SeenAnotherCraft(job, memberNode))
                 {
+                    RememberNotice(job, null);
                     job.OnResult(CommandResult.Fail(CommandErrorCode.WrongState, SwitchDetailFor(job)));
                     RefuseGroup(group, job, "the active vessel has changed since the one on screen was current");
                     return;

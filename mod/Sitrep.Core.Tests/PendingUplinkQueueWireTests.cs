@@ -50,6 +50,25 @@ namespace Sitrep.Core.Tests
 
             Assert.Equal(JsonValueKind.Array, el.GetProperty("pending").ValueKind);
             Assert.Equal(0, el.GetProperty("pending").GetArrayLength());
+            Assert.Equal(0, el.GetProperty("cleared").GetArrayLength());
+        }
+
+        [Fact]
+        public void AClearedNoticeSerializesToCamelCaseWireShape()
+        {
+            var el = Write(new PendingUplinkQueue
+            {
+                Cleared = new List<ClearedUplink>
+                {
+                    new ClearedUplink { Id = "e1", ClientRequestId = "c4", Command = "vessel.control.setRcs", Vantage = "KSC" },
+                    new ClearedUplink { ClientRequestId = "c5", Command = "vessel.control.setSas", Vantage = "KSC" },
+                },
+            });
+
+            Assert.Equal(
+                "[{\"id\":\"e1\",\"clientRequestId\":\"c4\",\"command\":\"vessel.control.setRcs\",\"vantage\":\"KSC\"},"
+                + "{\"id\":\"\",\"clientRequestId\":\"c5\",\"command\":\"vessel.control.setSas\",\"vantage\":\"KSC\"}]",
+                el.GetProperty("cleared").GetRawText());
         }
 
         [Fact]

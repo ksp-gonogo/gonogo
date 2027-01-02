@@ -397,6 +397,12 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     requestIds: "id",
     type: "id",
   },
+  "ClearedUplink": {
+    clientRequestId: "id",
+    command: "id",
+    id: "id",
+    vantage: "id",
+  },
   "ClosestApproach": {
     distance: "m",
     time: "ut",
@@ -2557,6 +2563,11 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "UplinkDelayReport": {
     activeVessel: "id",
   },
+  "UplinkDismissRequest": {
+    clientRequestId: "id",
+    command: "id",
+    id: "id",
+  },
   "UplinkResendRequest": {
     craft: "id",
     epoch: "count",
@@ -4077,6 +4088,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     meshes: "PartShapeMesh[]",
   },
   "PendingUplinkQueue": {
+    cleared: "ClearedUplink[]",
     pending: "PendingUplink[]",
     settled: "SettledUplink[]",
   },

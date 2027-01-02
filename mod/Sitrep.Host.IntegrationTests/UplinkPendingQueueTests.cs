@@ -1029,6 +1029,273 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>An engine at UT 0 with two command centres and a 5 s one-way delay, for the notice tests.</summary>
+        private static ChannelEngine NoticeEngine()
+        {
+            var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterCommandCentreSource(new StaticSource("ground:gs1"));
+            engine.RegisterCommandCentreSource(new StaticSource("ground:gs2"));
+            engine.RegisterUplink(new PendingQueueTestUplink());
+            engine.Start();
+            NoticeTick(engine, 0.0);
+            return engine;
+        }
+
+        private static void NoticeTick(ChannelEngine engine, double ut) =>
+            engine.TickAndWait(ut, FreezeGateTestUplink.Snapshot(ut, connected: true, delay: 5.0), Timeout);
+
+        /// <summary>Sends <paramref name="command"/> at <paramref name="ut"/> and runs the game until its reply is home, 12 s later.</summary>
+        private static void SendAndHear(ChannelEngine engine, double ut, string id, string args, string centre = "ground:gs1", string command = PendingQueueTestUplink.FussyCommand, string? sessionId = null)
+        {
+            engine.DispatchCommandAndWait(command, args, centre, _ => { }, TestBudgets.Op, clientRequestId: id, sessionId: sessionId);
+            NoticeTick(engine, ut + 1);
+            NoticeTick(engine, ut + 11);
+            NoticeTick(engine, ut + 12);
+        }
+
+        private static CommandResult Dismiss(ChannelEngine engine, string id, string centre = "ground:gs1", string command = PendingQueueTestUplink.FussyCommand, string queueId = "", string? sessionId = null)
+        {
+            object? reply = null;
+            engine.DispatchCommandAndWait(
+                ChannelEngine.UplinkDismissCommand,
+                new Dictionary<string, object?> { ["command"] = command, ["clientRequestId"] = id, ["id"] = queueId },
+                centre,
+                r => reply = r,
+                TestBudgets.Op,
+                sessionId: sessionId);
+            return Assert.IsType<CommandResult>(reply);
+        }
+
+        private static string[] ClearedIds(ChannelEngine engine) =>
+            Queue(engine).Cleared.Select(c => c.ClientRequestId).ToArray();
+
+        /// <summary>
+        /// A dismissed notice is listed as cleared for every connection at its
+        /// command centre and for none at another, while its outcome stays
+        /// listed for its usual time.
+        /// </summary>
+        [Fact]
+        public async Task ADismissedNoticeIsClearedForEveryScreenAtItsCentreOnly()
+        {
+            using var engine = NoticeEngine();
+            await using var watcher = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+            await using var elsewhere = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+            await watcher.SendAsync(EnvelopeCodec.WriteSetVantage(new SetVantage { CentreId = "ground:gs1" }));
+            await elsewhere.SendAsync(EnvelopeCodec.WriteSetVantage(new SetVantage { CentreId = "ground:gs2" }));
+            await SubscribeAsync(watcher, ChannelEngine.UplinkPendingTopic, Timeout);
+            await SubscribeAsync(elsewhere, ChannelEngine.UplinkPendingTopic, Timeout);
+
+            SendAndHear(engine, 0, "c1", "no");
+            Assert.Empty(Queue(engine).Cleared);
+
+            Assert.True(Dismiss(engine, "c1").Success);
+            NoticeTick(engine, 13);
+
+            var cleared = Assert.Single(await LatestClearedAsync(engine, watcher));
+            Assert.Equal("c1", cleared.GetProperty("clientRequestId").GetString());
+            Assert.Equal(PendingQueueTestUplink.FussyCommand, cleared.GetProperty("command").GetString());
+            Assert.Equal("ground:gs1", cleared.GetProperty("vantage").GetString());
+            Assert.Equal(Queue(engine).Settled.Single().Id, cleared.GetProperty("id").GetString());
+            Assert.Empty(await LatestClearedAsync(engine, elsewhere));
+        }
+
+        [Fact]
+        public void AnotherCentreCannotDismissANotice()
+        {
+            using var engine = NoticeEngine();
+            SendAndHear(engine, 0, "c1", "no");
+
+            var refused = Dismiss(engine, "c1", centre: "ground:gs2");
+
+            Assert.False(refused.Success);
+            Assert.Equal(CommandErrorCode.NotFound, refused.ErrorCode);
+            Assert.Empty(Queue(engine).Cleared);
+        }
+
+        [Fact]
+        public void TheSessionThatSentACommandMayDismissItsNoticeFromAnyCentre()
+        {
+            using var engine = NoticeEngine();
+            SendAndHear(engine, 0, "c1", "no", sessionId: "s1");
+
+            Assert.True(Dismiss(engine, "c1", centre: "ground:gs2", sessionId: "s1").Success);
+            Assert.Equal(new[] { "c1" }, ClearedIds(engine));
+        }
+
+        [Fact]
+        public void ANoticeMayBeDismissedTwiceAndOneThatNamesNoCommandNotAtAll()
+        {
+            using var engine = NoticeEngine();
+            SendAndHear(engine, 0, "c1", "no");
+
+            Assert.True(Dismiss(engine, "c1").Success);
+            Assert.True(Dismiss(engine, "c1").Success);
+            Assert.Equal(new[] { "c1" }, ClearedIds(engine));
+
+            Assert.Equal(CommandErrorCode.NotFound, Dismiss(engine, "").ErrorCode);
+        }
+
+        /// <summary>A screen may judge a command lost that the mod has no outcome for, and its id still clears it for the centre.</summary>
+        [Fact]
+        public void ACommandWithNoOutcomeIsClearedByItsRequestId()
+        {
+            using var engine = NoticeEngine();
+
+            Assert.True(Dismiss(engine, "lost").Success);
+            Assert.True(Dismiss(engine, "lost").Success);
+
+            var cleared = Assert.Single(Queue(engine).Cleared);
+            Assert.Equal("lost", cleared.ClientRequestId);
+            Assert.Equal("ground:gs1", cleared.Vantage);
+            Assert.Equal(CommandErrorCode.NotFound, Dismiss(engine, "lost", centre: "ground:gs2").ErrorCode);
+        }
+
+        /// <summary>A command cleared while unanswered is news again when its answer comes, and another centre cannot clear it.</summary>
+        [Fact]
+        public void AnAnswerThatComesAfterTheCommandWasClearedIsANewNotice()
+        {
+            using var engine = NoticeEngine();
+            engine.DispatchCommandAndWait(PendingQueueTestUplink.FussyCommand, "no", "ground:gs1", _ => { }, TestBudgets.Op, clientRequestId: "c1");
+            NoticeTick(engine, 1);
+            Assert.Equal(CommandErrorCode.NotFound, Dismiss(engine, "c1", centre: "ground:gs2").ErrorCode);
+            Assert.True(Dismiss(engine, "c1").Success);
+            Assert.Equal(Queue(engine).Pending.Single().Id, Queue(engine).Cleared.Single().Id);
+
+            NoticeTick(engine, 11);
+            NoticeTick(engine, 12);
+
+            Assert.Equal("c1", Assert.Single(Queue(engine).Settled).ClientRequestId);
+            Assert.Empty(Queue(engine).Cleared);
+            Assert.True(Dismiss(engine, "c1").Success);
+            Assert.Equal(new[] { "c1" }, ClearedIds(engine));
+        }
+
+        [Fact]
+        public void ACommandWithNoClientRequestIdIsDismissedByItsQueueId()
+        {
+            using var engine = NoticeEngine();
+            SendAndHear(engine, 0, "", "no");
+            var id = Queue(engine).Settled.Single().Id;
+
+            Assert.True(Dismiss(engine, "", queueId: id).Success);
+            Assert.Equal(id, Queue(engine).Cleared.Single().Id);
+        }
+
+        /// <summary>
+        /// The same command sent again clears the earlier refusal when its reply
+        /// gets home and not while it is on its way, and only if it ran.
+        /// </summary>
+        [Fact]
+        public void ALaterSendThatRunsClearsTheEarlierNoticeWhenItsReplyIsHome()
+        {
+            using var engine = NoticeEngine();
+            SendAndHear(engine, 0, "c1", "no");
+            SendAndHear(engine, 20, "c2", "no");
+            Assert.Empty(Queue(engine).Cleared);
+
+            engine.DispatchCommandAndWait(PendingQueueTestUplink.FussyCommand, "yes", "ground:gs1", _ => { }, TestBudgets.Op, clientRequestId: "c3");
+            NoticeTick(engine, 41);
+            NoticeTick(engine, 41.5);
+            Assert.Empty(Queue(engine).Cleared);
+
+            NoticeTick(engine, 51);
+            NoticeTick(engine, 52);
+            Assert.Equal(new[] { "c1", "c2" }, ClearedIds(engine));
+        }
+
+        [Fact]
+        public void ALaterSendThatRunsLeavesAnotherCentresNoticeAndAnotherCommandsNotice()
+        {
+            using var engine = NoticeEngine();
+            SendAndHear(engine, 0, "theirs", "no", centre: "ground:gs2");
+            SendAndHear(engine, 20, "other", "x", command: PendingQueueTestUplink.RefusedCommand);
+
+            SendAndHear(engine, 40, "ran", "yes");
+
+            Assert.Empty(Queue(engine).Cleared);
+        }
+
+        /// <summary>A screen keeps its notice long after the queue stops listing the outcome, so both ways of clearing it work then too.</summary>
+        [Fact]
+        public void ANoticeIsClearedAfterItsOutcomeHasLeftTheQueue()
+        {
+            using var engine = NoticeEngine();
+            SendAndHear(engine, 0, "c1", "no");
+            SendAndHear(engine, 20, "c2", "x", command: PendingQueueTestUplink.RefusedCommand);
+            NoticeTick(engine, 1000);
+            NoticeTick(engine, 1001);
+            Assert.Empty(Queue(engine).Settled);
+
+            SendAndHear(engine, 1001, "c3", "yes");
+            Assert.True(Dismiss(engine, "c2", command: PendingQueueTestUplink.RefusedCommand).Success);
+
+            Assert.Equal(new[] { "c1", "c2" }, ClearedIds(engine));
+        }
+
+        [Fact]
+        public void AnUndelayedCommandsNoticeIsClearedTheSameWay()
+        {
+            using var engine = NoticeEngine();
+            SendAndHear(engine, 0, "c1", "no", command: PendingQueueTestUplink.UndelayedFussyCommand);
+            Assert.Empty(Queue(engine).Settled);
+
+            SendAndHear(engine, 20, "c2", "yes", command: PendingQueueTestUplink.UndelayedFussyCommand);
+
+            var cleared = Assert.Single(Queue(engine).Cleared);
+            Assert.Equal("c1", cleared.ClientRequestId);
+            Assert.Equal("", cleared.Id);
+        }
+
+        [Fact]
+        public void OneCommandRefusedOverAndOverLeavesRoomForOtherNotices()
+        {
+            using var engine = NoticeEngine();
+            SendAndHear(engine, 0, "kept", "x", command: PendingQueueTestUplink.RefusedCommand);
+            for (var i = 0; i < 200; i++)
+            {
+                engine.DispatchCommandAndWait(PendingQueueTestUplink.UndelayedFussyCommand, "no", "ground:gs1", _ => { }, TestBudgets.Op, clientRequestId: "n" + i);
+            }
+            NoticeTick(engine, 20);
+
+            Assert.True(Dismiss(engine, "kept", command: PendingQueueTestUplink.RefusedCommand).Success);
+            Assert.True(Dismiss(engine, "n199", command: PendingQueueTestUplink.UndelayedFussyCommand).Success);
+
+            SendAndHear(engine, 21, "ran", "yes", command: PendingQueueTestUplink.UndelayedFussyCommand);
+            Assert.DoesNotContain("n0", ClearedIds(engine));
+        }
+
+        [Fact]
+        public void ATimelineResetForgetsEveryNotice()
+        {
+            using var engine = NoticeEngine();
+            NoticeTick(engine, 100);
+            SendAndHear(engine, 100, "c1", "no");
+            SendAndHear(engine, 120, "c2", "no");
+            Assert.True(Dismiss(engine, "c1").Success);
+
+            // Quickloaded back to before either was sent.
+            NoticeTick(engine, 90);
+
+            Assert.Empty(Queue(engine).Cleared);
+            SendAndHear(engine, 91, "c3", "yes");
+            Assert.Empty(Queue(engine).Cleared);
+        }
+
+        /// <summary>The <c>cleared</c> entries on the last pending frame to arrive.</summary>
+        private static async Task<List<System.Text.Json.JsonElement>> LatestClearedAsync(ChannelEngine engine, TestClient client)
+        {
+            var cleared = new List<System.Text.Json.JsonElement>();
+            foreach (var raw in await ReceiveAllSentAsync(engine, client))
+            {
+                if (EnvelopeCodec.ParseServerMessage(raw) is StreamData data && data.Topic == ChannelEngine.UplinkPendingTopic)
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(raw);
+                    cleared = doc.RootElement.GetProperty("payload").GetProperty("cleared").EnumerateArray().Select(e => e.Clone()).ToList();
+                }
+            }
+            return cleared;
+        }
+
         private static PendingUplinkQueue Queue(ChannelEngine engine) =>
             Assert.IsType<PendingUplinkQueue>(engine.PayloadOf(ChannelEngine.UplinkPendingTopic));
 
@@ -1206,6 +1473,12 @@ namespace Sitrep.Host.IntegrationTests
             /// <summary>A command the game always refuses, with its own words.</summary>
             public const string RefusedCommand = "pending-queue-test.refuse";
 
+            /// <summary>A command the game runs when its argument is "yes" and refuses otherwise.</summary>
+            public const string FussyCommand = "pending-queue-test.fussy";
+
+            /// <summary><see cref="FussyCommand"/> with no signal delay, so it is never on the queue.</summary>
+            public const string UndelayedFussyCommand = "pending-queue-test.fussy-undelayed";
+
             private int _handled;
 
             public int HandledCount => Volatile.Read(ref _handled);
@@ -1249,6 +1522,8 @@ namespace Sitrep.Host.IntegrationTests
                     new CommandDeclaration { Command = RpmCapCommand, Delay = DelayRole.Delayed, Subject = VesselViewProvider.ControlTopic },
                     new CommandDeclaration { Command = ActionGroupCommand, Delay = DelayRole.Delayed, Subject = VesselViewProvider.ControlTopic },
                     new CommandDeclaration { Command = RefusedCommand, Delay = DelayRole.Delayed, Subject = VesselViewProvider.ControlTopic },
+                    new CommandDeclaration { Command = FussyCommand, Delay = DelayRole.Delayed, Subject = VesselViewProvider.ControlTopic },
+                    new CommandDeclaration { Command = UndelayedFussyCommand, Delay = DelayRole.TrueNow },
                 },
             };
 
@@ -1278,6 +1553,12 @@ namespace Sitrep.Host.IntegrationTests
                 host.AddCommandHandler<string, CommandResult>(
                     RefusedCommand,
                     _ => CommandResult.Fail(CommandErrorCode.ModeUnavailable, "No RCS thrusters aboard"));
+                foreach (var fussy in new[] { FussyCommand, UndelayedFussyCommand })
+                {
+                    host.AddCommandHandler<string, CommandResult>(
+                        fussy,
+                        args => args == "yes" ? CommandResult.Ok() : CommandResult.Fail(CommandErrorCode.ModeUnavailable, "Not now"));
+                }
                 host.SetConnectivitySource(ComputeConnected);
                 host.SetSignalDelaySource(ComputeDelay);
             }

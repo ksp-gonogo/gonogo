@@ -24,6 +24,8 @@ namespace Sitrep.Host
 
         internal const string UplinkResendCommand = "system.uplink.resend";
 
+        internal const string UplinkDismissCommand = "system.uplink.dismiss";
+
         /// <summary>The most journey events kept per timeline; the oldest go first.</summary>
         private const int JourneyEventCap = 500;
 
@@ -533,6 +535,8 @@ namespace Sitrep.Host
             _commandArgTypes[UplinkCancelCommand] = typeof(UplinkCancelRequest);
             _commandDeclarations[UplinkResendCommand] = new CommandDeclaration { Command = UplinkResendCommand };
             _commandArgTypes[UplinkResendCommand] = typeof(UplinkResendRequest);
+            _commandDeclarations[UplinkDismissCommand] = new CommandDeclaration { Command = UplinkDismissCommand };
+            _commandArgTypes[UplinkDismissCommand] = typeof(UplinkDismissRequest);
         }
 
         /// <summary>The journey reports that have reached <paramref name="centre"/>, about its own commands, oldest first.</summary>
@@ -585,6 +589,7 @@ namespace Sitrep.Host
             {
                 return false;
             }
+            RememberNotice(job, null);
             job.OnResult(CommandResult.Fail(CommandErrorCode.WrongState, SwitchDetailFor(job)));
             job.Done?.Set();
             return true;
@@ -668,6 +673,7 @@ namespace Sitrep.Host
             {
                 return false;
             }
+            RememberNotice(job, null);
             job.OnResult(CommandResult.Fail(CommandErrorCode.WrongScene, NoActiveCraftDetail));
             job.Done?.Set();
             return true;
@@ -720,6 +726,7 @@ namespace Sitrep.Host
             catch (DuplicateMessageIdException duplicate)
             {
                 LogHost("command \"" + job.Command + "\" was refused: " + duplicate.Message);
+                RememberNotice(job, null);
                 job.OnResult(CommandResult.Fail(CommandErrorCode.WrongState, OrderAlreadyWaitingDetail));
                 job.Done?.Set();
                 return true;
@@ -1666,9 +1673,9 @@ namespace Sitrep.Host
         };
 
         /// <summary>
-        /// Answers a cancel or a send again on the Courier thread, where the network
-        /// lives, rather than on the game's main thread. True when the command was
-        /// one of the two.
+        /// Answers a cancel, a send again or a dismissal on the Courier thread, where
+        /// the network and the queue live, rather than on the game's main thread.
+        /// True when the command was one of the three.
         /// </summary>
         private bool TryHandleUplinkAction(DispatchCommandJob job)
         {
@@ -1681,6 +1688,12 @@ namespace Sitrep.Host
             if (string.Equals(job.Command, UplinkResendCommand, StringComparison.Ordinal))
             {
                 job.OnResult(Resend(BindCommandArgs(job.Args, typeof(UplinkResendRequest)) as UplinkResendRequest, job.Vantage));
+                job.Done?.Set();
+                return true;
+            }
+            if (string.Equals(job.Command, UplinkDismissCommand, StringComparison.Ordinal))
+            {
+                job.OnResult(DismissNotice(BindCommandArgs(job.Args, typeof(UplinkDismissRequest)) as UplinkDismissRequest, job.Vantage, job.SessionId));
                 job.Done?.Set();
                 return true;
             }

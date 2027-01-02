@@ -1,3 +1,4 @@
+import type { ClearedUplink } from "../__generated__/contract";
 import type { CommandErrorCode } from "../__generated__/error-codes";
 import type { CommandStatus } from "../api/types";
 import {
@@ -8,8 +9,24 @@ import {
   type SettledEntry,
 } from "../command-delay";
 import { type Value, value } from "../unit-system/value";
+import type { TelemetryClient } from "./client";
+import type { CommandOutcomeSet } from "./command-outcomes";
 import type { CommandFailure, CommandFound, CommandRefusal } from "./lifecycle";
 import type { PendingUplinkQueueLike } from "./resolve-tracked";
+
+/** Marks a row id as the mod's own id, for a command whose sender gave none. */
+const QUEUE_ID_PREFIX = "uplink:";
+
+const LOCAL_REFUSAL_PREFIX = "local-refusal:";
+
+/** The id of a refusal this screen made itself, before the command was sent. */
+export function localRefusalId(command: string, seq: number): string {
+  return `${LOCAL_REFUSAL_PREFIX}${command}:${seq}`;
+}
+
+function isLocalRefusal(id: string): boolean {
+  return id.startsWith(LOCAL_REFUSAL_PREFIX);
+}
 
 /**
  * The rail id of a command another sender put on the centre's queue. The
@@ -17,7 +34,7 @@ import type { PendingUplinkQueueLike } from "./resolve-tracked";
  * handles of one panel, or as one handle's own dispatch, is one row.
  */
 export function centreRowId(entry: PendingEntry): string {
-  return entry.clientRequestId || `uplink:${entry.id}`;
+  return entry.clientRequestId || `${QUEUE_ID_PREFIX}${entry.id}`;
 }
 
 /** Whether the queue entry carries `command`, alone or as one member of a group. */
@@ -76,8 +93,8 @@ const NO_FAILURES: CommandFailure[] = [];
 const NO_FOUNDS: CommandFound[] = [];
 
 /** The id a settled entry's row and outcome go by, as {@link centreRowId} gives a queue entry's. */
-function settledId(entry: SettledEntry): string {
-  return entry.clientRequestId || `uplink:${entry.id}`;
+export function settledId(entry: SettledEntry | ClearedUplink): string {
+  return entry.clientRequestId || `${QUEUE_ID_PREFIX}${entry.id}`;
 }
 
 /**
@@ -85,7 +102,8 @@ function settledId(entry: SettledEntry): string {
  * `command` this hook did not send, shaped as the hook's own. An outcome for a
  * command this hook was drawing overdue or lost is a found, as the sender's
  * own late answer is. Each lasts until dismissed with
- * {@link dismissCentreOutcome}, after the centre has stopped listing it.
+ * {@link dismissCentreOutcome} or listed by the centre as cleared, after the
+ * centre has stopped listing it.
  */
 export function centreCommandOutcomes(args: {
   command: string;
@@ -134,6 +152,8 @@ export function centreCommandOutcomes(args: {
   if (since === null) {
     return { refusals: NO_REFUSALS, failures: NO_FAILURES, founds: NO_FOUNDS };
   }
+  const cleared = clearedIdsOf(queue, command);
+  for (const id of cleared) dismissCentreOutcome(memory, id);
   const listed = new Set<string>();
   for (const entry of queue?.settled ?? []) {
     if (entry.command !== command || own.has(entry.clientRequestId)) continue;
@@ -146,7 +166,8 @@ export function centreCommandOutcomes(args: {
     const found = memory.unanswered.delete(id);
     // An answer on time is said by the row leaving; only a late one is news.
     if (entry.outcome === "answered" && !found) continue;
-    memory.outcomes.set(id, { entry, dismissed: false, found });
+    // Remembered even when already cleared: `cleared` may drop it before `settled` does.
+    memory.outcomes.set(id, { entry, dismissed: cleared.has(id), found });
   }
   let refusals = NO_REFUSALS;
   let failures = NO_FAILURES;
@@ -217,6 +238,90 @@ export function dismissCentreOutcome(
   if (kept) kept.dismissed = true;
 }
 
+/** The command that takes a notice off every screen at its command centre. */
+const UPLINK_DISMISS_COMMAND = "system.uplink.dismiss";
+
+/** Whether a rail row says its command has had no answer. */
+export function isUnanswered(row: InFlightCommand): boolean {
+  return row.predictedPhase === "lost" || row.predictedPhase === "overdue";
+}
+
+/** The ids of every command the centre lists as cleared under `command`, by {@link settledId}. */
+export function clearedIdsOf(
+  queue: PendingUplinkQueueLike | undefined,
+  command: string,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const entry of queue?.cleared ?? []) {
+    if (entry.command === command) ids.add(settledId(entry));
+  }
+  return ids;
+}
+
+/**
+ * The ids the row `id` stands for under `command`. A group is one row named by
+ * its first member, while its senders know each member by its own id.
+ */
+function sharedIds(
+  entry: PendingEntry | undefined,
+  command: string,
+  id: string,
+): string[] {
+  const own = (entry?.members ?? []).filter(
+    (member, i) => member !== "" && entry?.memberCommands?.[i] === command,
+  );
+  return own.length > 0 ? own : [id];
+}
+
+/**
+ * Whether this screen has a notice of the command `id` that the centre's other
+ * screens may have too: the game refused it, it failed, or it had no answer.
+ */
+export function isSharedNotice(
+  own: CommandOutcomeSet,
+  memory: CentreCommandMemory,
+  rows: readonly InFlightCommand[],
+  id: string,
+): boolean {
+  const centre = memory.outcomes.get(id);
+  if (centre) return !centre.dismissed && centre.entry.outcome !== "answered";
+  return (
+    own.refusals.some((r) => r.id === id && !isLocalRefusal(r.id)) ||
+    own.failures.some((f) => f.id === id) ||
+    own.losses.some((l) => l.id === id) ||
+    rows.some((row) => row.id === id && isUnanswered(row)) ||
+    own.founds.some((f) => f.id === id && f.outcome !== "ran")
+  );
+}
+
+/**
+ * Tells the centre the notice `id` of `command` is finished with, so its other
+ * screens drop it. This screen has already dropped its own, so a refusal or a
+ * loss of this request changes nothing here and is not shown.
+ */
+export function shareDismissal(
+  client: TelemetryClient,
+  memory: CentreCommandMemory,
+  command: string,
+  id: string,
+  vantage: string | undefined,
+): void {
+  for (const shared of sharedIds(memory.entries.get(id), command, id)) {
+    const queueId = shared.startsWith(QUEUE_ID_PREFIX)
+      ? shared.slice(QUEUE_ID_PREFIX.length)
+      : "";
+    client
+      .dispatch(
+        UPLINK_DISMISS_COMMAND,
+        { command, clientRequestId: queueId ? "" : shared, id: queueId },
+        undefined,
+        undefined,
+        vantage,
+      )
+      .result.catch(() => {});
+  }
+}
+
 const SETTLED_PHASES: ReadonlySet<CommandStatus["phase"]> = new Set([
   "confirmed",
   "refused",
@@ -229,7 +334,8 @@ const SETTLED_PHASES: ReadonlySet<CommandStatus["phase"]> = new Set([
  * The rail rows for every queued `command` this hook did not send: the same
  * command sent from another screen of the command centre, or from another
  * widget on this one. A row lasts while its entry is on the queue; one that is
- * lost or overdue there stays, as the sender's own loss does, until dismissed.
+ * lost or overdue there stays, as the sender's own loss does, until dismissed
+ * here or listed by the centre as cleared.
  *
  * `statusOf` is this screen's own record of the request, which a main screen
  * holds for every command a station relays through it. It settles a row the
@@ -259,6 +365,7 @@ export function centreCommandRows(args: {
   const present = new Set<string>();
   // A command the centre reports settled is over, however late it was.
   const settled = new Set((queue?.settled ?? []).map(settledId));
+  const cleared = clearedIdsOf(queue, command);
   for (const entry of queue?.pending ?? []) {
     if (!carriesCommand(entry, command) || sentBy(entry, own)) continue;
     if (topic !== undefined && entry.topic !== topic) continue;
@@ -287,8 +394,7 @@ export function centreCommandRows(args: {
       const { held: _held, hold: _hold, ...settled } = row;
       row = { ...settled, predictedPhase: "lost" };
     }
-    const unanswered =
-      row?.predictedPhase === "lost" || row?.predictedPhase === "overdue";
+    const unanswered = row !== undefined && isUnanswered(row);
     if (!row || (!inQueue && (!unanswered || settled.has(id)))) {
       memory.entries.delete(id);
       memory.dismissed.delete(id);
@@ -301,6 +407,13 @@ export function centreCommandRows(args: {
     }
     if (unanswered) memory.unanswered.add(id);
     else memory.unanswered.delete(id);
+    // Kept as a dismissal: the centre lists only the latest few it has cleared.
+    if (
+      unanswered &&
+      sharedIds(entry, command, id).every((shared) => cleared.has(shared))
+    ) {
+      memory.dismissed.add(id);
+    }
     if (memory.dismissed.has(id)) {
       if (!inQueue) {
         memory.entries.delete(id);

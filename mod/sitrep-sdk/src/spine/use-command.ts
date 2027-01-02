@@ -63,8 +63,13 @@ import {
   centreCommandOutcomes,
   centreCommandRows,
   centreRowId,
+  clearedIdsOf,
   createCentreCommandMemory,
   dismissCentreOutcome,
+  isSharedNotice,
+  isUnanswered,
+  localRefusalId,
+  shareDismissal,
 } from "./centre-commands";
 import {
   type CommandGateStatus,
@@ -1106,6 +1111,7 @@ export function useCommand(
   }, [dispatchTick, command, rail, railed]);
 
   let inFlight = NO_IN_FLIGHT;
+  let unansweredIds = "";
   if (dispatchedIds.length > 0) {
     const computed: InFlightCommand[] = [];
     for (const id of dispatchedIds) {
@@ -1138,6 +1144,10 @@ export function useCommand(
         ? computed.filter((c) => !dismissedIds.includes(c.id))
         : computed;
     if (visible.length > 0) inFlight = visible;
+    unansweredIds = visible
+      .filter(isUnanswered)
+      .map((c) => c.id)
+      .join("\n");
   }
   const centreRows = isInstant
     ? NO_IN_FLIGHT
@@ -1311,8 +1321,54 @@ export function useCommand(
     trackedBeforeRef.current = dispatchedIds;
   }, [dispatchedIds]);
 
+  /*
+   * A notice the centre lists as cleared goes from this screen too, however
+   * long ago this screen sent the command. The outcome lists and the rows with
+   * no answer are triggers as well: this screen may come to its own notice of
+   * the command after the queue that already names it.
+   */
+  const cleared = queue?.cleared;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `cleared` stands for the queue, and the outcome lists are re-run triggers, not body inputs
+  useEffect(() => {
+    const ids = clearedIdsOf(queue, command);
+    if (ids.size === 0) return;
+    for (const id of ids) outcomeStore?.dismiss(command, id);
+    const late = unansweredIds.split("\n").filter((id) => ids.has(id));
+    if (late.length > 0) setDismissedIds((prev) => [...prev, ...late]);
+  }, [
+    cleared,
+    command,
+    outcomeStore,
+    refusals,
+    failures,
+    founds,
+    losses,
+    unansweredIds,
+  ]);
+
+  /*
+   * Only a notice an operator sees on a command rail is shared. A hook that
+   * draws its own outcomes also dismisses them itself, with nobody having
+   * read them, and an undelayed command is never shown to another screen.
+   */
+  const sharesDismissals = railed && !isInstant && cleared !== undefined;
+  const inFlightRef = useRef(inFlight);
+  inFlightRef.current = inFlight;
   const dismiss = useCallback(
     (id: string) => {
+      if (
+        client &&
+        outcomeStore &&
+        sharesDismissals &&
+        isSharedNotice(
+          outcomeStore.get(command),
+          centreMemoryRef.current,
+          inFlightRef.current,
+          id,
+        )
+      ) {
+        shareDismissal(client, centreMemoryRef.current, command, id, vantage);
+      }
       centreMemoryRef.current.dismissed.add(id);
       dismissCentreOutcome(centreMemoryRef.current, id);
       setDismissedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
@@ -1325,7 +1381,7 @@ export function useCommand(
        */
       outcomeStore?.dismiss(command, id);
     },
-    [outcomeStore, command],
+    [client, outcomeStore, command, sharesDismissals, vantage],
   );
 
   /*
@@ -1519,7 +1575,7 @@ export function useCommand(
         reason: string,
       ): Promise<AnyCommandReply> => {
         const refusal: CommandRefusal = {
-          id: `local-refusal:${command}:${outcomeStore?.nextLocalSeq() ?? 0}`,
+          id: localRefusalId(command, outcomeStore?.nextLocalSeq() ?? 0),
           errorCode: verdict.errorCode,
           reason: verdict.reason,
           command,

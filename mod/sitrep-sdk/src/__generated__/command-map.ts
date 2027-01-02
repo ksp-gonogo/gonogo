@@ -138,6 +138,7 @@ import type {
   UpgradeFacilityArgs,
   UplinkActionReply,
   UplinkCancelRequest,
+  UplinkDismissRequest,
   UplinkResendRequest,
   WriteModSettingArgs,
 } from "./contract.js";
@@ -287,6 +288,8 @@ export interface GeneratedCommandArgsMap {
   "system.trajectory.fromState": StatePathsRequest;
   /** Cancels a held or travelling command, named by its lane number, alone or with every later number this centre had sent on the lane when it was pressed. */
   "system.uplink.cancel": UplinkCancelRequest;
+  /** Takes the notice of one refused, failed or unanswered command off every screen at the command centre that sent it. */
+  "system.uplink.dismiss": UplinkDismissRequest;
   /** Sends a held or overdue command again in its own place on its lane: a new copy with the same lane number, which must arrive before the commands behind it stop waiting for it. */
   "system.uplink.resend": UplinkResendRequest;
   /** Pause or resume the game. */
@@ -500,6 +503,8 @@ export interface GeneratedCommandReplyMap {
   "system.trajectory.fromState": StatePathsReply;
   /** Cancels a held or travelling command, named by its lane number, alone or with every later number this centre had sent on the lane when it was pressed. */
   "system.uplink.cancel": UplinkActionReply;
+  /** Takes the notice of one refused, failed or unanswered command off every screen at the command centre that sent it. */
+  "system.uplink.dismiss": CommandResult;
   /** Sends a held or overdue command again in its own place on its lane: a new copy with the same lane number, which must arrive before the commands behind it stop waiting for it. */
   "system.uplink.resend": UplinkActionReply;
   /** Pause or resume the game. */
@@ -651,6 +656,7 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "system.terrain.site": "CommandResultOf<TerrainSite>",
   "system.trajectory.fromState": "StatePathsReply",
   "system.uplink.cancel": "UplinkActionReply",
+  "system.uplink.dismiss": "CommandResult",
   "system.uplink.resend": "UplinkActionReply",
   "time.setPaused": "CommandResult",
   "time.setWarpIndex": "CommandResult",
@@ -804,6 +810,7 @@ export const GENERATED_COMMAND_RAIL = {
   "system.terrain.site": { replies: true, delayed: false },
   "system.trajectory.fromState": { replies: true, delayed: false },
   "system.uplink.cancel": { replies: true, delayed: false },
+  "system.uplink.dismiss": { replies: true, delayed: false },
   "system.uplink.resend": { replies: true, delayed: false },
   "time.setPaused": { replies: true, delayed: false, meta: true },
   "time.setWarpIndex": { replies: true, delayed: false, meta: true },
@@ -912,6 +919,7 @@ export const GENERATED_COMMAND_IDS = [
   "system.terrain.site",
   "system.trajectory.fromState",
   "system.uplink.cancel",
+  "system.uplink.dismiss",
   "system.uplink.resend",
   "time.setPaused",
   "time.setWarpIndex",

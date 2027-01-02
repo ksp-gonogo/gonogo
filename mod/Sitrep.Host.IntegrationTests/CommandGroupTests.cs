@@ -180,6 +180,20 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.Equal("failed", stopped.Outcome);
                 Assert.Equal(FaultCode.GroupStopped.Id, stopped.Code);
                 Assert.DoesNotContain(settled, e => e.ClientRequestId == "m1");
+
+                // The first member ran the same command the third was stopped from running, which does not clear the third's notice.
+                var queue = Assert.IsType<PendingUplinkQueue>(engine.PayloadOf(ChannelEngine.UplinkPendingTopic));
+                Assert.Empty(queue.Cleared);
+                object? reply = null;
+                engine.DispatchCommandAndWait(
+                    ChannelEngine.UplinkDismissCommand,
+                    new Dictionary<string, object?> { ["command"] = GroupTestUplink.SetGroup, ["clientRequestId"] = "m3", ["id"] = "" },
+                    Centre,
+                    r => reply = r,
+                    Op);
+                Assert.True(Assert.IsType<CommandResult>(reply).Success);
+                queue = Assert.IsType<PendingUplinkQueue>(engine.PayloadOf(ChannelEngine.UplinkPendingTopic));
+                Assert.Equal("m3", Assert.Single(queue.Cleared).ClientRequestId);
             }
             finally
             {

@@ -357,6 +357,12 @@
       "requestIds": "id",
       "type": "id"
     },
+    "ClearedUplink": {
+      "clientRequestId": "id",
+      "command": "id",
+      "id": "id",
+      "vantage": "id"
+    },
     "ClosestApproach": {
       "distance": "m",
       "time": "ut",
@@ -2517,6 +2523,11 @@
     "UplinkDelayReport": {
       "activeVessel": "id"
     },
+    "UplinkDismissRequest": {
+      "clientRequestId": "id",
+      "command": "id",
+      "id": "id"
+    },
     "UplinkResendRequest": {
       "craft": "id",
       "epoch": "count",
@@ -4003,6 +4014,7 @@
       "meshes": "PartShapeMesh[]"
     },
     "PendingUplinkQueue": {
+      "cleared": "ClearedUplink[]",
       "pending": "PendingUplink[]",
       "settled": "SettledUplink[]"
     },

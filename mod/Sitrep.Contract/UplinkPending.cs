@@ -306,6 +306,68 @@ public class SettledUplink
     public string? Message { get; set; }
 }
 
+/// <summary>
+/// A refused, failed or unanswered command whose notice the command centre has
+/// finished with, an entry of <see cref="PendingUplinkQueue.Cleared"/>. Useful for
+/// taking the notice off every screen at the centre once one operator has
+/// dismissed it, or once the same command has been sent again and has run.
+/// </summary>
+/// <category>Comms</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class ClearedUplink
+{
+    /// <summary>Gonogo's own id for the dispatch, as on <see cref="SettledUplink.Id"/>; empty when the command was never on the queue, or had left it unanswered.</summary>
+    [SitrepUnit(Units.Id)]
+    public string Id { get; set; } = "";
+
+    /// <summary>The <c>requestId</c> the dispatching client gave the command, as on <see cref="SettledUplink.ClientRequestId"/>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string ClientRequestId { get; set; } = "";
+
+    /// <summary>Wire command name (e.g. <c>vessel.control.setRcs</c>).</summary>
+    [SitrepUnit(Units.Id)]
+    public string Command { get; set; } = "";
+
+    /// <summary>The id of the command centre that sent the command, as on <c>commandCentre.roster</c>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string Vantage { get; set; } = "";
+}
+
+/// <summary>
+/// Takes the notice of one refused, failed or unanswered command off every
+/// screen at the command centre that sent it. Useful for letting one operator dismiss a
+/// notice that other screens at the centre are showing too.
+///
+/// <para>The notice is then listed in <see cref="PendingUplinkQueue.Cleared"/>.
+/// A notice that is already cleared is accepted again, and so is a command
+/// Gonogo has no answer for, which leaves the list if its answer comes after
+/// all. A command known to be another centre's is refused with <c>NotFound</c>,
+/// and so is a request that names none.</para>
+/// </summary>
+/// <category>Command arguments</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+[SitrepCommand("system.uplink.dismiss", Delay = DelayRole.TrueNow)]
+public class UplinkDismissRequest
+{
+    /// <summary>The command the notice is about, as <see cref="SettledUplink.Command"/>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string Command { get; set; } = "";
+
+    /// <summary>The <c>requestId</c> its client gave it, as <see cref="SettledUplink.ClientRequestId"/>; empty to name it by <see cref="Id"/>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string ClientRequestId { get; set; } = "";
+
+    /// <summary>Gonogo's own id for it, as <see cref="SettledUplink.Id"/>, read only when <see cref="ClientRequestId"/> is empty.</summary>
+    [SitrepUnit(Units.Id)]
+    public string Id { get; set; } = "";
+}
+
 /// <summary>The <c>system.uplink.pending</c> payload: the whole queue, sent in full each time.</summary>
 /// <category>Comms</category>
 [SitrepContract]
@@ -329,4 +391,14 @@ public class PendingUplinkQueue
     /// only the latest few are kept. Empty, never null, when there are none.
     /// </summary>
     public List<SettledUplink> Settled { get; set; } = new List<SettledUplink>();
+
+    /// <summary>
+    /// The refused, failed and unanswered commands this session may know of whose
+    /// notice is finished with, oldest first, by the same rule as <see cref="Pending"/>: an
+    /// operator dismissed it, or the same command was sent again and ran. A
+    /// command stays in <see cref="Settled"/> for its usual time after it is
+    /// listed here, and stays here after it has left <see cref="Settled"/>. Only
+    /// the latest few are kept. Empty, never null, when there are none.
+    /// </summary>
+    public List<ClearedUplink> Cleared { get; set; } = new List<ClearedUplink>();
 }

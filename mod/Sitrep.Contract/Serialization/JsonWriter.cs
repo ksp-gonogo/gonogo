@@ -434,6 +434,9 @@ namespace Sitrep.Contract.Serialization
                 case Sitrep.Contract.SettledUplink settledUplink:
                     AppendSettledUplink(sb, settledUplink);
                     break;
+                case Sitrep.Contract.ClearedUplink clearedUplink:
+                    AppendClearedUplink(sb, clearedUplink);
+                    break;
                 case Sitrep.Contract.CommandGateReport commandGateReport:
                     AppendCommandGateReport(sb, commandGateReport);
                     break;
@@ -2046,7 +2049,7 @@ namespace Sitrep.Contract.Serialization
 
         /// <summary>
         /// Flattens a <see cref="Sitrep.Contract.PendingUplinkQueue"/> to the
-        /// wire object <c>{ pending: [...], settled: [...] }</c>. See the <c>case</c> in
+        /// wire object <c>{ pending: [...], settled: [...], cleared: [...] }</c>. See the <c>case</c> in
         /// <see cref="AppendValue"/>.
         /// </summary>
         private static void AppendPendingUplinkQueue(StringBuilder sb, Sitrep.Contract.PendingUplinkQueue queue)
@@ -2077,6 +2080,32 @@ namespace Sitrep.Contract.Serialization
                 AppendSettledUplink(sb, queue.Settled[i]);
             }
             sb.Append(']');
+            sb.Append(',');
+            AppendString(sb, "cleared");
+            sb.Append(':');
+            sb.Append('[');
+            for (var i = 0; i < queue.Cleared.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(',');
+                }
+                AppendClearedUplink(sb, queue.Cleared[i]);
+            }
+            sb.Append(']');
+            sb.Append('}');
+        }
+
+        /// <summary>Flattens one <see cref="Sitrep.Contract.ClearedUplink"/> to its wire object. Hand-enumerated like <see cref="AppendPendingUplink"/>.</summary>
+        private static void AppendClearedUplink(StringBuilder sb, Sitrep.Contract.ClearedUplink entry)
+        {
+            sb.Append('{');
+            AppendString(sb, "id");
+            sb.Append(':');
+            AppendString(sb, entry.Id);
+            AppendStringField(sb, "clientRequestId", entry.ClientRequestId);
+            AppendStringField(sb, "command", entry.Command);
+            AppendStringField(sb, "vantage", entry.Vantage);
             sb.Append('}');
         }
 
