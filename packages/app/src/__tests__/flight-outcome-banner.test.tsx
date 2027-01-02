@@ -77,6 +77,7 @@ function rowFor(label: string | RegExp): HTMLElement {
 
 describe("FlightOutcomeBanner", () => {
   beforeEach(() => {
+    sessionStorage.clear();
     vi.useFakeTimers();
   });
 
@@ -815,6 +816,7 @@ describe("FlightOutcomeBanner", () => {
 
 describe("FlightOutcomeBanner closing the game's Flight Results", () => {
   beforeEach(() => {
+    sessionStorage.clear();
     vi.useFakeTimers();
   });
 

@@ -12,7 +12,7 @@ import {
   magnitudeOf,
   type RecoveryReport,
 } from "@ksp-gonogo/sitrep-sdk";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * How a flight ended, as reported. `crash.lastCrash` only ever carries craft
@@ -36,6 +36,25 @@ const STALE_AFTER_UT = 60;
 
 /** How much real time a frame may take to get here and still have just arrived, which under time warp is many seconds of game time. */
 const ARRIVAL_SLACK_SECONDS = 2;
+
+const ANNOUNCED_KEY = "gonogo.announcedOutcomes";
+
+/** More than the reports a reloaded page can be handed over again. */
+const ANNOUNCED_KEPT = 20;
+
+/** The reports this tab has announced, which a reload keeps. */
+function announcedKeys(): string[] {
+  const text = sessionStorage.getItem(ANNOUNCED_KEY);
+  return text === null ? [] : JSON.parse(text);
+}
+
+function rememberAnnounced(outcomes: readonly Outcome[]): void {
+  const keys = [...announcedKeys(), ...outcomes.map((o) => o.key)];
+  sessionStorage.setItem(
+    ANNOUNCED_KEY,
+    JSON.stringify(keys.slice(-ANNOUNCED_KEPT)),
+  );
+}
 
 interface Waiting {
   outcome: Outcome;
@@ -65,7 +84,8 @@ interface OutcomeNewsHandlers {
  * A report the mod sends while this screen is listening is news however long it
  * took, since the mod sends a command centre each report once. The one it hands
  * over in answer to a subscribe may be from any time in the save, so that one is
- * news only when the view says it has just happened.
+ * news only when the view says it has just happened. A report this tab has
+ * announced is not news again, after a reload included.
  */
 export function useOutcomeNews(handlers: OutcomeNewsHandlers): void {
   const client = useTelemetryClientOptional();
@@ -74,13 +94,13 @@ export function useOutcomeNews(handlers: OutcomeNewsHandlers): void {
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
   const waiting = useRef<Waiting[]>([]);
-  const seen = useRef(new Set<string>());
+  const [seen] = useState(() => new Set(announcedKeys()));
   const lastEpoch = useRef<number | undefined>(undefined);
   const crashArrival = useJustArrived("crash.lastCrash", client, clock);
   const recoveryArrival = useJustArrived("recovery.lastSummary", client, clock);
 
   useReportsSent<CrashReport>("crash.lastCrash", client, {
-    onHeld: (report, meta) => seen.current.add(crashed(report, meta).key),
+    onHeld: (report, meta) => seen.add(crashed(report, meta).key),
     onSent: (report, meta) =>
       waiting.current.push({
         outcome: crashed(report, meta),
@@ -89,7 +109,7 @@ export function useOutcomeNews(handlers: OutcomeNewsHandlers): void {
       }),
   });
   useReportsSent<RecoveryReport>("recovery.lastSummary", client, {
-    onHeld: (report, meta) => seen.current.add(recovered(report, meta).key),
+    onHeld: (report, meta) => seen.add(recovered(report, meta).key),
     onSent: (report, meta) =>
       waiting.current.push({
         outcome: recovered(report, meta),
@@ -124,21 +144,22 @@ export function useOutcomeNews(handlers: OutcomeNewsHandlers): void {
 
       const news: Outcome[] = [];
       for (const { outcome, justArrived } of reached) {
-        if (seen.current.has(outcome.key)) {
+        if (seen.has(outcome.key)) {
           handlersRef.current.onUpdate(outcome);
           continue;
         }
-        seen.current.add(outcome.key);
+        seen.add(outcome.key);
         const old =
           clock != null &&
           outcome.ut !== null &&
           viewUt - outcome.ut > STALE_AFTER_UT;
         if (justArrived || !old) news.push(outcome);
       }
+      if (news.length > 0) rememberAnnounced(news);
       const latest = latestOf(news);
       if (latest) handlersRef.current.onNews(latest);
     });
-  }, [store, clock]);
+  }, [store, clock, seen]);
 }
 
 function crashed(report: CrashReport, meta: Meta): Outcome {

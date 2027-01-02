@@ -128,6 +128,7 @@ const recoveryBanner = () => screen.queryByText(/VESSEL RECOVERED/);
 
 describe("which crash reports are news", () => {
   beforeEach(() => {
+    sessionStorage.clear();
     vi.useFakeTimers();
   });
 
@@ -154,6 +155,67 @@ describe("which crash reports are news", () => {
       }
     }
     expect(announced).toEqual(["3 parts lost", "4 parts lost"]);
+  });
+
+  const ONE_WAY = 38;
+  const CRASH_UT = 1100;
+  const ARRIVAL_UT = CRASH_UT + ONE_WAY;
+
+  /** A page opening at `ut`, handed the crash the mod last sent and then the answer to its subscribe. */
+  function loadPage(ut: number) {
+    const t = setup();
+    t.focus(FAR, ONE_WAY, ut);
+    t.crash(FAR, CRASH_UT, ARRIVAL_UT);
+    t.subscribed(ut);
+    t.wall.advanceBy(1);
+    act(() => t.frame());
+    return t;
+  }
+
+  /** A page that hears the crash arrive and announces it. */
+  function announceCrash() {
+    const t = setup();
+    t.subscribed(1000);
+    t.focus(FAR, ONE_WAY, 1001);
+    t.wall.advanceBy(ARRIVAL_UT - 1001);
+    t.focus(FAR, ONE_WAY, ARRIVAL_UT);
+    t.crash(FAR, CRASH_UT, ARRIVAL_UT);
+    act(() => t.frame());
+    expect(banner()).not.toBeNull();
+  }
+
+  it.each([
+    5, 30, 70, 100, 300,
+  ])("does not announce the crash again on a reload %s s later", (seconds) => {
+    announceCrash();
+    cleanup();
+    loadPage(ARRIVAL_UT + seconds);
+    expect(banner()).toBeNull();
+  });
+
+  it.each([
+    5, 30, 70, 100, 300,
+  ])("does not announce it again %s s later with the game paused", (seconds) => {
+    announceCrash();
+    cleanup();
+    act(() => {
+      vi.advanceTimersByTime(seconds * 1000);
+    });
+    loadPage(ARRIVAL_UT + 1);
+    expect(banner()).toBeNull();
+  });
+
+  it("announces a fresh crash that arrived while the page was away, once", () => {
+    loadPage(ARRIVAL_UT + 5);
+    expect(banner()).not.toBeNull();
+    cleanup();
+    loadPage(ARRIVAL_UT + 10);
+    expect(banner()).toBeNull();
+  });
+
+  it("does not announce a crash that arrived long before the page opened", () => {
+    loadPage(ARRIVAL_UT + 300);
+    expect(banner()).toBeNull();
   });
 
   it("announces a far craft's crash while a near craft is flying", () => {
