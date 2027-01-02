@@ -409,7 +409,8 @@ function LiveLandingStatus({
     <SolutionReadouts model={model} showTrend={scopeShown} />
   );
   const entryEl = entry && <EntrySection entry={entry} />;
-  const boardEl = <DescentBoard model={model} />;
+  // Everything the board says is of the way down.
+  const boardEl = landed ? null : <DescentBoard model={model} />;
   const velocityEl = <VelocitySection model={model} />;
 
   // ASL on any frame a payload has arrived; its interval appears once the link stops being current.
@@ -456,11 +457,15 @@ function LiveLandingStatus({
   // DIVERT tells a descent to go somewhere else, which a craft that is down cannot do. One that landed whole past the figures keeps no verdict.
   const verdictShown =
     siteReadoutsShown && !(landed && model.hazardVerdict.verdict === "DIVERT");
-  const verdictBannerEl = !showPlots ? null : verdictShown ? (
-    <VerdictBanner model={model} />
-  ) : (
-    <VerdictBannerIdle />
-  );
+  // A craft that is down has no site still to be found.
+  const noVerdictToCome =
+    landed && (!verdictShown || model.hazardVerdict.verdict === null);
+  const verdictBannerEl =
+    !showPlots || noVerdictToCome ? null : verdictShown ? (
+      <VerdictBanner model={model} />
+    ) : (
+      <VerdictBannerIdle />
+    );
   const terrainReadoutEl = !showPlots ? null : siteReadoutsShown ? (
     <TerrainReadout model={model} />
   ) : (

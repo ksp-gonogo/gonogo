@@ -144,6 +144,45 @@ describe("the descent profile once the craft is down", () => {
   });
 });
 
+describe("what is said of the fall once it is over", () => {
+  /** A capsule on the water still bobs, so its vertical speed is not zero. */
+  const BOB = 0.4;
+  const TOLD = [
+    ["with a terminal velocity", CANOPY_GONE],
+    ["with none", { predictedSlopeAngle: 2 }],
+  ] as const;
+
+  it.each(
+    TOLD.flatMap(([told, landing]) =>
+      [
+        ["landed", Situation.Landed] as const,
+        ["splashed", Situation.Splashed] as const,
+      ].map(([word, down]) => [word, told, down, landing] as const),
+    ),
+  )("says nothing of it on a %s craft %s", async (_, __, down, landing) => {
+    const { sample, layer, view } = await parachuteLanding();
+    await waitFor(() => expect(layer("urgency")).not.toBeNull());
+
+    await sample(97, down, 0.3, BOB, landing);
+
+    await waitFor(() => expect(layer("urgency")).toBeNull());
+    const said = visibleText(view.container);
+    expect(said).not.toContain("Atmospheric descent");
+    expect(said).not.toContain("drag");
+    expect(said).not.toContain("NO SITE");
+    for (const id of ["decelerating", "drag", "settle"]) {
+      expect(layer(id), id).toBeNull();
+    }
+    const profile =
+      view.container.querySelector('[data-plot-subject="descent-profile"]')
+        ?.innerHTML ?? "";
+    expect(profile).not.toContain("DECELERATING");
+    expect(profile).not.toContain("SETTLES");
+    expect(profile).not.toMatch(/(above|below) terminal|decelerating/);
+    await act(async () => {});
+  });
+});
+
 describe("the way round the descent profile is drawn", () => {
   it("has a slower craft nearer the right edge, and the touchdown speed clear of the upright line at the left", async () => {
     const { sample, view } = await parachuteLanding();
@@ -192,9 +231,9 @@ describe("the site verdict once the craft is down", () => {
     await sample(98, down, 0.3, 0.01, HARD_UNDER_CHUTE);
 
     await waitFor(() =>
-      expect(visibleText(view.container)).toContain("NO SITE"),
+      expect(visibleText(view.container)).not.toContain("DIVERT"),
     );
-    expect(visibleText(view.container)).not.toContain("DIVERT");
+    expect(visibleText(view.container)).toMatch(/LANDED|SPLASHED/);
     await act(async () => {});
   });
 });

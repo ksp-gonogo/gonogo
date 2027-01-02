@@ -333,6 +333,18 @@ export function touchdownCaption(
 /** Stands between where the craft is and how urgent that is, in the words read out for its mark. */
 const URGENCY_JOIN = "; ";
 
+/** Stands between where the craft is and which side of its terminal velocity it is on. */
+const TERMINAL_JOIN = ", ";
+
+/** The layers of the descent profile that say what a fall is doing or will do. */
+const TOLD_OF_THE_FALL = new Set([
+  "urgency",
+  "touchdown",
+  "decelerating",
+  "drag",
+  "settle",
+]);
+
 /** The marks of the descent profile coloured by how urgent the descent is. */
 const URGENCY_COLOURED = new Set([
   "trace-estimate",
@@ -343,20 +355,24 @@ const URGENCY_COLOURED = new Set([
 
 /**
  * The descent profile of a craft that is down: the last one drawn in flight
- * with no urgency in its words or colours, and `speed`, the m/s it touched down
- * at, in place of the prediction. A null `speed` writes none.
+ * with no urgency in its words or colours, nothing of what the fall was still
+ * doing, and `speed`, the m/s it touched down at, in place of the prediction.
+ * A null `speed` writes none.
  */
 export function landedProfile(
   layers: readonly PlotLayer[],
   speed: number | null,
 ): PlotLayer[] {
   const marks = layers
-    .filter(({ id }) => id !== "urgency" && id !== "touchdown")
+    .filter(({ id }) => !TOLD_OF_THE_FALL.has(id))
     .map((layer): PlotLayer => {
       if (!URGENCY_COLOURED.has(layer.id)) return layer;
       if (layer.kind !== "marker")
         return { ...layer, tone: "neutral" } as PlotLayer;
-      const description = layer.description?.split(URGENCY_JOIN)[0];
+      // Where the craft is, without how that stands to its terminal velocity.
+      const description = layer.description
+        ?.split(URGENCY_JOIN)[0]
+        .split(TERMINAL_JOIN)[0];
       return { ...layer, tone: "neutral", description };
     });
   return speed === null
@@ -590,7 +606,7 @@ export function buildDescentLayers(
       shape: "dot",
       tone,
       emphasis: "bright",
-      description: `${fmtSpeed(speed)} at ${fmtAlt(altitude)}, ${
+      description: `${fmtSpeed(speed)} at ${fmtAlt(altitude)}${TERMINAL_JOIN}${
         speed > vtNow ? "above" : "below"
       } terminal${inputs.landed ? "" : `${URGENCY_JOIN}${URGENCY_COPY[urgency]}`}`,
     });
