@@ -2019,7 +2019,7 @@ namespace Sitrep.Host
         /// timed exactly as a command that is never held; between any other two
         /// nodes, the live link graph.
         /// </summary>
-        private sealed class EngineDeliveryLinks : IDeliveryLinks, IReceiveCheck
+        private sealed class EngineDeliveryLinks : IDeliveryLinks, IReceiveCheck, ILightScale
         {
             private readonly ChannelEngine _engine;
 
@@ -2038,6 +2038,8 @@ namespace Sitrep.Host
                 var links = _engine._deliveryInputs.Links;
                 return GroundNetwork.Shortest(from, to, _engine.HomeCentre(), _engine._activeGroundIds, links.LivePath);
             }
+
+            public double LightFactor => _engine._deliveryInputs.LightFactor;
 
             public bool PeerCanReceive(string from, string to) =>
                 _engine._dishBackend?.PeerCanReceive(to, from, _engine._clock.Now()) ?? true;

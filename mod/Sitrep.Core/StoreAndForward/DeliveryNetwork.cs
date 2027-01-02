@@ -110,7 +110,7 @@ namespace Sitrep.Core.StoreAndForward
     /// by one plan has the same way there. Outside a sweep every question goes
     /// through.
     /// </summary>
-    internal sealed class SweepLinks : IDeliveryLinks, IReceiveCheck
+    internal sealed class SweepLinks : IDeliveryLinks, IReceiveCheck, ILightScale
     {
         private readonly IDeliveryLinks _inner;
         private readonly Dictionary<(string, string), double?> _paths = new Dictionary<(string, string), double?>();
@@ -156,6 +156,8 @@ namespace Sitrep.Core.StoreAndForward
 
         public double? LiveLink(string from, string to) => Remember(_links, from, to, _inner.LiveLink);
 
+        public double LightFactor => _inner is ILightScale scale ? scale.LightFactor : 1.0;
+
         public bool PeerCanReceive(string from, string to) => !(_inner is IReceiveCheck check) || check.PeerCanReceive(from, to);
 
         public bool StillThere(string node) => !(_inner is IReceiveCheck check) || check.StillThere(node);
@@ -185,7 +187,9 @@ namespace Sitrep.Core.StoreAndForward
     /// when the command left, and sends on when its own link to the next node is
     /// up, which is the one thing it can sense. Nobody reads the state of a link
     /// that is not its own. Whether light that was sent actually lands is physics,
-    /// and is asked of the live network when it lands.</para>
+    /// and is asked of the live network: light sent with no route to carry it is
+    /// lost, and a command or a cancel lands only once its light has reached where
+    /// its receiver has moved to.</para>
     ///
     /// <para><b>Custody.</b> A node that sends keeps its copy until twice the
     /// hop's signal delay after it left, which is the soonest it could know the
@@ -997,6 +1001,9 @@ namespace Sitrep.Core.StoreAndForward
                         ReportedHeld = f.Custody != null && f.Custody.ReportedHeld,
                         ToDish = f.ToDish,
                         Retargeted = f.Retargeted,
+                        NoRoute = f.NoRoute,
+                        LightSeconds = f.LightSeconds,
+                        LightFactor = f.LightFactor,
                     }).ToList(),
                     StoredCancels = _storedCancels.SelectMany(n => n.Value.Select(c => new StoredCancelRecord { Node = n.Key, Cancel = c })).ToList(),
                     Senders = _senders.Select(s => new SenderRecord { Lane = s.Key, NextSeq = s.Value.NextSeq, Unresolved = s.Value.Unresolved.ToList() }).ToList(),
@@ -1128,7 +1135,15 @@ namespace Sitrep.Core.StoreAndForward
                             ReportedHeld = record.ReportedHeld,
                         };
                         List(_held, record.From).Add(custody);
-                        Fly(new Flight(message, record.From, record.To, record.DepartUt, record.ArriveUt, record.EndToEnd) { Custody = custody, ToDish = record.ToDish, Retargeted = record.Retargeted });
+                        Fly(new Flight(message, record.From, record.To, record.DepartUt, record.ArriveUt, record.EndToEnd)
+                        {
+                            Custody = custody,
+                            ToDish = record.ToDish,
+                            Retargeted = record.Retargeted,
+                            NoRoute = record.NoRoute,
+                            LightSeconds = record.LightSeconds ?? record.ArriveUt - record.DepartUt,
+                            LightFactor = record.LightFactor,
+                        });
                         WatchCustody(record.From, custody);
                     }
                     foreach (var stored in snapshot.StoredCancels)
@@ -1328,11 +1343,16 @@ namespace Sitrep.Core.StoreAndForward
         /// sender since: out of contact, unpowered or destroyed. It is caught only
         /// where the receiving node cannot take it. A command or a cancel is
         /// received only if its link is still there, since its receiver is the
-        /// craft. A caught hop does nothing here, since the node that sent it
+        /// craft. Light that left with no route to carry it never arrives, whatever
+        /// has opened since. A caught hop does nothing here, since the node that sent it
         /// cannot know yet. It learns when its custody ends.
         /// </summary>
         private void Land(Flight flight)
         {
+            if (flight.NoRoute)
+            {
+                return;
+            }
             var stillLinked = string.Equals(flight.From, flight.To, StringComparison.Ordinal)
                 || (flight.EndToEnd
                     ? _links.LivePath(flight.From, flight.To) != null
@@ -1804,15 +1824,16 @@ namespace Sitrep.Core.StoreAndForward
                 // Believed open all the way: one flight to the destination, as a
                 // command with a live path has always travelled. The real path,
                 // when there is one, sets how long the light takes; when there is
-                // none the light is lost, and the centre finds out by hearing
-                // nothing back.
+                // none the light is lost, even if a path opens before it would
+                // have landed, and the centre finds out by hearing nothing back.
                 var believed = route[route.Count - 1].ArriveUt - nowUt;
                 var real = _links.LivePath(node, destination);
-                Launch(node, held, destination, nowUt, real ?? believed, endToEnd: true, expectedLight: believed, toDish: route[route.Count - 1].ToDish);
+                Launch(node, held, destination, nowUt, real ?? believed, endToEnd: true, expectedLight: believed, toDish: route[route.Count - 1].ToDish, noRoute: real == null);
                 return null;
             }
             var hopBelieved = next.ArriveUt - next.DepartUt;
-            Launch(node, held, next.To, nowUt, _links.LiveLink(node, next.To) ?? hopBelieved, endToEnd: false, expectedLight: hopBelieved, toDish: next.ToDish);
+            var link = _links.LiveLink(node, next.To);
+            Launch(node, held, next.To, nowUt, link ?? hopBelieved, endToEnd: false, expectedLight: hopBelieved, toDish: next.ToDish, noRoute: link == null);
             return null;
         }
 
@@ -1918,7 +1939,8 @@ namespace Sitrep.Core.StoreAndForward
         /// </summary>
         /// <param name="light">How long the light really takes, which is when it lands and what custody is timed by.</param>
         /// <param name="expectedLight">How long the node sending it expects the light to take, which is all its report may say: a centre sending on its plan knows only what the plan says. Null when the node measured the link itself.</param>
-        private void Launch(string node, Held held, string to, double nowUt, double light, bool endToEnd, double? expectedLight = null, string? toDish = null)
+        /// <param name="noRoute">Whether nothing really joined the two as it left, so the light is lost.</param>
+        private void Launch(string node, Held held, string to, double nowUt, double light, bool endToEnd, double? expectedLight = null, string? toDish = null, bool noRoute = false)
         {
             if (held.Message is CommandMessage sent && string.Equals(node, sent.Lane.Vantage, StringComparison.Ordinal))
             {
@@ -1932,7 +1954,7 @@ namespace Sitrep.Core.StoreAndForward
             held.RetryAnnounced = false;
             var retargeted = IsRetargetedFlight(node, to);
             NoteLaunched(node, held, nowUt);
-            var flight = new Flight(held.Message, node, to, nowUt, nowUt + light, endToEnd) { CameFrom = held.CameFrom, Custody = held, ToDish = toDish, Retargeted = retargeted };
+            var flight = new Flight(held.Message, node, to, nowUt, nowUt + light, endToEnd) { CameFrom = held.CameFrom, Custody = held, ToDish = toDish, Retargeted = retargeted, NoRoute = noRoute, LightFactor = _links.LightFactor };
             held.Away = to;
             held.Landed = false;
             held.LaunchedUt = nowUt;
@@ -1956,13 +1978,45 @@ namespace Sitrep.Core.StoreAndForward
         {
             flight.Cancel = _clock.Schedule(flight.ArriveUt, () => Locked(() =>
             {
-                if (!_flights.Remove(flight))
+                if (!_flights.Contains(flight) || StillOnItsWay(flight))
                 {
                     return;
                 }
+                _flights.Remove(flight);
                 Land(flight);
                 DepartAfterLanding(flight);
             }));
+        }
+
+        /// <summary>
+        /// Whether a command or a cancel due to land has yet to reach its receiver,
+        /// which has moved away since it left. It is put back on the clock for when
+        /// its light gets to where the receiver is now, and asked again then. A
+        /// route that is down gives no distance, and is <see cref="Land"/>'s to judge.
+        /// </summary>
+        private bool StillOnItsWay(Flight flight)
+        {
+            if (flight.NoRoute || !(flight.Message is CommandMessage || flight.Message is CancelMessage)
+                || string.Equals(flight.From, flight.To, StringComparison.Ordinal))
+            {
+                return false;
+            }
+            var delayNow = flight.EndToEnd ? _links.LivePath(flight.From, flight.To) : _links.LiveLink(flight.From, flight.To);
+            var more = LightTime.StillToGo(flight.LightSeconds, flight.LightFactor ?? _links.LightFactor, delayNow, _links.LightFactor);
+            if (more <= 0.0)
+            {
+                return false;
+            }
+            flight.LightSeconds += more;
+            flight.ArriveUt += more;
+            ScheduleLanding(flight);
+            if (flight.Custody?.EndWatch != null)
+            {
+                flight.Custody.EndWatch();
+                flight.Custody.CustodyUntilUt += 2 * more;
+                WatchCustody(flight.From, flight.Custody);
+            }
+            return true;
         }
 
         /// <summary>
@@ -2029,6 +2083,8 @@ namespace Sitrep.Core.StoreAndForward
                         }
                         target.Cancel?.Invoke();
                         target.ArriveUt = arrive;
+                        target.LightSeconds *= factor;
+                        target.LightFactor *= factor;
                         ScheduleLanding(target);
                         if (target.Custody != null && target.Custody.EndWatch != null)
                         {
@@ -2451,6 +2507,7 @@ namespace Sitrep.Core.StoreAndForward
                 To = to;
                 DepartUt = departUt;
                 ArriveUt = arriveUt;
+                LightSeconds = arriveUt - departUt;
                 EndToEnd = endToEnd;
             }
 
@@ -2473,6 +2530,15 @@ namespace Sitrep.Core.StoreAndForward
 
             /// <summary>Whether the light left on a dish turned for it.</summary>
             public bool Retargeted { get; set; }
+
+            /// <summary>Whether nothing joined the two nodes as the light left, so it is lost.</summary>
+            public bool NoRoute { get; set; }
+
+            /// <summary>The signal delay the arrival stands for, under <see cref="LightFactor"/>: the whole of it, however much is left.</summary>
+            public double LightSeconds { get; set; }
+
+            /// <summary>The light factor the flight is timed under, or null for one from a save that did not say.</summary>
+            public double? LightFactor { get; set; }
 
             public Action? Cancel { get; set; }
 
@@ -2561,6 +2627,15 @@ namespace Sitrep.Core.StoreAndForward
 
         /// <summary>Whether the light left on a dish turned for it.</summary>
         public bool Retargeted { get; set; }
+
+        /// <summary>Whether nothing joined the two nodes as the light left, so it is lost.</summary>
+        public bool NoRoute { get; set; }
+
+        /// <summary>The signal delay the arrival stands for; null in a save that did not say.</summary>
+        public double? LightSeconds { get; set; }
+
+        /// <summary>The light factor the flight is timed under; null in a save that did not say.</summary>
+        public double? LightFactor { get; set; }
     }
 
     public sealed class StoredCancelRecord

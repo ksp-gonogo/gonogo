@@ -116,6 +116,9 @@ namespace Sitrep.Core
             // The order the command was sent in, and the handles that withdraw
             // what is scheduled for it.
             public long Sent;
+
+            // The light factor its times were worked out under, or null for one from a save that did not say.
+            public double? LightFactor;
             public Action? CancelExecute;
             public Action? CancelConfirm;
         }
@@ -382,6 +385,54 @@ namespace Sitrep.Core
             _lostOnArrival = lost;
         }
 
+        private Func<string, string, string?, double?>? _commandDelayNow;
+        private Func<double>? _lightFactor;
+
+        /// <summary>
+        /// Has each command run only once its light can have reached where its node
+        /// has moved to. <paramref name="delayNow"/> is handed the node, the vantage
+        /// and the craft the command names, if any, as it is due, and answers the signal delay between them
+        /// then, or null when there is none to give, which leaves the command's own
+        /// time standing. <paramref name="lightFactor"/> answers what a real signal
+        /// delay is multiplied by, so a light speed changed since the command was
+        /// sent is not taken for movement. With neither set, every command runs at
+        /// the time it was sent for.
+        /// </summary>
+        public void SetLightTime(Func<string, string, string?, double?> delayNow, Func<double> lightFactor)
+        {
+            _commandDelayNow = delayNow;
+            _lightFactor = lightFactor;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="pending"/>, due to run, has yet to reach a node
+        /// that has moved away since it was sent. It is put back on the clock for
+        /// when it does, and its answer that much later again, since the answer has
+        /// the same distance to come home.
+        /// </summary>
+        private bool StillOnItsWay(PendingCommand pending)
+        {
+            if (_commandDelayNow == null || _lightFactor == null)
+            {
+                return false;
+            }
+            var factorNow = _lightFactor();
+            // Up and down take the same time, so the answer's leg is the delay the command was timed by.
+            var more = LightTime.StillToGo(
+                pending.ConfirmUt - pending.ExecuteUt, pending.LightFactor ?? factorNow, _commandDelayNow(pending.Node, pending.Vantage, pending.Craft), factorNow);
+            if (more <= 0.0)
+            {
+                return false;
+            }
+            lock (_commandsGate)
+            {
+                pending.ExecuteUt += more;
+                pending.ConfirmUt += 2 * more;
+            }
+            ScheduleCommand(pending);
+            return true;
+        }
+
         /// <summary>
         /// Expected wall-clock (UT) duration of a full command round trip
         /// between <paramref name="vantage"/> and <paramref name="node"/>:
@@ -411,7 +462,9 @@ namespace Sitrep.Core
         /// dispatched into a route that dies mid-flight is not caught on the way.
         /// What is asked again is whether the node can take it when it arrives
         /// (see <see cref="SetArrivalCheck"/>): a craft whose own link is down by
-        /// then, out of contact or unpowered, never receives it.</para>
+        /// then, out of contact or unpowered, never receives it. One that has moved
+        /// away receives it when its light gets there (see
+        /// <see cref="SetLightTime"/>).</para>
         ///
         /// <para><paramref name="sentAtUt"/> is the instant the command left, when
         /// the caller knows a later one than the clock has reached: the clock moves
@@ -470,6 +523,7 @@ namespace Sitrep.Core
                 Label = label,
                 Topic = topic,
                 Craft = craft,
+                LightFactor = _lightFactor?.Invoke(),
                 OnResponse = onResponse,
             };
             lock (_commandsGate)
@@ -504,6 +558,10 @@ namespace Sitrep.Core
                         _pendingCommands.Remove(pending.RequestId);
                     }
                     _lostOnArrival?.Invoke(pending.RequestId);
+                    return;
+                }
+                if (StillOnItsWay(pending))
+                {
                     return;
                 }
                 var result = _commandHandler(
@@ -2848,6 +2906,7 @@ namespace Sitrep.Core
                         Craft = pending.Craft,
                         Ran = pending.Ran,
                         Result = pending.Result,
+                        LightFactor = pending.LightFactor,
                     });
                 }
             }
@@ -2889,6 +2948,7 @@ namespace Sitrep.Core
                     Craft = saved.Craft,
                     Ran = saved.Ran,
                     Result = saved.Result,
+                    LightFactor = saved.LightFactor,
                     OnResponse = answerTo(saved),
                 };
                 lock (_commandsGate)
@@ -3094,6 +3154,7 @@ namespace Sitrep.Core
                 {
                     target.ExecuteUt = execute;
                     target.ConfirmUt = confirm;
+                    target.LightFactor *= factor;
                     target.CancelExecute?.Invoke();
                     target.CancelConfirm?.Invoke();
                     target.CancelExecute = null;
@@ -3182,5 +3243,8 @@ namespace Sitrep.Core
 
         /// <summary>What its handler returned, when it has run.</summary>
         public object? Result { get; set; }
+
+        /// <summary>The light factor its times were worked out under, or null in a save that did not say.</summary>
+        public double? LightFactor { get; set; }
     }
 }

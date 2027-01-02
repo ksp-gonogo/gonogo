@@ -49,6 +49,9 @@ namespace Sitrep.Host.Comms
                     ["reportedHeld"] = f.ReportedHeld,
                     ["toDish"] = f.ToDish,
                     ["retargeted"] = f.Retargeted,
+                    ["noRoute"] = f.NoRoute,
+                    ["lightSeconds"] = f.LightSeconds,
+                    ["lightFactor"] = f.LightFactor,
                 }).ToList(),
                 ["retargets"] = Retargets(snapshot.Retargets),
                 ["sections"] = snapshot.Sections.ToDictionary(s => s.Key, s => (object?)s.Value),
@@ -91,6 +94,7 @@ namespace Sitrep.Host.Comms
                     ["craft"] = c.Craft,
                     ["ran"] = c.Ran,
                     ["result"] = c.Ran ? Result(c.Result) : null,
+                    ["lightFactor"] = c.LightFactor,
                 }).ToList(),
             };
             var sb = new StringBuilder();
@@ -145,6 +149,9 @@ namespace Sitrep.Host.Comms
                     ReportedHeld = Get(f, "reportedHeld") is true,
                     ToDish = Get(f, "toDish") as string,
                     Retargeted = Get(f, "retargeted") is true,
+                    NoRoute = Get(f, "noRoute") is true,
+                    LightSeconds = Get(f, "lightSeconds") as double?,
+                    LightFactor = Get(f, "lightFactor") as double?,
                 }).ToList(),
                 Retargets = RetargetsFrom(Get(root, "retargets") as Dictionary<string, object?>),
                 Sections = SectionsFrom(Get(root, "sections") as Dictionary<string, object?>),
@@ -193,6 +200,7 @@ namespace Sitrep.Host.Comms
                         Craft = Get(c, "craft") as string,
                         Ran = Get(c, "ran") is true,
                         Result = ResultFrom(Get(c, "result")),
+                        LightFactor = Get(c, "lightFactor") as double?,
                     }).ToList(),
                 },
             };

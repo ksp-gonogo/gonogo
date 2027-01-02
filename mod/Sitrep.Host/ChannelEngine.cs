@@ -2107,6 +2107,7 @@ namespace Sitrep.Host
             _courier.SetArrivalCheck(
                 (node, vantage) => IsOwnSite(vantage, node) || IsOwnSeat(vantage, node) || SubjectConnected(node),
                 requestId => _courierJobs.Remove(requestId));
+            _courier.SetLightTime(DelayAsACommandArrives, () => _deliveryInputs.LightFactor);
             _listener = new FleckTransportListener(bindUri);
             _listener.ClientConnected += OnClientConnected;
             _listener.ConnectionRefused += refusal =>
@@ -4268,6 +4269,22 @@ namespace Sitrep.Host
                 return seconds;
             }
             return _lostRouteSeconds.TryGetValue((vantage, node), out var known) ? known : (double?)null;
+        }
+
+        /// <summary>
+        /// The one-way seconds between <paramref name="vantage"/> and the craft a
+        /// command on the live path was sent to, as the command is due there, or null
+        /// when they are not known. Read for <paramref name="craft"/> where the command
+        /// names one, since the active craft's node stands for another after a switch.
+        /// </summary>
+        private double? DelayAsACommandArrives(string node, string vantage, string? craft)
+        {
+            if (IsOwnSeat(vantage, node))
+            {
+                return 0.0;
+            }
+            var linkNode = craft == null ? node : LinkNodeOf(craft, node);
+            return DelayKnown(vantage, linkNode) ? UplinkDelayTo(vantage, linkNode) : (double?)null;
         }
 
         /// <summary>

@@ -89,6 +89,32 @@ namespace Sitrep.Host.Tests.Comms
         }
 
         [Fact]
+        public void HowACommandsLightWasTimedSurvivesTheSave()
+        {
+            var snapshot = new DeliverySnapshot();
+            snapshot.Flights.Add(new FlightRecord
+            {
+                Message = new CancelMessage { Id = "x1", Lane = Lane, FromSeq = 1, ThroughSeq = 1, SentUt = 1.0, DeleteAtUt = 90.0 },
+                From = "ground:ksc",
+                To = "vessel:probe",
+                DepartUt = 1.0,
+                ArriveUt = 3.0,
+                NoRoute = true,
+                LightSeconds = 1.5,
+                LightFactor = 0.25,
+            });
+            snapshot.LivePath.Commands.Add(new PendingCommandState { RequestId = "c3", ExecuteUt = 3.0, ConfirmUt = 5.0, LightFactor = 0.25 });
+
+            var restored = DeliverySnapshotCodec.Decode(DeliverySnapshotCodec.Encode(snapshot))!;
+
+            var flight = Assert.Single(restored.Flights);
+            Assert.True(flight.NoRoute);
+            Assert.Equal(1.5, flight.LightSeconds);
+            Assert.Equal(0.25, flight.LightFactor);
+            Assert.Equal(0.25, Assert.Single(restored.LivePath.Commands).LightFactor);
+        }
+
+        [Fact]
         public void ALivePathCommandSurvivesTheSaveWithWhetherItRanAndWhatItReturned()
         {
             var snapshot = new DeliverySnapshot();

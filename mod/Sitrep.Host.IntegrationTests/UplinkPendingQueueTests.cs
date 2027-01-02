@@ -246,6 +246,8 @@ namespace Sitrep.Host.IntegrationTests
             var uplink = new PendingQueueTestUplink();
             engine.RegisterUplink(uplink);
             engine.RegisterCommandCentreSource(new StaticSource("KSC"));
+            var inputs = new Sitrep.Host.Comms.DeliveryInputs();
+            engine.SetDeliveryInputs(inputs);
             engine.Start();
             try
             {
@@ -253,6 +255,7 @@ namespace Sitrep.Host.IntegrationTests
                 engine.DispatchCommandAndWait(PendingQueueTestUplink.Command, "sent before", "KSC", _ => { }, TestBudgets.Op, label: "run.");
 
                 using var slower = engine.DelayModifiers.Register(2.0, "test: light speed halved");
+                inputs.SetLightFactor(2.0);
                 engine.TickAndWait(1.0, FreezeGateTestUplink.Snapshot(1.0, connected: true, delay: 10.0), Timeout);
                 engine.DispatchCommandAndWait(PendingQueueTestUplink.Command, "sent after", "KSC", _ => { }, TestBudgets.Op, label: "run.");
 
