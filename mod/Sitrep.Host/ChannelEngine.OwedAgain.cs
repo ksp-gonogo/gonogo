@@ -274,7 +274,7 @@ namespace Sitrep.Host
                 }
 
                 var node = NodeFor(topic);
-                var centres = owed.Centres.Where(centre => !_courier.HasReached(node, topic, owed.Sample.SampleId, owed.Sample.Ut, centre)).ToList();
+                var centres = owed.Centres.Where(centre => centre == owed.Sample.ReadAboardBy || !_courier.HasReached(node, topic, owed.Sample.SampleId, owed.Sample.Ut, centre)).ToList();
                 if (centres.Count == 0)
                 {
                     continue;
@@ -286,7 +286,7 @@ namespace Sitrep.Host
                     var journey = owed.Journeys.TryGetValue(centre, out var known) ? known : Array.Empty<SpanHop>();
                     if (!spans.TryGetValue((owed.Craft, topic, centre, journey), out var span) || owed.AfterAHole)
                     {
-                        span = new SpanMessage { Craft = owed.Craft, Centre = centre, Topic = topic, StartsAfterAHole = owed.AfterAHole };
+                        span = new SpanMessage { Craft = owed.Craft, Centre = centre, Topic = topic, StartsAfterAHole = owed.AfterAHole, StaysAboard = centre == owed.Sample.ReadAboardBy };
                         spans[(owed.Craft, topic, centre, journey)] = span;
                         toSend.Add((span, journey));
                     }

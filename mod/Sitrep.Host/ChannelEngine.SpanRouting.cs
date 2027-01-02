@@ -60,7 +60,28 @@ namespace Sitrep.Host
         // (centre, topic) pairs whose next delivered sample must state a hole before it.
         private readonly HashSet<(string Centre, string Topic)> _holeAhead = new HashSet<(string, string)>();
 
+        // Where each (centre, topic)'s next hole starts: the newest reading the centre had from before the oldest lost to it.
+        private readonly Dictionary<(string Centre, string Topic), double> _holeSinceUt = new Dictionary<(string Centre, string Topic), double>();
+
         private double _spanLogAtSec = double.NaN;
+
+        /// <summary>Notes that <paramref name="key"/> has lost readings made from <paramref name="lostUt"/> on, before any live reading moves the newest one known past them.</summary>
+        private void NoteHoleStart((string Centre, string Topic) key, double lostUt)
+        {
+            var since = InstantBefore(lostUt);
+            if (_lastRecordedUt.TryGetValue(key.Topic, out var live) && live < lostUt)
+            {
+                since = live;
+            }
+            if (_lastDeliveredUt.TryGetValue(key, out var delivered) && delivered < lostUt)
+            {
+                since = since == live ? Math.Max(live, delivered) : delivered;
+            }
+            if (!_holeSinceUt.TryGetValue(key, out var known) || since < known)
+            {
+                _holeSinceUt[key] = since;
+            }
+        }
 
         /// <summary>Whether a craft's recording is routed by the plan, which needs a plan for the centres to route by.</summary>
         private bool SpanRoutingOn => _delivery != null && SenderPlans.Reckons;
@@ -158,14 +179,22 @@ namespace Sitrep.Host
                     {
                         spans.Add(new SpanMessage { Craft = craft, Centre = centre, Topic = topic });
                     }
-                    var afterAHole = _pendingGapSinceUt.Remove(topic);
+                    // What the craft's own seat read live, for a page that was not there to read it.
+                    SpanMessage? aboard = null;
+                    var afterAHole = _pendingGapSinceUt.TryGetValue(topic, out var holeSinceUt);
+                    _pendingGapSinceUt.Remove(topic);
 
                     while (run.Value.Count > 0)
                     {
                         var sample = run.Value.TakeHead();
                         _recordedBytes -= sample.Bytes;
-                        // The craft's own seat may be a command centre too, and has already read what it read live.
-                        var carriers = spans.Where(span => sample.ReadAboardBy == null || span.Centre != sample.ReadAboardBy).ToList();
+                        var carriers = spans;
+                        if (sample.ReadAboardBy is { } seat)
+                        {
+                            aboard ??= new SpanMessage { Craft = craft, Centre = seat, Topic = topic, StaysAboard = true };
+                            // The seat may be a command centre too.
+                            carriers = spans.Where(span => span.Centre != seat).Append(aboard).ToList();
+                        }
                         if (carriers.Count > 0)
                         {
                             _payloadBytes += sample.Bytes;
@@ -181,12 +210,61 @@ namespace Sitrep.Host
                         afterAHole = false;
                     }
                     _recordings.Remove(topic);
+                    if (aboard != null)
+                    {
+                        spans.Add(aboard);
+                    }
                     foreach (var span in spans.Where(span => span.Samples.Count > 0))
                     {
+                        if (span.StartsAfterAHole && !_holeSinceUt.ContainsKey((span.Centre, topic)))
+                        {
+                            _holeSinceUt[(span.Centre, topic)] = holeSinceUt;
+                        }
                         _delivery.AddSpan(craft, span, ut);
                     }
                 }
                 NoteOffloaded(entry.Key, offloaded, offloadedBytes, centres.Count);
+            }
+        }
+
+        /// <summary>
+        /// The craft is heard again, so its seat is given the recording too: to each page
+        /// there what it did not read live. What no page lacks is let go without spending
+        /// the release's allowance.
+        /// </summary>
+        private void GiveTheSeatItsRecording(string node, double ut)
+        {
+            var craft = CraftIdFor(node);
+            if (craft == null)
+            {
+                return;
+            }
+            var newestSaveUt = NewestKeptSaveUt();
+            foreach (var span in _delivery.TakeStayingAboard(craft))
+            {
+                var topicNode = NodeFor(span.Topic);
+                var afterAHole = span.StartsAfterAHole;
+                var lacked = new List<SpanSample>();
+                foreach (var sample in span.Samples)
+                {
+                    var held = (RecordedSample)sample.Payload.Held!;
+                    if (_courier.IsLackedAboard(topicNode, span.Topic, span.Centre, held.SampleId, sample.Ut))
+                    {
+                        lacked.Add(sample);
+                        continue;
+                    }
+                    KeepForSaves(TakerOf(span.Topic, craft), span.Topic, span.Centre, held, span.Journey, ut, afterAHole, null, newestSaveUt);
+                    afterAHole = false;
+                    ReleasePayload(sample.Payload);
+                }
+                if (lacked.Count == 0)
+                {
+                    _holeAhead.Remove((span.Centre, span.Topic));
+                    _holeSinceUt.Remove((span.Centre, span.Topic));
+                    continue;
+                }
+                span.Samples = lacked;
+                OnSpanDelivered(span, ut);
             }
         }
 
@@ -290,7 +368,8 @@ namespace Sitrep.Host
                 var edge = _lastRecordedUt.TryGetValue(key.Topic, out var live) ? Math.Max(live, knownDelivered) : knownDelivered;
                 if (_holeAhead.Remove(key) && !double.IsNegativeInfinity(edge))
                 {
-                    gap = edge;
+                    gap = Math.Min(_holeSinceUt.TryGetValue(key, out var since) ? since : edge, InstantBefore(lump[0].ValidAt));
+                    _holeSinceUt.Remove(key);
                 }
                 _lastDeliveredUt[key] = Math.Max(knownDelivered, lump[lump.Count - 1].ValidAt);
 
@@ -306,7 +385,8 @@ namespace Sitrep.Host
                     }
                     _courier.ReplayRecordedTo(
                         NodeFor(key.Topic), key.Topic, key.Centre, lump.GetRange(from, to - from), ut, from == 0 ? gap : null, taker,
-                        arrived.GetRange(from, to - from).Select(arrival => arrival.Journey).ToList());
+                        arrived.GetRange(from, to - from).Select(arrival => arrival.Journey).ToList(),
+                        arrived.GetRange(from, to - from).Select(arrival => ((RecordedSample)arrival.Payload.Held!).ReadAboardBy).ToList());
                     from = to;
                 }
             }
@@ -443,6 +523,7 @@ namespace Sitrep.Host
             foreach (var sample in shed)
             {
                 _holeAhead.Add((sample.Centre, sample.Topic));
+                NoteHoleStart((sample.Centre, sample.Topic), sample.Ut);
                 NoteLostToSaves(sample.Craft, sample.Topic, sample.Ut, null);
             }
             var first = shed[0];
@@ -541,6 +622,38 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// The topics about the craft on screen that hold readings which have yet to reach a
+        /// command centre, each with the last instant before the oldest of them. A switch drops
+        /// those readings, and a topic kept in the craft's own lane is left out, since the lane
+        /// carries them still.
+        /// </summary>
+        private Dictionary<string, double> HolesASwitchLeaves()
+        {
+            var holes = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var (_, topic, _, sample, _, _, _) in CopiesHeld())
+            {
+                if (!IsAboutTheCraftOnScreen(topic) || _followsActiveCraft.Contains(topic) || IsFreezeExempt(topic))
+                {
+                    continue;
+                }
+                var since = InstantBefore(sample.Ut);
+                if (_lastRecordedUt.TryGetValue(topic, out var heardUt))
+                {
+                    since = Math.Min(since, heardUt);
+                }
+                if (_pendingGapSinceUt.TryGetValue(topic, out var owedUt))
+                {
+                    since = Math.Min(since, owedUt);
+                }
+                if (!holes.TryGetValue(topic, out var known) || since < known)
+                {
+                    holes[topic] = since;
+                }
+            }
+            return holes;
+        }
+
+        /// <summary>
         /// Drops the active-vessel topics' copies of what the craft switched away from
         /// recorded, both what is still aboard it and what has reached a command centre
         /// and waits to be shown. A copy between the two is refused when it lands: see
@@ -569,6 +682,10 @@ namespace Sitrep.Host
                 _inbound.Remove(key);
             }
             _holeAhead.RemoveWhere(key => IsAboutTheCraftOnScreen(key.Topic));
+            foreach (var key in _holeSinceUt.Keys.Where(key => IsAboutTheCraftOnScreen(key.Topic)).ToList())
+            {
+                _holeSinceUt.Remove(key);
+            }
             foreach (var key in _lastDeliveredUt.Keys.Where(key => IsAboutTheCraftOnScreen(key.Topic)).ToList())
             {
                 _lastDeliveredUt.Remove(key);
@@ -580,6 +697,7 @@ namespace Sitrep.Host
             _inbound.Clear();
             _unpacked.Clear();
             _holeAhead.Clear();
+            _holeSinceUt.Clear();
             _lastDeliveredUt.Clear();
             _payloadBytes = 0;
         }

@@ -1313,6 +1313,9 @@ namespace Sitrep.Host
         // Courier-thread-only.
         private readonly Dictionary<string, double> _pendingGapSinceUt = new Dictionary<string, double>();
 
+        // The seat of the craft the last switch left, whose pages read live what the switch dropped.
+        private string? _seatSwitchedFrom;
+
         // What each craft's topics took while it was out of contact, oldest first,
         // held until the link returns and the release hands it to the Courier. Kept
         // apart from _revealBuffer, whose entries all mature on a finite horizon.
@@ -10455,7 +10458,7 @@ namespace Sitrep.Host
                 DeliveryFor(topic),
                 IsKeyframeFor(topic, value),
                 null,
-                DelayStamp.DeliveredTo(seat, 0.0, seat),
+                DelayStamp.DeliveredTo(seat, 0.0, seat, readAboardBy: sampleId == null ? null : seat),
                 sampleId);
             return seat;
         }
@@ -10652,7 +10655,7 @@ namespace Sitrep.Host
             }
             NoteFirstReading(topic, value, ut, sentUnder);
             KeepNewsInFlight(topic, value, ut, sentUnder, saidBy);
-            _courier.Record(NodeFor(topic), topic, value, ut, DeliveryFor(topic), IsKeyframeFor(topic, value), gap, sentUnder);
+            _courier.Record(NodeFor(topic), topic, value, ut, DeliveryFor(topic), IsKeyframeFor(topic, value), gap, sentUnder, gapReadAt: _seatSwitchedFrom);
         }
 
         /// <summary>
@@ -11907,6 +11910,7 @@ namespace Sitrep.Host
                 // from here: a craft that has its link back still reaches a
                 // centre by the hops the plan names.
                 OffloadRecordings(reacquiredAtUt, node);
+                GiveTheSeatItsRecording(node, reacquiredAtUt);
                 return;
             }
 
@@ -12191,6 +12195,7 @@ namespace Sitrep.Host
                     var dropped = _inbound[key].TakeHead();
                     ReleasePayload(dropped.Payload!);
                     _holeAhead.Add(key);
+                    NoteHoleStart(key, dropped.Ut);
                     NoteLostToSaves(TakerOf(key.Topic, dropped.Arrival!.Craft), key.Topic, dropped.Ut, null);
                     shedSamples++;
                     shedBytes += dropped.Payload!.Bytes;
@@ -12607,6 +12612,7 @@ namespace Sitrep.Host
                 foreach (var session in _sessions.Values)
                 {
                     session.LaneShownThrough.Clear();
+                    session.Reader.RewindTo(resetUt);
                 }
                 // The connectivity history's UTs belong to the abandoned
                 // timeline too: collapse it to the current link state seeded at
@@ -12731,10 +12737,16 @@ namespace Sitrep.Host
                     _unmeasuredSinceUt = null;
                     _awaitingFirstMeasuredPath = true;
                     _pathMeasuredInContact = false;
+                    var holes = HolesASwitchLeaves();
                     DiscardUntimed(NodeId);
                     _subjectLastConnectedDelay.Remove(NodeId);
                     _subjectLastConnectedStamp.Remove(NodeId);
                     ForgetTheDarkCraftSwitchedAwayFrom(tick.Ut);
+                    foreach (var hole in holes)
+                    {
+                        _pendingGapSinceUt[hole.Key] = hole.Value;
+                    }
+                    _seatSwitchedFrom = "vessel:" + _lastActiveVesselId;
                     _courier.MarkSubjectChanged(NodeId, tick.Ut);
                     /* Once what the old craft held has been handed over under its name, and
                        before this tick's readings, which are the new craft's and must not be
@@ -14788,7 +14800,7 @@ namespace Sitrep.Host
                 {
                     session.Outbox.KeepQueuedFrame(topic);
                 }
-                unsubscribe = _courier.SubscribeStream(boundNode, boundTopic, vantage, deliver);
+                unsubscribe = _courier.SubscribeStream(boundNode, boundTopic, vantage, deliver, session.Reader);
                 if (fromALane)
                 {
                     ReplayLaneHistory(session, boundNode, boundTopic, vantage, shownThroughBefore, deliver);
@@ -16204,6 +16216,9 @@ namespace Sitrep.Host
             /// span it missed. Courier-thread only.
             /// </summary>
             public readonly Dictionary<string, double> LaneShownThrough = new Dictionary<string, double>();
+
+            /// <summary>What this page has read at a craft's own seat, which outlives each subscription.</summary>
+            public readonly StreamReader Reader = new StreamReader();
 
             /// <summary>
             /// The command centre this connection chose with a set-vantage message, or

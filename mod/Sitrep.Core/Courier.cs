@@ -73,27 +73,65 @@ namespace Sitrep.Core
             /// <summary>The newest ValidAt delivered to this subscriber, so a break opened at or before it has been told; null before the first delivery.</summary>
             public double? GapToldThrough;
 
-            /// <summary>Every sample its vantage read live after this instant, this subscriber was sent.</summary>
-            public double ListeningSinceUt;
+            /// <summary>What it has read of the samples its vantage read live, in this subscription and its reader's earlier ones.</summary>
+            public ReadAboard Read = null!;
 
             /// <summary>
-            /// The older samples it was handed on subscribing which its vantage had read
-            /// aboard while the craft held them for everyone else, by id. Null for none.
+            /// A hole stated on a sample this subscriber already had, and the instant that
+            /// sample's recording was released: still to be told on the next one of it sent.
             /// </summary>
-            private HashSet<long>? _handedFromAboard;
+            private (double SinceUt, double ReleasedUt)? _owedHole;
 
             /// <summary>Notes a sample from before the subscribe that this subscriber has been handed.</summary>
             public void NoteHanded(ArchiveSample sample)
             {
                 if (sample.Stamp is { IsDeliveryIndexed: true } stamp && stamp.TakenBy == Vantage)
                 {
-                    (_handedFromAboard ??= new HashSet<long>()).Add(sample.SampleId);
+                    Read.Note(sample.SampleId);
                 }
             }
 
-            /// <summary>Whether this subscriber has a sample its vantage read live as it was taken.</summary>
-            public bool HasReadAboard(ArchiveSample sample) =>
-                sample.ValidAt > ListeningSinceUt || (_handedFromAboard != null && _handedFromAboard.Contains(sample.SampleId));
+            /// <summary>
+            /// The samples of a released recording this subscriber lacks, by index, each with the
+            /// hole it states. A hole stated on a sample that is left out goes with the first one
+            /// sent after it, unless the subscriber read its craft live right through the hole.
+            /// </summary>
+            public IEnumerable<(int Index, double? GapSinceUt)> Lacks(
+                IReadOnlyList<ArchiveSample> samples, IReadOnlyList<string?>? readAboardBy, double? gapSinceUt, double releasedUt)
+            {
+                var hole = gapSinceUt;
+                if (hole == null && _owedHole is { } owed && samples[0].ValidAt <= owed.ReleasedUt)
+                {
+                    hole = owed.SinceUt;
+                }
+                _owedHole = null;
+                var fromAboard = false;
+                for (var i = 0; i < samples.Count; i++)
+                {
+                    if (readAboardBy?[i] == Vantage)
+                    {
+                        fromAboard = true;
+                        if (hole != null && Read.Throughout(hole.Value, samples[i].ValidAt))
+                        {
+                            hole = null;
+                        }
+                        if (Read.Has(samples[i].SampleId, samples[i].ValidAt))
+                        {
+                            continue;
+                        }
+                    }
+                    yield return (i, hole);
+                    hole = null;
+                }
+                if (hole != null)
+                {
+                    _owedHole = (hole.Value, releasedUt);
+                }
+                if (fromAboard)
+                {
+                    Read.NoteStretch(samples[0].ValidAt, samples[samples.Count - 1].ValidAt);
+                }
+            }
         }
 
         private sealed class PendingCommand
@@ -264,8 +302,8 @@ namespace Sitrep.Core
         // under a signal delay several newer samples are recorded before the
         // opening one reaches a centre, so the re-read can land past it. Which
         // breaks a subscriber has been told is kept on it (Subscriber.GapToldThrough).
-        private readonly Dictionary<string, Dictionary<string, List<(double ValidAt, double GapSinceUt)>>> _gapOpeningSample =
-            new Dictionary<string, Dictionary<string, List<(double, double)>>>();
+        private readonly Dictionary<string, Dictionary<string, List<(double ValidAt, double GapSinceUt, string? ReadAt)>>> _gapOpeningSample =
+            new Dictionary<string, Dictionary<string, List<(double, double, string?)>>>();
 
         // The breaks a topic keeps once it has more: enough to cover every
         // vantage's delay, never a history.
@@ -711,7 +749,7 @@ namespace Sitrep.Core
             _network.ForgetDrops();
             foreach (var subscriber in _subscribers.Values.SelectMany(byTopic => byTopic.Values).SelectMany(subs => subs))
             {
-                subscriber.ListeningSinceUt = Math.Min(subscriber.ListeningSinceUt, ut);
+                subscriber.Read.RewindTo(ut);
             }
             _clock.Reset(ut);
             return undone;
@@ -891,20 +929,9 @@ namespace Sitrep.Core
                     {
                         return;
                     }
-                    for (var i = 0; i < samples.Count; i++)
+                    foreach (var (i, gap) in subscriber.Lacks(samples, readAboardBy, gapSinceUt, dumpedAtUt))
                     {
-                        if (readAboardBy?[i] is string seat && seat == subscriber.Vantage && subscriber.HasReadAboard(samples[i]))
-                        {
-                            continue;
-                        }
-                        subscriber.OnData(StreamDataFor(
-                            node,
-                            topic,
-                            subscriber.Vantage,
-                            samples[i],
-                            fireUt,
-                            Staleness.Recorded,
-                            i == 0 ? gapSinceUt : null));
+                        subscriber.OnData(StreamDataFor(node, topic, subscriber.Vantage, samples[i], fireUt, Staleness.Recorded, gap));
                     }
                 });
             }
@@ -955,6 +982,11 @@ namespace Sitrep.Core
         /// sample here. A <see cref="ResetTimeline"/> hands a sample that carries it
         /// back to the caller, and leaves one that does not to arrive as it did.</para>
         ///
+        /// <para><paramref name="readAboardBy"/> names, for each sample, the vantage that
+        /// read it live as it was taken, or null. Where that is
+        /// <paramref name="vantage"/>, a subscriber is sent only what it has not read,
+        /// and the archive already says when the sample reached it.</para>
+        ///
         /// <para>C#-ONLY, like <see cref="ReplayRecorded"/>'s per-vantage stamps.</para>
         /// </summary>
         public void ReplayRecordedTo(
@@ -965,7 +997,8 @@ namespace Sitrep.Core
             double arrivedAtUt,
             double? gapSinceUt = null,
             string? takenBy = null,
-            IReadOnlyList<IReadOnlyList<SpanHop>>? journeys = null)
+            IReadOnlyList<IReadOnlyList<SpanHop>>? journeys = null,
+            IReadOnlyList<string?>? readAboardBy = null)
         {
             if (samples.Count == 0)
             {
@@ -989,8 +1022,12 @@ namespace Sitrep.Core
                 var archive = ArchiveFor(node);
                 for (var i = 0; i < samples.Count; i++)
                 {
+                    if (readAboardBy?[i] == vantage)
+                    {
+                        continue;
+                    }
                     var sample = samples[i];
-                    var stamp = DelayStamp.DeliveredTo(vantage, arrivedAtUt - sample.ValidAt, takenBy, journeys?[i]);
+                    var stamp = DelayStamp.DeliveredTo(vantage, arrivedAtUt - sample.ValidAt, takenBy, journeys?[i], readAboardBy?[i]);
                     archive.Record(topic, sample.Value, sample.ValidAt, sample.Epoch, stamp, sample.SampleId);
                 }
                 _recordsSincePrune += samples.Count;
@@ -1001,16 +1038,9 @@ namespace Sitrep.Core
                         continue;
                     }
                     archive.NoteRead(topic, vantage, samples[samples.Count - 1].ValidAt);
-                    for (var i = 0; i < samples.Count; i++)
+                    foreach (var (i, gap) in subscriber.Lacks(samples, readAboardBy, gapSinceUt, arrivedAtUt))
                     {
-                        subscriber.OnData(StreamDataFor(
-                            node,
-                            topic,
-                            subscriber.Vantage,
-                            samples[i],
-                            arrivedAtUt,
-                            Staleness.Recorded,
-                            i == 0 ? gapSinceUt : null));
+                        subscriber.OnData(StreamDataFor(node, topic, subscriber.Vantage, samples[i], arrivedAtUt, Staleness.Recorded, gap));
                     }
                 }
             });
@@ -1059,7 +1089,8 @@ namespace Sitrep.Core
             bool isKeyframe = false,
             double? gapSinceUt = null,
             DelayStamp? sentUnder = null,
-            long? sampleId = null)
+            long? sampleId = null,
+            string? gapReadAt = null)
         {
             // The delay ledger as it stands right now, pinned to this sample and
             // to every delivery scheduled from it. This is the only instant at
@@ -1071,7 +1102,7 @@ namespace Sitrep.Core
             var stamp = sentUnder ?? _network.StampFor(node);
 
             var recordedId = ArchiveFor(node).Record(topic, value, validAtUt, _epoch, stamp, sampleId);
-            NoteGapOpeningSample(node, topic, validAtUt, gapSinceUt);
+            NoteGapOpeningSample(node, topic, validAtUt, gapSinceUt, gapReadAt);
 
             // Bound the archives as time moves, so a long session does not make
             // every later subscribe walk the whole session to find the few samples
@@ -1329,9 +1360,10 @@ namespace Sitrep.Core
         /// vantage (recorded before the subscribe but not yet arrived), then
         /// returns an unsubscribe function.
         /// </summary>
-        public Action SubscribeStream(string node, string topic, string vantage, Action<StreamData> onData)
+        /// <param name="reader">Who is reading, for one that subscribes again and keeps what it was sent before; null for one that starts with nothing.</param>
+        public Action SubscribeStream(string node, string topic, string vantage, Action<StreamData> onData, StreamReader? reader = null)
         {
-            var subscriber = new Subscriber { Vantage = vantage, OnData = onData };
+            var subscriber = new Subscriber { Vantage = vantage, OnData = onData, Read = (reader ?? new StreamReader()).At(topic, vantage) };
 
             if (!_subscribers.TryGetValue(node, out var byTopic))
             {
@@ -1351,7 +1383,7 @@ namespace Sitrep.Core
             // this Courier answers from its own stamp instead.
             var liveDelay = _network.DelayTo(vantage, node);
             var now = _clock.Now();
-            subscriber.ListeningSinceUt = now;
+            subscriber.Read.Listen(now);
             var archived = ArchiveFor(node).Samples(topic);
 
             // Catch-up: deliver whatever has already "arrived" at this
@@ -1466,7 +1498,13 @@ namespace Sitrep.Core
                 }
             }
 
-            return () => subs.Remove(subscriber);
+            return () =>
+            {
+                if (subs.Remove(subscriber))
+                {
+                    subscriber.Read.StopListening(_clock.Now());
+                }
+            };
         }
 
         /// <summary>
@@ -1711,7 +1749,8 @@ namespace Sitrep.Core
         /// break in <paramref name="topic"/>'s record: see <see cref="_gapOpeningSample"/>.
         /// A <c>null</c> <paramref name="gapSinceUt"/> (every ordinary call site) records nothing.
         /// </summary>
-        private void NoteGapOpeningSample(string node, string topic, double validAtUt, double? gapSinceUt)
+        /// <param name="readAt">The seat of the craft the break is about, where a page that read its craft live has no break, or null.</param>
+        private void NoteGapOpeningSample(string node, string topic, double validAtUt, double? gapSinceUt, string? readAt)
         {
             if (gapSinceUt == null)
             {
@@ -1719,15 +1758,15 @@ namespace Sitrep.Core
             }
             if (!_gapOpeningSample.TryGetValue(node, out var byTopic))
             {
-                byTopic = new Dictionary<string, List<(double, double)>>();
+                byTopic = new Dictionary<string, List<(double, double, string?)>>();
                 _gapOpeningSample[node] = byTopic;
             }
             if (!byTopic.TryGetValue(topic, out var opened))
             {
-                opened = new List<(double, double)>();
+                opened = new List<(double, double, string?)>();
                 byTopic[topic] = opened;
             }
-            opened.Add((validAtUt, gapSinceUt.Value));
+            opened.Add((validAtUt, gapSinceUt.Value, readAt));
             if (opened.Count > GapsKeptPerTopic)
             {
                 opened.RemoveAt(0);
@@ -1762,6 +1801,11 @@ namespace Sitrep.Core
                 var untold = toldThrough == null
                     ? entry.ValidAt == validAtUt
                     : entry.ValidAt > toldThrough.Value && entry.ValidAt <= validAtUt;
+                // A page at the seat of the craft the break is about read straight through it.
+                if (untold && entry.ReadAt == subscriber.Vantage && subscriber.Read.Throughout(entry.GapSinceUt, validAtUt))
+                {
+                    continue;
+                }
                 if (untold && (gap == null || entry.GapSinceUt < gap))
                 {
                     gap = entry.GapSinceUt;
@@ -2574,6 +2618,8 @@ namespace Sitrep.Core
             var liveDelay = _network.DelayTo(vantage, node);
             var now = _clock.Now();
             var handed = 0;
+            // A reading read aboard and released since is archived twice, each copy saying when it reached whom.
+            var ids = new HashSet<long>();
             var reader = _subscribers.TryGetValue(node, out var byTopic) && byTopic.TryGetValue(topic, out var subs)
                 ? subs.FirstOrDefault(subscriber => subscriber.OnData == onData)
                 : null;
@@ -2592,6 +2638,10 @@ namespace Sitrep.Core
                     continue;
                 }
                 reader?.NoteHanded(sample);
+                if (!ids.Add(sample.SampleId))
+                {
+                    continue;
+                }
                 onData(StreamDataFor(node, topic, vantage, sample, now, Staleness.Recorded, null));
                 handed++;
             }
@@ -2673,7 +2723,13 @@ namespace Sitrep.Core
         public bool IsRead(string node, string topic) => _archives.TryGetValue(node, out var archive) && archive.IsRead(topic);
 
         /// <summary>Whether anyone at <paramref name="vantage"/> is subscribed to <paramref name="topic"/> on <paramref name="node"/>, so that a sample released there goes to a screen.</summary>
-        internal bool HasSubscriberAt(string node, string topic, string vantage)
+        internal bool HasSubscriberAt(string node, string topic, string vantage) => AnyAt(node, topic, vantage, _ => true);
+
+        /// <summary>Whether any subscriber at <paramref name="vantage"/>, which read the sample live as it was taken, was not there to read it.</summary>
+        internal bool IsLackedAboard(string node, string topic, string vantage, long sampleId, double validAtUt) =>
+            AnyAt(node, topic, vantage, subscriber => !subscriber.Read.Has(sampleId, validAtUt));
+
+        private bool AnyAt(string node, string topic, string vantage, Func<Subscriber, bool> which)
         {
             if (!_subscribers.TryGetValue(node, out var byTopic) || !byTopic.TryGetValue(topic, out var subscribers))
             {
@@ -2681,7 +2737,7 @@ namespace Sitrep.Core
             }
             foreach (var subscriber in subscribers)
             {
-                if (string.Equals(subscriber.Vantage, vantage, StringComparison.Ordinal))
+                if (string.Equals(subscriber.Vantage, vantage, StringComparison.Ordinal) && which(subscriber))
                 {
                     return true;
                 }

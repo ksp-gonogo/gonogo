@@ -311,6 +311,12 @@ namespace Sitrep.Core.StoreAndForward
         public bool StartsAfterAHole { get; set; }
 
         /// <summary>
+        /// Whether this is the copy for the craft's own seat of what was read there live, which
+        /// travels nowhere: it waits aboard until <see cref="DeliveryNetwork.TakeStayingAboard"/>.
+        /// </summary>
+        public bool StaysAboard { get; set; }
+
+        /// <summary>
         /// The hops that brought it to where it is, first to last; empty aboard the craft
         /// that took the samples. A new list each time it lands, so one handed out never
         /// changes. Not saved with the game.

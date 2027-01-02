@@ -35,6 +35,9 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>A topic sent when it changes, every 25 s here, and every 30 s besides, as the crew list is.</summary>
         private const string OnChange = "aboard.still";
 
+        /// <summary>A topic with a new reading every second that no craft lane keeps, as an Uplink's own has.</summary>
+        private const string NoLane = "aboard.nolane";
+
         /// <summary>Added to craft B's readings, so a reading says whose it is.</summary>
         private const double OfB = 1e6;
 
@@ -51,6 +54,9 @@ namespace Sitrep.Host.IntegrationTests
 
             public List<Frame> Frames { get; } = new List<Frame>();
             public List<string> Links { get; } = new List<string>();
+
+            /// <summary>The "no reading" each topic was sent when its craft was left, with a value of zero.</summary>
+            public List<Frame> Withdrawn { get; } = new List<Frame>();
 
             /// <summary>The instants of craft A this screen has been shown on <paramref name="topic"/>, in order.</summary>
             public double[] InstantsOfA(string topic) =>
@@ -154,7 +160,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 var client = await TestClient.ConnectAsync(Engine.BoundPort, TestBudgets.Op);
                 await client.SendAsync(EnvelopeCodec.WriteSetVantage(new SetVantage { CentreId = vantage }));
-                foreach (var topic in new[] { EachSecond, OnChange })
+                foreach (var topic in new[] { EachSecond, OnChange, NoLane })
                 {
                     await client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
                 }
@@ -162,6 +168,18 @@ namespace Sitrep.Host.IntegrationTests
                 _screens.Add(screen);
                 await DrainAsync(screen);
                 return screen;
+            }
+
+            /// <summary>Moves a page to <paramref name="vantage"/>, subscribing again as a client does.</summary>
+            public async Task MoveAsync(Screen screen, string vantage)
+            {
+                await screen.Client.SendAsync(EnvelopeCodec.WriteSetVantage(new SetVantage { CentreId = vantage }));
+                foreach (var topic in new[] { EachSecond, OnChange, NoLane })
+                {
+                    await screen.Client.SendAsync(EnvelopeCodec.WriteUnsubscribe(new Unsubscribe { Topic = topic }));
+                    await screen.Client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
+                }
+                await DrainAsync(screen);
             }
 
             public void Save()
@@ -200,9 +218,9 @@ namespace Sitrep.Host.IntegrationTests
             {
                 if (_world == null)
                 {
-                    var heard = InContact(_ut);
+                    var heard = Flown(_ut) == B || InContact(_ut);
                     TickAndWaitForOutboxes(
-                        Engine, _ut, BlackoutRecorderTestUplink.Snapshot(_ut, connected: heard, delay: heard ? _delay : 0.0, activeCraft: A), TestBudgets.Op);
+                        Engine, _ut, BlackoutRecorderTestUplink.Snapshot(_ut, connected: heard, delay: heard ? _delay : 0.0, activeCraft: Flown(_ut)), TestBudgets.Op);
                     return;
                 }
                 var flown = Flown(_ut);
@@ -241,14 +259,15 @@ namespace Sitrep.Host.IntegrationTests
                     {
                         screen.Links.Add(frame.GetProperty("meta").GetProperty("validAt").GetDouble() + " " + frame.GetProperty("payload").GetRawText());
                     }
-                    if (frame.GetProperty("type").GetString() != "stream-data" || frame.GetProperty("payload").ValueKind != JsonValueKind.Number)
+                    if (frame.GetProperty("type").GetString() != "stream-data" || frame.GetProperty("payload").ValueKind is not (JsonValueKind.Number or JsonValueKind.Null))
                     {
                         continue;
                     }
                     var meta = frame.GetProperty("meta");
-                    screen.Frames.Add(new Frame(
+                    var payload = frame.GetProperty("payload");
+                    (payload.ValueKind == JsonValueKind.Null ? screen.Withdrawn : screen.Frames).Add(new Frame(
                         frame.GetProperty("topic").GetString()!,
-                        frame.GetProperty("payload").GetDouble(),
+                        payload.ValueKind == JsonValueKind.Null ? 0.0 : payload.GetDouble(),
                         meta.GetProperty("validAt").GetDouble(),
                         meta.GetProperty("deliveredAt").GetDouble(),
                         (Staleness)meta.GetProperty("staleness").GetInt32(),
@@ -543,6 +562,129 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>
+        /// A topic no lane keeps has no history to hand a page that opens late, so the recording is
+        /// the only copy of what the craft read before it. The page is at the seat at 185, or was
+        /// there from the start and was at home from 120 to 185.
+        /// </summary>
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        public async Task APageThatComesToTheSeatLateInTheLossGetsEveryEarlierReadingOfItAtContact(bool routed, bool returns)
+        {
+            await using var rig = await Rig.StartAsync(routed, 5);
+            await rig.RunToAsync(10);
+            var ground = await rig.OpenAsync(Home);
+            var throughout = await rig.OpenAsync(Seat);
+            var late = returns ? await rig.OpenAsync(Seat) : null;
+            await rig.RunToAsync(120);
+            if (late != null)
+            {
+                await rig.MoveAsync(late, Home);
+            }
+            await rig.RunToAsync(185);
+            if (late != null)
+            {
+                await rig.MoveAsync(late, Seat);
+            }
+            else
+            {
+                late = await rig.OpenAsync(Seat);
+            }
+            await rig.RunToAsync(Back + 40);
+
+            Assert.Equal(Seconds(Lost, Back + 40), late.InstantsOfA(NoLane).Where(ut => ut >= Lost && ut < Back + 40));
+            NothingSentAgain("the late page", late);
+            NothingSentAgain("the page there throughout", throughout);
+            Assert.DoesNotContain(throughout.Frames, f => f.Staleness == Staleness.Recorded && f.ValidAt > 10);
+            Assert.Equal(Seconds(Lost, Back), ground.InstantsOfA(NoLane).Where(ut => ut >= Lost && ut < Back));
+        }
+
+        /// <summary>
+        /// A switch drops what the craft left behind had recorded on a topic no lane keeps, which
+        /// then shows the new craft. The ground is told what it will never get.
+        /// </summary>
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        public async Task ASwitchInTheLossTellsTheGroundOfTheReadingsItDrops(bool routed, bool full)
+        {
+            await using var rig = await Rig.StartAsync(routed, 5);
+            rig.Flown = ut => ut >= 130 && ut < 160 ? B : A;
+            if (full)
+            {
+                rig.Engine.SetRecorderBudgetForTests(4_000);
+            }
+            await rig.RunToAsync(10);
+            var ground = await rig.OpenAsync(Home);
+            var seat = await rig.OpenAsync(Seat);
+            await rig.RunToAsync(Back + 60);
+
+            var got = ground.Frames.Where(f => f.Topic == NoLane).ToList();
+            Assert.Contains(got.Concat(ground.Withdrawn), f => f.GapSinceUt == Lost - 1 && f.ValidAt > 129 && f.ValidAt <= 130);
+            Assert.DoesNotContain(seat.Frames.Concat(seat.Withdrawn), f => f.Topic == NoLane && f.GapSinceUt < 129);
+        }
+
+        /// <summary>
+        /// The release of a long recording is spread over the ticks after contact, and a page can
+        /// open at the seat while it runs. Its lane hands it the history at once, so the rest of
+        /// the release has nothing for it.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task APageOpenedAtTheSeatAfterContactIsSentNoReadingTwice(bool routed)
+        {
+            await using var rig = await Rig.StartAsync(routed, 5);
+            await rig.RunToAsync(10);
+            await rig.OpenAsync(Home);
+            await rig.RunToAsync(Back + 30);
+            var late = await rig.OpenAsync(Seat);
+            await rig.RunToAsync(Back + 60);
+
+            foreach (var copies in late.Frames.GroupBy(f => (f.Topic, f.ValidAt)).Where(sent => sent.Count() > 1))
+            {
+                Assert.Fail("sent twice: " + string.Join(" | ", copies));
+            }
+        }
+
+        /// <summary>
+        /// A full recorder drops the oldest of the loss. The ground is told where that hole starts,
+        /// which a live reading after contact does not move, and so is a page that left the seat
+        /// while it was being made. A page that read the craft live throughout has no hole.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task AFullRecorderTellsEachReaderOfTheHoleItHas(bool routed)
+        {
+            await using var rig = await Rig.StartAsync(routed, 5);
+            await rig.RunToAsync(10);
+            var ground = await rig.OpenAsync(Home);
+            var throughout = await rig.OpenAsync(Seat);
+            var away = await rig.OpenAsync(Seat);
+            await rig.RunToAsync(Lost - 1);
+            rig.Engine.SetRecorderBudgetForTests(12_000);
+            await rig.RunToAsync(Lost + 10);
+            await rig.MoveAsync(away, Home);
+            await rig.RunToAsync(190);
+            await rig.MoveAsync(away, Seat);
+            await rig.RunToAsync(Back + 60);
+
+            foreach (var (who, screen) in new[] { ("the ground", ground), ("the page that left", away) })
+            {
+                var recorded = screen.Frames.Where(f => f.Topic == NoLane && f.ValidAt > Lost + 10 && f.Staleness == Staleness.Recorded).ToList();
+                Assert.True(recorded.Count > 0 && recorded[0].ValidAt > Lost + 11, who + " lost nothing, so there is no hole to tell");
+                Assert.Equal(Lost - 1, recorded[0].GapSinceUt);
+                Assert.All(recorded.Skip(1), f => Assert.Null(f.GapSinceUt));
+            }
+            Assert.DoesNotContain(throughout.Frames, f => f.GapSinceUt != null);
+        }
+
         private sealed class Aboard : ISitrepUplink
         {
             public UplinkHealth Health() => UplinkHealth.Healthy;
@@ -555,6 +697,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Channel(EachSecond, SampleKind.Continuous, 1000),
                     Channel(OnChange, SampleKind.Discrete, 30),
+                    Channel(NoLane, SampleKind.Continuous, 1000),
                 },
             };
 
@@ -572,6 +715,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 host.AddChannelSource(EachSecond, snapshot => Read(snapshot, ut => ut));
                 host.AddChannelSource(OnChange, snapshot => Read(snapshot, ut => Math.Floor(ut / 25.0)));
+                host.AddChannelSource(NoLane, snapshot => Read(snapshot, ut => ut));
                 ((ICraftLaneHost)host).FollowActiveCraft(EachSecond);
                 ((ICraftLaneHost)host).FollowActiveCraft(OnChange);
             }

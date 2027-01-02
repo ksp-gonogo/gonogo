@@ -681,7 +681,8 @@ namespace Sitrep.Core.StoreAndForward
                 if (!(held.Message is SpanMessage waiting)
                     || !string.Equals(waiting.Topic, span.Topic, StringComparison.Ordinal)
                     || !string.Equals(waiting.Centre, span.Centre, StringComparison.Ordinal)
-                    || !string.Equals(waiting.Craft, span.Craft, StringComparison.Ordinal))
+                    || !string.Equals(waiting.Craft, span.Craft, StringComparison.Ordinal)
+                    || waiting.StaysAboard != span.StaysAboard)
                 {
                     continue;
                 }
@@ -710,7 +711,7 @@ namespace Sitrep.Core.StoreAndForward
             {
                 foreach (var held in entry.Value)
                 {
-                    if (held.Away != null || !(held.Message is SpanMessage span))
+                    if (held.Away != null || !(held.Message is SpanMessage span) || span.StaysAboard)
                     {
                         continue;
                     }
@@ -869,6 +870,21 @@ namespace Sitrep.Core.StoreAndForward
                     return new List<SpanPayload>();
                 }
                 return LetGo(list, held => held.Message is SpanMessage span && string.Equals(span.Craft, craft, StringComparison.Ordinal) && which(span.Topic));
+            }
+        }
+
+        /// <summary>Takes from <paramref name="craft"/> the spans that stay aboard it, oldest first, with their payloads still counted as carried.</summary>
+        public IReadOnlyList<SpanMessage> TakeStayingAboard(string craft)
+        {
+            lock (_gate)
+            {
+                if (!_held.TryGetValue(craft, out var list))
+                {
+                    return Array.Empty<SpanMessage>();
+                }
+                var taken = list.Where(held => held.Message is SpanMessage { StaysAboard: true }).ToList();
+                list.RemoveAll(taken.Contains);
+                return taken.Select(held => (SpanMessage)held.Message).ToList();
             }
         }
 
@@ -1589,7 +1605,7 @@ namespace Sitrep.Core.StoreAndForward
         {
             foreach (var held in (which == null ? list : list.Where(which)).OrderBy(Order, InOrder).ToList())
             {
-                if (held.Away != null || nowUt < held.EligibleUt)
+                if (held.Away != null || nowUt < held.EligibleUt || held.Message is SpanMessage { StaysAboard: true })
                 {
                     continue;
                 }
