@@ -971,6 +971,87 @@ describe("the label of an annotation beside readouts taller than a few lines", (
   });
 });
 
+describe("the label of an annotation among the plot's own lines", () => {
+  const WORDS = "SETTLES 958 m";
+  /* A fall that slows onto the terminal curve and runs along it to the ground, with the mark where it joins. */
+  const LINES = [
+    {
+      id: "curve",
+      points: [
+        { x: 60, y: 1000 },
+        { x: 120, y: 150 },
+        { x: 300, y: 140 },
+      ],
+    },
+    {
+      id: "trace",
+      points: [
+        { x: 15, y: 900 },
+        { x: 100, y: 150 },
+        { x: 290, y: 140 },
+        { x: 290, y: 0 },
+      ],
+    },
+  ];
+
+  /** Whether a straight run enters the box, by walking along it. */
+  const enters = (
+    [ax, ay]: readonly number[],
+    [bx, by]: readonly number[],
+    box: { x0: number; x1: number; y0: number; y1: number },
+  ) =>
+    Array.from({ length: 401 }, (_, i) => i / 400).some((t) => {
+      const x = ax + (bx - ax) * t;
+      const y = ay + (by - ay) * t;
+      return x > box.x0 && x < box.x1 && y > box.y0 && y < box.y1;
+    });
+
+  it.each([
+    140, 190, 260, 420,
+  ])("stands clear of every line on a plot %d px square", (size) => {
+    const { container } = render(
+      <LineChart
+        series={[]}
+        spatial
+        xDomain={[0, 300]}
+        yDomainPrimary={[0, 1000]}
+        layers={[
+          ...LINES.map((l) => ({ kind: "series" as const, ...l })),
+          {
+            kind: "annotation",
+            id: "settle",
+            at: { x: 100, y: 150 },
+            label: WORDS,
+          },
+        ]}
+        aria-label="Crowded plot"
+        width={size}
+        height={size}
+      />,
+    );
+    const el = [...container.querySelectorAll("text")].find(
+      (t) => t.textContent === WORDS,
+    );
+    const x = Number(el?.getAttribute("x"));
+    const y = Number(el?.getAttribute("y"));
+    const width = WORDS.length * 5.8;
+    const from = el?.getAttribute("text-anchor") === "end" ? x - width : x;
+    /* From the top of the capitals to the foot of the letters. */
+    const box = { x0: from, x1: from + width, y0: y - 8, y1: y + 1 };
+    for (const { id } of LINES) {
+      const points = [
+        ...(drawn(container, id)?.getAttribute("d") ?? "").matchAll(
+          /[ML]([\d.-]+),([\d.-]+)/g,
+        ),
+      ].map((m) => [Number(m[1]), Number(m[2])]);
+      expect(points.length).toBeGreaterThan(1);
+      points.slice(1).forEach((to, i) => {
+        expect(enters(points[i], to, box), `${id} run ${i}`).toBe(false);
+      });
+    }
+  });
+});
+
 describe("a plot whose range is given highest first", () => {
   /** x falls from 100 at the left edge to 0 at the right. */
   const turned = (layers: PlotLayer[]) =>

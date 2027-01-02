@@ -136,6 +136,58 @@ interface PlacedLabel {
   y1: number;
 }
 
+/** A straight run of a drawn line, which a label placed after it keeps off. */
+interface Run {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** Room left between a label's letters and a line passing them, for the width of its stroke. */
+const LINE_CLEARANCE_PX = 2;
+
+/** Whether any of a run lies inside a box, by cutting the run down to each side of the box in turn. */
+function crosses(run: Run, box: PlacedLabel): boolean {
+  const dx = run.x1 - run.x0;
+  const dy = run.y1 - run.y0;
+  let from = 0;
+  let to = 1;
+  for (const [step, room] of [
+    [-dx, run.x0 - box.x0],
+    [dx, box.x1 - run.x0],
+    [-dy, run.y0 - box.y0],
+    [dy, box.y1 - run.y0],
+  ]) {
+    // A run parallel to this side is wholly inside it or wholly out.
+    if (step === 0 && room < 0) return false;
+    if (step < 0) from = Math.max(from, room / step);
+    if (step > 0) to = Math.min(to, room / step);
+  }
+  return from < to;
+}
+
+/** The runs of every line a plot draws, in screen coordinates. */
+function lineRuns(layers: readonly PlotLayer[], frame: PlotLayerFrame): Run[] {
+  return layers.flatMap((layer) => {
+    if (layer.kind !== "series" || layer.style === "scatter") return [];
+    const scaleY = scaleYOf(frame, layer);
+    const points = layer.points.flatMap((p, i) => {
+      const at = { x: frame.scaleX(p.x), y: scaleY(p.y) };
+      // A step runs across to its next point before it rises or falls to it.
+      return layer.style === "step" && i > 0
+        ? [{ x: at.x, y: scaleY(layer.points[i - 1].y) }, at]
+        : [at];
+    });
+    return points.slice(1).map((to, i) => ({
+      x0: points[i].x,
+      y0: points[i].y,
+      x1: to.x,
+      y1: to.y,
+    }));
+  });
+}
+
 const LABEL_CHAR_PX = 5.8;
 const LABEL_LINE_PX = 11;
 const LABEL_NUDGES = 4;
@@ -150,6 +202,8 @@ function placeLabel(
     frame: PlotLayerFrame;
     /** The strips taken by words up each edge of the plot, which a label keeps clear of. */
     edges: { left: number; right: number };
+    /** The plot's lines. The label goes anywhere across the plot to be clear of them, before it lies on one. */
+    lines?: readonly Run[];
   },
 ): { x: number; y: number; anchor: "start" | "end" } {
   const width = opts.text.length * LABEL_CHAR_PX;
@@ -195,9 +249,71 @@ function placeLabel(
     ...far,
     ...far.map((n) => -n),
   ];
-  const y = tries.map(spot).find((at) => !overlaps(at)) ?? spot(-LABEL_NUDGES);
-  placed.push({ x0, x1, y0: y - LABEL_LINE_PX, y1: y + 2 });
-  return { x, y, anchor };
+  const clear = clearOfLines(
+    placed,
+    opts.lines ?? [],
+    // Beside the mark on either side first, then against either edge.
+    [
+      { x, anchor },
+      { x: rightX, anchor: "start" as const },
+      { x: leftX, anchor: "end" as const },
+      { x: most, anchor: "end" as const },
+      { x: least, anchor: "start" as const },
+    ],
+    width,
+    tries.map(spot),
+    { least, most },
+  );
+  const at = clear ?? {
+    x,
+    anchor,
+    y: tries.map(spot).find((y) => !overlaps(y)) ?? spot(-LABEL_NUDGES),
+  };
+  const from = at.anchor === "start" ? at.x : at.x - width;
+  placed.push({
+    x0: from,
+    x1: from + width,
+    y0: at.y - LABEL_LINE_PX,
+    y1: at.y + 2,
+  });
+  return at;
+}
+
+/**
+ * The first place a label stands clear of every line and every label already
+ * down, trying each side at one height before going further from its mark.
+ * Nothing where there are no lines to avoid, or no such place.
+ */
+function clearOfLines(
+  placed: readonly PlacedLabel[],
+  lines: readonly Run[],
+  sides: readonly { x: number; anchor: "start" | "end" }[],
+  width: number,
+  heights: readonly number[],
+  { least, most }: { least: number; most: number },
+): { x: number; y: number; anchor: "start" | "end" } | undefined {
+  if (lines.length === 0) return undefined;
+  const free = (x0: number, y: number) => {
+    const box = {
+      x0: x0 - LINE_CLEARANCE_PX,
+      x1: x0 + width + LINE_CLEARANCE_PX,
+      y0: y - LABEL_LINE_PX,
+      y1: y + LINE_CLEARANCE_PX,
+    };
+    return (
+      !placed.some(
+        (p) => box.x0 < p.x1 && box.x1 > p.x0 && box.y0 < p.y1 && box.y1 > p.y0,
+      ) && !lines.some((run) => crosses(run, box))
+    );
+  };
+  for (const y of heights) {
+    for (const side of sides) {
+      const x0 = side.anchor === "start" ? side.x : side.x - width;
+      if (x0 >= least && x0 + width <= most && free(x0, y))
+        return { ...side, y };
+    }
+  }
+  return undefined;
 }
 
 function pathFrom(points: readonly { x: number; y: number }[]): string {
@@ -880,11 +996,13 @@ function AnnotationLayer({
   frame,
   placed,
   edges,
+  lines,
 }: {
   layer: Extract<PlotLayer, { kind: "annotation" }>;
   frame: PlotLayerFrame;
   placed: PlacedLabel[];
   edges: { left: number; right: number };
+  lines: readonly Run[];
 }) {
   const scaleY = scaleYOf(frame, layer);
   const x = frame.scaleX(layer.at.x);
@@ -900,6 +1018,7 @@ function AnnotationLayer({
           text: layer.label,
           frame,
           edges,
+          lines,
         })
       : null;
   return (
@@ -1332,6 +1451,7 @@ export function PlotLayers({
   );
   // The corner readouts are drawn in a later pass over the same plot, so a label placed now has to leave their room.
   const placedLabels: PlacedLabel[] = [...captions.backings];
+  const runs = lineRuns(layers, frame);
 
   return (
     <>
@@ -1358,6 +1478,7 @@ export function PlotLayers({
                 frame={frame}
                 placed={placedLabels}
                 edges={edges}
+                lines={runs}
               />
             );
           case "marker":
