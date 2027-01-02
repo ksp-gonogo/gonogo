@@ -1216,9 +1216,21 @@ describe("touchdown view plot", () => {
       expect(said(sea({ horizonAngles: null }))).toBe("WATER");
     });
 
-    it("does not say water with any land in view, near or on the horizon", () => {
-      expect(said(sea(gridWith(-80, 82, 60, 1200)))).toBe("FLAT GROUND");
-      expect(said(sea(islandAt(90)))).toBe("FLAT GROUND");
+    it("says nothing over a sea touchdown with low land in view", () => {
+      expect(said(sea(gridWith(-80, 82, 60, 1200)))).toBeUndefined();
+    });
+
+    it("says nothing with only sea on the ground and land on the horizon", () => {
+      expect(said(sea(islandAt(90)))).toBeUndefined();
+      expect(
+        said(sea({ ...islandAt(90), siteElevation: null })),
+      ).toBeUndefined();
+    });
+
+    it("says flat ground coming down on low land with the sea in view", () => {
+      expect(
+        said(sea({ ...gridWith(-80, 82, 0, 1200), siteElevation: 2 })),
+      ).toBe("FLAT GROUND");
     });
 
     it("says water with the land behind the craft, out of view", () => {

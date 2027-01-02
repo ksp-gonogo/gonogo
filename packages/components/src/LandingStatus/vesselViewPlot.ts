@@ -225,9 +225,17 @@ export function buildVesselViewPlot(
   const onlySea =
     terrain?.allSea === true &&
     !(skyline && landOnSkyline(camera, skyline, inputs.bodyRadiusMeters));
+  /*
+   * Never over sea: not with only water on the ground and land far off, nor
+   * coming down in water with a sliver of low coast at the rim, which one
+   * height band holds together with the sea.
+   */
+  const overSea =
+    terrain?.allSea === true ||
+    (inputs.hasOcean === true && (inputs.siteElevation ?? 0) < 0);
   if (
     terrain &&
-    (onlySea || slopeAllowsFlat) &&
+    (onlySea || (slopeAllowsFlat && !overSea)) &&
     new Set(terrain.values.filter((_, i) => terrain.veil[i] === 0).map(bandOf))
       .size < 2
   ) {
