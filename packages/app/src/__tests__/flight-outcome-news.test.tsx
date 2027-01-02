@@ -10,7 +10,7 @@ import {
   makeMeta,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
-import { act, render, screen } from "@ksp-gonogo/test-utils";
+import { act, cleanup, render, screen } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FlightOutcomeBanner } from "../components/FlightOutcomeBanner";
@@ -124,6 +124,7 @@ function setup() {
 }
 
 const banner = () => screen.queryByText(/VESSEL DESTROYED/);
+const recoveryBanner = () => screen.queryByText(/VESSEL RECOVERED/);
 
 describe("which crash reports are news", () => {
   beforeEach(() => {
@@ -249,5 +250,82 @@ describe("which crash reports are news", () => {
       { validAt: 900, deliveredAt: 900, timelineEpoch: 3 },
     );
     expect(banner()).toBeNull();
+  });
+
+  /** Home watching a craft 300 s away, with the view still short of UT 1310. */
+  function watchingFarCraft() {
+    const t = setup();
+    t.subscribed(1000);
+    t.focus(FAR, 300, 1001);
+    t.wall.advanceBy(310);
+    t.focus(FAR, 300, 1311);
+    return t;
+  }
+
+  const recovery = (capturedAtUT: number) => ({
+    capturedAtUT,
+    vesselName: NEAR,
+    scienceEarned: 0,
+    fundsEarned: 0,
+    reputationEarned: 0,
+    scienceBreakdown: [],
+    partBreakdown: [],
+    resourceBreakdown: [],
+    crewBreakdown: [],
+  });
+
+  /** A quickload to UT 1250, then the new timeline played past UT 1610. */
+  function reloadAndPlayOn(t: ReturnType<typeof setup>) {
+    const later = { timelineEpoch: 3 };
+    for (const ut of [1250, 1610]) {
+      t.send(
+        "ksp.activeVessel",
+        { vesselId: FAR, name: FAR },
+        { validAt: ut, deliveredAt: ut, ...later },
+      );
+      t.send(
+        "comms.delay",
+        {
+          oneWaySeconds: 300,
+          source: 1,
+          meta: { source: `vessel:${FAR}` },
+        },
+        { validAt: ut, deliveredAt: ut, ...later },
+      );
+      t.wall.advanceBy(360);
+    }
+    act(() => t.frame());
+  }
+
+  it("does not announce a crash the view had not reached when the game went back", () => {
+    const t = watchingFarCraft();
+    t.crash(NEAR, 1310, 1311);
+    expect(banner()).toBeNull();
+    reloadAndPlayOn(t);
+    expect(banner()).toBeNull();
+  });
+
+  it("does not announce a recovery the view had not reached when the game went back", () => {
+    const t = watchingFarCraft();
+    t.send("recovery.lastSummary", recovery(1310), {
+      validAt: 1310,
+      deliveredAt: 1311,
+    });
+    expect(recoveryBanner()).toBeNull();
+    reloadAndPlayOn(t);
+    expect(recoveryBanner()).toBeNull();
+  });
+
+  it("announces a crash and a recovery of the new timeline that arrive first of it", () => {
+    for (const topic of ["crash", "recovery"]) {
+      const t = watchingFarCraft();
+      const later = { validAt: 1255, deliveredAt: 1256, timelineEpoch: 3 };
+      if (topic === "crash") t.crash(NEAR, 1255, 1256, later);
+      else t.send("recovery.lastSummary", recovery(1255), later);
+      t.wall.advanceBy(360);
+      act(() => t.frame());
+      expect(topic === "crash" ? banner() : recoveryBanner()).not.toBeNull();
+      cleanup();
+    }
   });
 });

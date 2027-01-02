@@ -108,6 +108,10 @@ export function useOutcomeNews(handlers: OutcomeNewsHandlers): void {
         epoch > lastEpoch.current
       ) {
         handlersRef.current.onUndone();
+        /* A report still waiting for the view is from the abandoned timeline, which the new one will reach in time. */
+        waiting.current = waiting.current.filter(
+          ({ meta }) => (meta.timelineEpoch ?? 0) >= epoch,
+        );
       }
       lastEpoch.current = epoch;
       if (waiting.current.length === 0) return;
