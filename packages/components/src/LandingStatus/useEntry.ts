@@ -43,6 +43,13 @@ import { RUN_KEPT_SECONDS } from "./useRunImpact";
 /** How long of the flight is held onto, s: longer than the way down through any stock body's air. */
 const KEPT_SECONDS = 1_800;
 
+/**
+ * How long the flight is still held after the widget goes, ms. A dashboard
+ * changing between grid and list takes the widget down and draws it again, and
+ * a screen that keeps only what is read would throw the way down away between.
+ */
+const LET_GO_AFTER_MS = 5_000;
+
 const KEPT_TOPICS = [
   "vessel.flight",
   "vessel.parts",
@@ -161,7 +168,9 @@ export function useEntry(
       store.holdWindow(topic, KEPT_SECONDS),
     ]);
     return () => {
-      for (const release of releases) release();
+      setTimeout(() => {
+        for (const release of releases) release();
+      }, LET_GO_AFTER_MS);
     };
   }, [client, store, inAir]);
 

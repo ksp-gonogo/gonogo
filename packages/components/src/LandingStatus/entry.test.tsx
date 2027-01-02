@@ -221,6 +221,63 @@ describe("LandingStatus through an entry", () => {
     expect(visibleText()).toMatch(/Entry load\s*[\d.]+.*at \d+\s*km · .*ago/s);
   });
 
+  it("keeps what it received through a resize that draws it anew, on a screen that keeps only what is read", async () => {
+    const scene = entryScene(KERBIN, { at: HOTTEST + 40 });
+    const stream = setupStreamFixture({
+      pinnedUt: scene.ut,
+      suspendFrames: true,
+    });
+    /* The main screen has yet to answer, so nothing thrown away can come back. */
+    stream.store.setHistorySource({
+      request: () => new Promise<never>(() => {}),
+    });
+    setLiveRun(runFromRelay(scene.run));
+    /* Another key is another instance, which is what the dashboard makes of it in changing between grid and list. */
+    const screenAt = (layout: "grid" | "list") => (
+      <stream.Provider>
+        <DashboardItemContext.Provider value={{ instanceId: "land-entry" }}>
+          <WidgetContributions Widget={LandingStatusComponent}>
+            <LandingStatusComponent
+              key={layout}
+              config={{}}
+              id="land-entry"
+              w={14}
+              h={24}
+            />
+          </WidgetContributions>
+        </DashboardItemContext.Provider>
+      </stream.Provider>
+    );
+    const { rerender } = render(screenAt("grid"));
+    await flushResizeObservers();
+    const send = (wanted: (channel: string) => boolean) => {
+      act(() => {
+        for (const e of scene.emits)
+          if (wanted(e.channel))
+            stream.transport.emit(e.channel, e.value, { validAt: e.at });
+        stream.emitFrame();
+      });
+    };
+    /* The widget holds the flight once it knows there is air, so that comes first, as it does on a screen watching the way down. */
+    const isBody = (channel: string) =>
+      channel === "trackingStation.bodies" || channel === "vessel.identity";
+    send(isBody);
+    await flushResizeObservers();
+    send((channel) => !isBody(channel));
+    await flushResizeObservers();
+    act(() => stream.emitFrame());
+    expect(visibleText()).not.toContain("Entry (predicted)");
+
+    for (const layout of ["list", "grid"] as const) {
+      rerender(screenAt(layout));
+      await flushResizeObservers();
+      act(() => stream.emitFrame());
+      await flushResizeObservers();
+      expect(visibleText()).toContain("Entry");
+      expect(visibleText()).not.toContain("Entry (predicted)");
+    }
+  });
+
   it("has no parachute rows on a craft without any", async () => {
     const { text } = await show(NO_CHUTES, { at: 60 });
     expect(text).toContain("Peak heat");
