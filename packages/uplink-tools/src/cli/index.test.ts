@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -894,6 +895,13 @@ describe("uplink-tools bundle --watch", () => {
     return dir;
   };
 
+  /** Swaps the source in with a rename: written in place it is empty for a moment, and the watcher can build that. */
+  const edit = (dir: string, source: string) => {
+    const next = join(dir, "index.ts.next");
+    writeFileSync(next, source);
+    renameSync(next, join(dir, "src", "index.ts"));
+  };
+
   const statusPath = (dir: string) =>
     join(dir, "dist", "fixture", "watch-status.json");
   const bundlePath = (dir: string) =>
@@ -952,10 +960,7 @@ describe("uplink-tools bundle --watch", () => {
     const firstBytes = readFileSync(bundlePath(dir), "utf8");
     expect(firstBytes).toContain("one");
 
-    writeFileSync(
-      join(dir, "src", "index.ts"),
-      "export const marker = 'two';\n",
-    );
+    edit(dir, "export const marker = 'two';\n");
     const second = await until(() => {
       const status = readStatus(dir);
       return status?.state === "built" && status.integrity !== first.integrity
@@ -976,7 +981,7 @@ describe("uplink-tools bundle --watch", () => {
       ).integrity,
     ).toBe(second.integrity);
 
-    writeFileSync(join(dir, "src", "index.ts"), "export const marker = ;\n");
+    edit(dir, "export const marker = ;\n");
     const failed = await until(() => {
       const status = readStatus(dir);
       return status?.state === "failed" ? status : undefined;
