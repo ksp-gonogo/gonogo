@@ -236,6 +236,10 @@ namespace Gonogo.KSP
 
         private Vessel? _attachedVessel;
         private readonly FlightInputCallback _flyByWireCallback;
+        private readonly FlightInputCallback _beforeSasCallback;
+
+        /// <summary>The SAS whose decay is off for the control pass under way, or null.</summary>
+        private VesselAutopilot.VesselSAS? _sasDecayOff;
 
         /// <summary>
         /// T-POI-4's <see cref="TargetKind.Position"/> branch: the one
@@ -255,6 +259,7 @@ namespace Gonogo.KSP
         {
             _maneuverNodeIdRegistry = maneuverNodeIdRegistry;
             _flyByWireCallback = ApplyFlyByWireOverride;
+            _beforeSasCallback = ClearStickBeforeSas;
         }
 
         public CommandResult SetSas(bool enabled)
@@ -582,15 +587,97 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
-        /// The <c>FlightInputCallback</c> KSP runs each physics frame before the
-        /// autopilot (so SAS can trim on top, matching stock stick behaviour). A
-        /// no-op while disarmed, so on disarm the axes stop being written and
-        /// SAS/manual input resumes with no residual override. Both axes and
-        /// trims are written from inside the callback, keeping trim durable while
-        /// armed rather than one-shot-writing it to <c>ctrlState</c>.
+        /// The <c>OnPreAutopilotUpdate</c> half of the override, run before SAS. It
+        /// empties the turning axes so that SAS never finds the player's own stick
+        /// in them: SAS passes on a stick it sees moved on the player's devices,
+        /// and an axis the override then leaves to SAS would carry it to the craft.
+        ///
+        /// <para>With an axis held it also turns SAS's decay off for this one pass.
+        /// Decay ends by stopping the craft's rotation dead, which the game never
+        /// does under a moved stick, and SAS cannot see that this one is moved.</para>
+        /// </summary>
+        private void ClearStickBeforeSas(FlightCtrlState st)
+        {
+            if (!_fbw.Enabled || _attachedVessel == null)
+            {
+                return;
+            }
+            st.pitch = 0f;
+            st.yaw = 0f;
+            st.roll = 0f;
+            var sas = _attachedVessel.Autopilot?.SAS;
+            if (sas != null && sas.useDecay && StickOn(_attachedVessel).TakesAny)
+            {
+                sas.useDecay = false;
+                _sasDecayOff = sas;
+            }
+        }
+
+        private void RestoreSasDecay()
+        {
+            if (_sasDecayOff != null)
+            {
+                _sasDecayOff.useDecay = true;
+                _sasDecayOff = null;
+            }
+        }
+
+        private FlyByWireStick StickOn(Vessel vessel)
+        {
+            var autopilot = vessel.Autopilot;
+            return new FlyByWireStick(
+                autopilot != null && autopilot.Enabled,
+                _fbw.Pitch,
+                _fbw.Yaw,
+                _fbw.Roll,
+                autopilot?.SAS?.controlDetectionThreshold ?? 0f);
+        }
+
+        /// <summary>
+        /// Gives SAS what it does for itself when it sees the player's stick moved:
+        /// the attitude it holds becomes the one the craft has now, and a held
+        /// axis's controller starts afresh. SAS therefore holds the craft where the
+        /// axis is released. In a pointing mode only roll is held that way, and
+        /// pitch and yaw return to the target.
+        /// </summary>
+        private static void TellSasOfStick(Vessel vessel, FlyByWireStick stick)
+        {
+            var sas = vessel.Autopilot?.SAS;
+            if (sas == null || !stick.TakesAny)
+            {
+                return;
+            }
+            sas.LockRotation(vessel.ReferenceTransform.rotation);
+            if (stick.TakesPitch)
+            {
+                sas.pidLockedPitch.Reset();
+            }
+            if (stick.TakesYaw)
+            {
+                sas.pidLockedYaw.Reset();
+            }
+            if (stick.TakesRoll)
+            {
+                sas.pidLockedRoll.Reset();
+            }
+            sas.SetDampingMode(true);
+        }
+
+        /// <summary>
+        /// The <c>OnFlyByWire</c> half of the override, and the last writer of the
+        /// control state each physics frame: <c>Vessel.FeedInputFeed</c> runs
+        /// <c>OnPreAutopilotUpdate</c>, <c>OnAutopilotUpdate</c> (where SAS writes
+        /// pitch, yaw and roll), <c>OnPostAutopilotUpdate</c> and then this, so an
+        /// axis written here replaces SAS's. <see cref="FlyByWireStick"/> decides
+        /// which are. Translation and trims are always the override's.
+        ///
+        /// <para>A no-op while disarmed, so SAS and manual input resume with no
+        /// residual override. Trims are written here each frame rather than once,
+        /// because the game copies the player's own over them.</para>
         /// </summary>
         private void ApplyFlyByWireOverride(FlightCtrlState st)
         {
+            RestoreSasDecay();
             DisarmIfArmedOnAnotherCraft(ActiveVesselScope.Current);
             if (_fbw.Enabled && _fbwLease.HasLapsed(Now))
             {
@@ -608,9 +695,15 @@ namespace Gonogo.KSP
                 DetachFlyByWire();
                 return;
             }
-            st.pitch = _fbw.Pitch;
-            st.yaw = _fbw.Yaw;
-            st.roll = _fbw.Roll;
+            if (_attachedVessel == null)
+            {
+                return;
+            }
+            var stick = StickOn(_attachedVessel);
+            st.pitch = stick.Pitch(st.pitch);
+            st.yaw = stick.Yaw(st.yaw);
+            st.roll = stick.Roll(st.roll);
+            TellSasOfStick(_attachedVessel, stick);
             st.X = _fbw.X;
             st.Y = _fbw.Y;
             st.Z = _fbw.Z;
@@ -621,7 +714,8 @@ namespace Gonogo.KSP
 
         /// <summary>
         /// Binds <see cref="_flyByWireCallback"/> to <paramref name="vessel"/>'s
-        /// <c>OnFlyByWire</c> multicast delegate via the idempotent
+        /// <c>OnFlyByWire</c> and <see cref="_beforeSasCallback"/> to its
+        /// <c>OnPreAutopilotUpdate</c>, each via the idempotent
         /// remove-then-combine pattern (a double-arm never double-registers). If
         /// a different vessel was previously attached, detach it first so only
         /// one vessel ever carries the override.
@@ -634,14 +728,18 @@ namespace Gonogo.KSP
             }
             vessel.OnFlyByWire = (FlightInputCallback)Delegate.Remove(vessel.OnFlyByWire, _flyByWireCallback);
             vessel.OnFlyByWire = (FlightInputCallback)Delegate.Combine(vessel.OnFlyByWire, _flyByWireCallback);
+            vessel.OnPreAutopilotUpdate = (FlightInputCallback)Delegate.Remove(vessel.OnPreAutopilotUpdate, _beforeSasCallback);
+            vessel.OnPreAutopilotUpdate = (FlightInputCallback)Delegate.Combine(vessel.OnPreAutopilotUpdate, _beforeSasCallback);
             _attachedVessel = vessel;
         }
 
         private void DetachFlyByWire()
         {
+            RestoreSasDecay();
             if (_attachedVessel != null)
             {
                 _attachedVessel.OnFlyByWire = (FlightInputCallback)Delegate.Remove(_attachedVessel.OnFlyByWire, _flyByWireCallback);
+                _attachedVessel.OnPreAutopilotUpdate = (FlightInputCallback)Delegate.Remove(_attachedVessel.OnPreAutopilotUpdate, _beforeSasCallback);
                 _attachedVessel = null;
             }
         }

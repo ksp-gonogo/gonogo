@@ -87,5 +87,63 @@ namespace Gonogo.KSP.Tests.FlightOps
             Assert.Contains("_fbwLease.HasLapsed(", body);
             Assert.True(body.IndexOf("HasLapsed(", System.StringComparison.Ordinal) < body.IndexOf("st.pitch", System.StringComparison.Ordinal));
         }
+
+        [Fact]
+        public void EveryAttachAndDetachMovesBothHalvesOfTheOverride()
+        {
+            foreach (var declaration in new[] { "private void AttachFlyByWire(", "private void DetachFlyByWire(" })
+            {
+                var body = Body(declaration);
+
+                Assert.Contains("_flyByWireCallback", body);
+                Assert.Contains("_beforeSasCallback", body);
+            }
+        }
+
+        [Fact]
+        public void ThePlayersStickIsClearedBeforeSasOnlyWhileArmed()
+        {
+            var body = Body("private void ClearStickBeforeSas(");
+
+            var gate = body.IndexOf("!_fbw.Enabled", System.StringComparison.Ordinal);
+            Assert.True(gate >= 0);
+            foreach (var axis in new[] { "st.pitch = 0f", "st.yaw = 0f", "st.roll = 0f" })
+            {
+                Assert.True(body.IndexOf(axis, System.StringComparison.Ordinal) > gate, axis);
+            }
+        }
+
+        [Fact]
+        public void SasDecayIsGivenBackInTheSamePassAndOnEveryDetach()
+        {
+            var body = Body("private void ApplyFlyByWireOverride(");
+
+            var restore = body.IndexOf("RestoreSasDecay()", System.StringComparison.Ordinal);
+            Assert.True(restore >= 0);
+            Assert.True(restore < body.IndexOf("return;", System.StringComparison.Ordinal));
+            Assert.Contains("RestoreSasDecay()", Body("private void DetachFlyByWire("));
+        }
+
+        [Fact]
+        public void AHeldAxisMovesTheAttitudeSasHolds()
+        {
+            Assert.Contains("TellSasOfStick(", Body("private void ApplyFlyByWireOverride("));
+            Assert.Contains("LockRotation(vessel.ReferenceTransform.rotation)", Body("private static void TellSasOfStick("));
+        }
+
+        [Fact]
+        public void TranslationAndTrimsAreAlwaysTheOverrides()
+        {
+            var body = Body("private void ApplyFlyByWireOverride(");
+
+            foreach (var write in new[]
+            {
+                "st.X = _fbw.X;", "st.Y = _fbw.Y;", "st.Z = _fbw.Z;",
+                "st.pitchTrim = _fbw.PitchTrim;", "st.yawTrim = _fbw.YawTrim;", "st.rollTrim = _fbw.RollTrim;",
+            })
+            {
+                Assert.Contains(write, body);
+            }
+        }
     }
 }

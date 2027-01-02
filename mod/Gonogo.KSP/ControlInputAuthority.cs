@@ -6,9 +6,9 @@ namespace Gonogo.KSP
     /// Whether KSP will hand this craft the control input we are about to write.
     ///
     /// <para><b>The gap this closes.</b> <c>Vessel.FeedInputFeed()</c> runs
-    /// <c>OnFlyByWire(ctrlState)</c> first, so the fly-by-wire override we attach
-    /// executes and writes every axis it holds. Only afterwards does it decide
-    /// whether the parts ever see that state:
+    /// the autopilot callbacks and then <c>OnFlyByWire(ctrlState)</c>, so the
+    /// fly-by-wire override we attach executes and writes every axis it holds.
+    /// Only afterwards does it decide whether the parts ever see that state:
     /// <c>rootPart.propagateControlUpdate(ctrlState)</c> sits behind
     /// <c>loaded &amp;&amp; !packed &amp;&amp; !physicsHoldLock &amp;&amp;
     /// isControllable</c>. So on a craft with no control source the write

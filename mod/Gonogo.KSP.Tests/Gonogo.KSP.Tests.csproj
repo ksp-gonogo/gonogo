@@ -205,6 +205,8 @@
          whether the craft can take a stick. Named by three command bodies that
          are not compiled here. Sitrep.Contract only, no KSP type. -->
     <Compile Include="..\Gonogo.KSP\ControlInputAuthority.cs" />
+    <!-- How the held axes share the craft with SAS. No KSP type. -->
+    <Compile Include="..\Gonogo.KSP\FlyByWireStick.cs" />
     <!-- The three refusals ModuleScienceExperiment.DeployExperiment makes, and
          the order it makes them in. The module is a PartModule and needs a live
          part; the rule takes the three facts and needs nothing. -->
