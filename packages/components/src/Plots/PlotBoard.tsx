@@ -266,13 +266,17 @@ function PlotCell({
         </div>
         <div
           data-plot-square=""
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            width: "100%",
-            aspectRatio: `${aspect} / 1`,
-            minHeight: 0,
-          }}
+          style={
+            {
+              display: "flex",
+              flexDirection: "column",
+              width: "100%",
+              aspectRatio: `${aspect} / 1`,
+              minHeight: 0,
+              // Inherited, it would restyle every mark of the plot each time the cell is measured at another size.
+              "--grid-square-heading": "initial",
+            } as CSSProperties
+          }
         >
           {children}
         </div>

@@ -471,10 +471,18 @@ const Grid__Squares = styled.div<{
   gap: ${({ $gap }) => $gap};
   ${({ $count, $min, $headingPx, $rowMin, $double }) =>
     squareGridRules($count, $min, $headingPx, $rowMin, $double)}
+  /*
+   * The counts change with the size, several times over within one layout, and
+   * an inherited property that changes restyles everything under it. They stop
+   * at the cells, so a change of size leaves what is drawn in them alone.
+   */
   & > * {
     container-type: size;
     min-width: 0;
     min-height: 0;
+    --cell: initial;
+    --cols: initial;
+    --rows: initial;
   }
   ${({ $headingPx, $headingMin, $double, $count, $min }) =>
     squareHeadingRules(

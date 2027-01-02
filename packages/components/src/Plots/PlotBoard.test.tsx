@@ -313,6 +313,20 @@ describe("the board's layout", () => {
     }
   });
 
+  it("keeps the heading's height out of the plot, so a cell measured at another size restyles no mark", async () => {
+    contributeTwo();
+    const { container } = render(<Host />);
+
+    await act(async () => {});
+    const squares =
+      container.querySelectorAll<HTMLElement>("[data-plot-square]");
+    expect(squares).toHaveLength(2);
+    for (const square of squares)
+      expect(square.style.getPropertyValue("--grid-square-heading")).toBe(
+        "initial",
+      );
+  });
+
   it("sizes a single row of plots from the height of the size container it sits in", () => {
     expect(plotRowWidth(3)).toBe("calc(3 * 100cqh + 2 * var(--gap-related))");
   });

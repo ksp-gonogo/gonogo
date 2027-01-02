@@ -246,6 +246,19 @@ describe("Grid", () => {
       expect(injectedCss()).toMatch(/>\*\{container-type:size;/);
     });
 
+    it("keeps its own counts out of its cells, so a change of size restyles no cell's content", () => {
+      const { container } = render(
+        <Grid squares minColWidth="200px">
+          <span>a</span>
+        </Grid>,
+      );
+      const cell = container.querySelector("[data-grid-squares] > *");
+      if (!cell) throw new Error("the grid drew no cell");
+      const style = getComputedStyle(cell);
+      for (const name of ["--cell", "--cols", "--rows"])
+        expect(style.getPropertyValue(name)).toBe("");
+    });
+
     it("picks its columns from the shape of the space it is given", () => {
       render(
         <Grid squares minColWidth="200px" squareHeadingPx={17}>
