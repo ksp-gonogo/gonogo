@@ -15712,6 +15712,17 @@ export interface VesselIdentity
 	*/
 	situation: Situation;
 	/**
+	* True while the vessel is down on a body's surface: landed, splashed down or
+	* waiting to launch. It stays true through the small bounces of a landed
+	* vessel that is rolling or settling, when `VesselIdentity.situation` changes
+	* to `SubOrbital` or `Flying` and back at each one. It turns false when the
+	* vessel lifts off, hops clear of the ground or moves off it at speed, and a
+	* descending vessel is not on the ground until it touches. Useful for telling
+	* the operator whether a vessel is landed or flying. Null when the situation
+	* is not one this contract recognises.
+	*/
+	onGround?: boolean | null;
+	/**
 	* Index into `trackingStation.bodies` of the body the vessel orbits; null when
 	* the vessel has no orbit yet (for example a just-spawned EVA kerbal).
 	*/

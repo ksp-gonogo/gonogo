@@ -2,6 +2,7 @@ import type { ComponentProps } from "@ksp-gonogo/core";
 import {
   defineTopicManifest,
   registerComponent,
+  standingSituation,
   useActionInput,
   useOrbitSolve,
   useOrbitSolveReading,
@@ -125,7 +126,7 @@ function OrbitViewComponent({
   const parentBodyName = useBodyName(identity?.parentBodyIndex);
   // KSP keeps the last solved orbit on a craft at rest, so its figures are a frozen arc with no flight behind them.
   const flight = useStreamOptional<VesselFlight>("vessel.flight");
-  const restingLabel = restingSituationLabel(identity?.situation);
+  const restingLabel = restingSituationLabel(standingSituation(identity));
   const resting = restingLabel !== undefined;
   // The body the figures are about, which is the next patch's once the model has carried the craft past a change of sphere of influence.
   const refBody = useBodyName(orbit?.referenceBodyIndex);

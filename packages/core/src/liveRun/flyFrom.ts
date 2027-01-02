@@ -25,11 +25,11 @@ import type {
   VesselStructure,
   VesselTarget,
 } from "@ksp-gonogo/sitrep-sdk";
-import { Situation } from "@ksp-gonogo/sitrep-sdk";
 import { num } from "../planning/editorAdapter";
 import { flightPredictionInput, startTurn } from "../planning/flightAdapter";
 import type { TerrainSource, watchModels } from "../planning/planningRun";
 import { stockPowerModel } from "../planning/stockPower";
+import { atRest } from "../standingSituation";
 import { bodyPlacesKey, type heldBodyPlaces } from "./bodyPlaces";
 import { type HoldAnswer, liveHoldOf } from "./hold";
 import { reasons } from "./reasons";
@@ -110,12 +110,6 @@ export type FlyFromAnswer =
   | { notKnown: string; baseUt: number }
   | undefined;
 
-const AT_REST = new Set<number>([
-  Situation.Landed,
-  Situation.Splashed,
-  Situation.PreLaunch,
-]);
-
 /** A craft with no pilot input: throttle closed, nothing steering it. */
 const RELEASED: Exclude<HoldAnswer, { notKnown: string }> = {
   hold: { changes: [] },
@@ -169,7 +163,7 @@ export async function flyFrom(
     hold = RELEASED;
   }
 
-  const resting = AT_REST.has(Number(identity.situation));
+  const resting = atRest(identity);
   const made = flightPredictionInput(
     {
       orbit,

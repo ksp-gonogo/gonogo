@@ -48,6 +48,8 @@ export interface OrbitScenario {
   horizon?: PropagationHorizonLike;
   /** The `Situation` the craft is in. Defaults to `Situation.Orbiting`: a scenario describes a craft in an orbit, and any other situation (on the ground, on the water) is a refusal for the widgets that read it. */
   situation?: Situation;
+  /** What `vessel.identity` says of whether the craft is on the ground. Left off the payload when absent. */
+  onGround?: boolean;
 }
 
 registerStockBodies();
@@ -78,6 +80,7 @@ export function emitScenario(fixture: StreamFixture, s: OrbitScenario): void {
         name: "Test Vessel",
         vesselType: 0,
         situation: s.situation ?? Situation.Orbiting,
+        ...(s.onGround === undefined ? {} : { onGround: s.onGround }),
         parentBodyIndex: bodyIndex,
         launchUt: 0,
       });

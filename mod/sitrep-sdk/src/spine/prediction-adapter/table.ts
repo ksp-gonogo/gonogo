@@ -102,6 +102,9 @@ export const PREDICTION_FIELDS: {
     name: not(OBSERVED),
     vesselType: not(OBSERVED),
     situation: from("situation"),
+    onGround: not(
+      "the situation the run states already says it, with no bounces in it",
+    ),
     parentBodyIndex: from("referenceBodyIndex"),
     launchUt: not(
       "the run states when the craft launched only through the plan that flies it",

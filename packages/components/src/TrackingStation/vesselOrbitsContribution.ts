@@ -1,4 +1,4 @@
-import { CORE_UPLINK_CLIENT } from "@ksp-gonogo/core";
+import { CORE_UPLINK_CLIENT, standingSituation } from "@ksp-gonogo/core";
 import {
   CatalogContact,
   type CatalogEntry,
@@ -267,7 +267,7 @@ export function flownCraftEntity(
     vesselId: identity.vesselId,
     name: identity.name,
     vesselType: identity.vesselType,
-    situation: identity.situation,
+    situation: standingSituation(identity) ?? identity.situation,
     bodyIndex: identity.parentBodyIndex,
     orbit:
       orbit == null

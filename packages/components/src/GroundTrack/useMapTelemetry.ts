@@ -1,4 +1,4 @@
-import { PerfBudget, useTelemetry } from "@ksp-gonogo/core";
+import { PerfBudget, standingSituation, useTelemetry } from "@ksp-gonogo/core";
 import { useTimelineKey } from "@ksp-gonogo/data";
 import {
   type ImpactPointInput,
@@ -120,7 +120,7 @@ export function useMapTelemetry(
     identityReading.state === "observed" || identityReading.state === "held"
       ? identityReading.value
       : undefined;
-  const predictable = !isGroundedSituation(identity?.situation);
+  const predictable = !isGroundedSituation(standingSituation(identity));
   const universalTime = useViewUt()?.magnitude;
   const modelledPosition = useModelledPosition({
     enabled: predictable,

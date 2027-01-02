@@ -5560,6 +5560,28 @@ describe("a craft whose readings keep to one side of the run", () => {
     expect(predictions - flown).toBeLessThanOrEqual(3);
   }, 60_000);
 
+  it("keeps the run of a craft on the ground as the game calls it landed and flying by turns", async () => {
+    mount(() => ({
+      label: "terrain",
+      heights: async (_b, p) => p.map(() => 0),
+    }));
+    const wire = craft();
+    const standing = (situation: Situation) =>
+      Object.assign({}, wire["vessel.identity"], { situation, onGround: true });
+    hear({ identity: standing(Situation.Landed) });
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const flown = predictions;
+    for (let at = UT + 1; at <= UT + 20; at += 1) {
+      h.say(
+        "vessel.identity",
+        standing(at % 2 ? Situation.SubOrbital : Situation.Landed),
+        at,
+      );
+      await landed();
+    }
+    expect(predictions - flown).toBe(0);
+  }, 60_000);
+
   /** Hears a landed craft for two minutes, a reading a second, with its speed read `shake` either side of the run's and its place `north` metres a second further north than the run has it. Gives the runs flown after the first. */
   const landedFor = async (shake: number, north: number) => {
     mount(() => ({

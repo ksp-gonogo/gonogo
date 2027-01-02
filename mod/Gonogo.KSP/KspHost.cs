@@ -1575,6 +1575,11 @@ namespace Gonogo.KSP
             {
                 (lowestPoint, touchdownLimit, touchdownSinkLimit, hangingLimit) = LowestPointOrNull(focused);
             }
+            if (IsBouncing(vessel, ReferenceEquals(vessel, focused) ? lowestPoint : null)
+                && entry.TryGetValue("identity", out var named) && named is Dictionary<string, object?> identity)
+            {
+                identity[VesselViewProvider.BouncingKey] = true;
+            }
             TryBuildGroup(entry, "surface", () => BuildSurface(focused, focusedOrbit, lowestPoint));
             if (Samples(SnapshotGroups.Landing))
             {
@@ -4290,6 +4295,70 @@ namespace Gonogo.KSP
             return Vector3.Dot(bounds.center - root, up) - reach;
         }
 
+        // What is known of a craft goes when the game destroys it
+        private static readonly PrunedCache<Vessel, GroundStanding> Standings = new PrunedCache<Vessel, GroundStanding>(vessel => vessel == null);
+
+        /// <summary>
+        /// Whether a craft the game does not call landed is only between two small
+        /// bounces on the ground. A kerbal on foot is read as the game reads them,
+        /// since a jump is the size of a bounce.
+        /// </summary>
+        /// <param name="lowestPoint">m, the craft's lowest point above the terrain where it is already read, or null to read it here if it is needed.</param>
+        private static bool IsBouncing(Vessel vessel, double? lowestPoint)
+        {
+            try
+            {
+                if (!vessel.loaded || vessel.isEVA)
+                {
+                    return false;
+                }
+                if (!Standings.TryGetValue(vessel, out var standing))
+                {
+                    standing = new GroundStanding();
+                    Standings.Set(vessel, standing);
+                }
+                var onGround = standing.Read(vessel.situation.ToString(), () =>
+                {
+                    var height = lowestPoint ?? LowestPointOrNull(vessel).height;
+                    return height == null || vessel.mainBody == null
+                        ? (GroundStanding.Flight?)null
+                        : new GroundStanding.Flight(
+                            height.Value,
+                            vessel.verticalSpeed,
+                            vessel.srfSpeed,
+                            vessel.graviticAcceleration.magnitude,
+                            IsDriven(vessel));
+                });
+                return onGround && !vessel.LandedOrSplashed;
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.WarnLimited("a craft's bounce could not be judged, leaving the game's situation", ex);
+                return false;
+            }
+        }
+
+        /// <summary>Whether an engine, or a translation the pilot asks of the RCS, is pushing the craft.</summary>
+        private static bool IsDriven(Vessel vessel)
+        {
+            var asked = vessel.ctrlState;
+            if (vessel.ActionGroups[KSPActionGroup.RCS] && (asked.X != 0f || asked.Y != 0f || asked.Z != 0f))
+            {
+                return true;
+            }
+            foreach (var part in vessel.parts)
+            {
+                for (int i = 0; i < part.Modules.Count; i++)
+                {
+                    if (part.Modules[i] is ModuleEngines engine && engine.finalThrust > 0f)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         /// <summary>
         /// The <c>vessel.landing</c> capture (B1 slice: relevance gate +
         /// atmosphere-aware descent estimate; PQS terrain fields follow). Reads
@@ -4320,7 +4389,7 @@ namespace Gonogo.KSP
                     vessel.verticalSpeed,
                     lowestPointHeight.Value,
                     LandingGateHorizonSeconds,
-                    vessel.LandedOrSplashed))
+                    vessel.LandedOrSplashed || IsBouncing(vessel, lowestPointHeight)))
             {
                 return null;
             }

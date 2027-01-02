@@ -1,3 +1,4 @@
+import { standingSituation } from "@ksp-gonogo/core";
 import {
   buildElements,
   deriveCelestialFacts,
@@ -22,7 +23,7 @@ export function liveTransferContext(
   const nowUt = getViewUt()?.valueOf();
   const identity = getVesselIdentity();
   if (!orbit || nowUt === undefined) return null;
-  if (isGroundedSituation(identity?.situation)) return null;
+  if (isGroundedSituation(standingSituation(identity))) return null;
   const craft = buildElements(orbit);
   if (!Object.values(craft).every(Number.isFinite)) return null;
   const { bodies } = deriveCelestialFacts(getSystemBodies()?.bodies);

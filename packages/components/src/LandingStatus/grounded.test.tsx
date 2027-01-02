@@ -137,6 +137,74 @@ describe("LandingStatus on the launchpad", () => {
   });
 });
 
+describe("LandingStatus on a craft rolling to a stop in low gravity", () => {
+  it("keeps saying landed while the game calls the craft landed and sub-orbital by turns", async () => {
+    registerStockBodies();
+    const stream = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
+    render(
+      <stream.Provider>
+        <LandingStatusComponent config={{}} id="landing-status" w={12} h={20} />
+      </stream.Provider>,
+    );
+    const hear = (situation: Situation, height: number, falling: number) =>
+      act(() => {
+        stream.emit("vessel.identity", {
+          vesselId: "debris",
+          name: "Probe Debris",
+          vesselType: 0,
+          situation,
+          onGround: true,
+          parentBodyIndex: KERBIN.index,
+          launchUt: 1,
+        });
+        stream.emit("vessel.flight", {
+          latitude: 0,
+          longitude: 0,
+          altitudeAsl: 75 + height,
+          altitudeTerrain: height,
+          verticalSpeed: -falling,
+          surfaceSpeed: 1,
+          atmDensity: 0,
+        });
+      });
+    act(() => {
+      stream.emit("trackingStation.bodies", {
+        bodies: [
+          {
+            name: KERBIN.name,
+            index: KERBIN.index,
+            parentIndex: 0,
+            radius: KERBIN.radius,
+            orbit: null,
+          },
+        ],
+      });
+      stream.emit(
+        "vessel.orbit",
+        {
+          referenceBodyIndex: KERBIN.index,
+          sma: KERBIN.radius / 2,
+          ecc: 0.99,
+          inc: 0,
+          lan: 0,
+          argPe: 0,
+          meanAnomalyAtEpoch: Math.PI,
+          epoch: 10,
+          mu: KERBIN.mu,
+        },
+        { quality: Quality.Loaded },
+      );
+    });
+    hear(Situation.Landed, 0, 0);
+    expect(await screen.findByText("LANDED")).toBeInTheDocument();
+
+    hear(Situation.SubOrbital, 0.3, 0.2);
+    expect(screen.getByText("LANDED")).toBeInTheDocument();
+    hear(Situation.Landed, 0, 0);
+    expect(screen.getByText("LANDED")).toBeInTheDocument();
+  });
+});
+
 /** A live run that ends before the instant shown, so no figure is modelled for it. */
 const ENDED_RUN: LiveRun = {
   startUt: 10,

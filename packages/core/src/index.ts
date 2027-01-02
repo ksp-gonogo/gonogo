@@ -79,6 +79,7 @@ export * from "./settings/SettingsContext";
 export * from "./settings/SettingsService";
 export * from "./settings/store";
 export * from "./settingsTabs";
+export { standingSituation } from "./standingSituation";
 export * from "./stock-bodies";
 export * from "./stockActionGroups";
 export * from "./theme";

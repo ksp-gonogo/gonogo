@@ -1,4 +1,8 @@
-import { useOrbitSolve, useTelemetry } from "@ksp-gonogo/core";
+import {
+  standingSituation,
+  useOrbitSolve,
+  useTelemetry,
+} from "@ksp-gonogo/core";
 import {
   isGroundedSituation,
   isSplashedSituation,
@@ -25,8 +29,8 @@ export function useTrajectoryKind(): TrajectoryKind | undefined {
     identityReading.state === "observed" || identityReading.state === "held"
       ? identityReading.value
       : undefined;
-  if (isSplashedSituation(identity?.situation)) return "splashed";
-  if (isGroundedSituation(identity?.situation)) return "landed";
+  if (isSplashedSituation(standingSituation(identity))) return "splashed";
+  if (isGroundedSituation(standingSituation(identity))) return "landed";
   const periapsisAlt = solve?.periapsisAlt;
   if (typeof periapsisAlt !== "number" || !Number.isFinite(periapsisAlt)) {
     return undefined;

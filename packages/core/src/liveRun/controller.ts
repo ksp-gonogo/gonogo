@@ -54,6 +54,7 @@ import { parachuteStates, parachutesRerigged } from "../planning/flightAdapter";
 import { type TerrainSource, watchModels } from "../planning/planningRun";
 import { stockCommsBuiltin } from "../planning/stockComms";
 import { stockPowerModel } from "../planning/stockPower";
+import { atRest, standingSituation } from "../standingSituation";
 import { heldBodyPlaces, SPAN_PLACES_AT_LEAST } from "./bodyPlaces";
 import { followCommsModel, type ModuleLoader } from "./commsModel";
 import {
@@ -223,12 +224,6 @@ const GROUND_FIELDS = new Set<string>([
   "bodies",
   "pending",
   "warp",
-]);
-
-const AT_REST = new Set<number>([
-  Situation.Landed,
-  Situation.Splashed,
-  Situation.PreLaunch,
 ]);
 
 /**
@@ -647,7 +642,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         altitudeTerrain: 0,
         orbitalSpeed: state.orbitalSpeed,
       } as never),
-      identity: { ...identity, situation: Situation.Landed },
+      identity: { ...identity, situation: Situation.Landed, onGround: true },
       parts: {
         ...parts,
         parts: parts.parts
@@ -697,7 +692,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     return JSON.parse(
       JSON.stringify({
         craft: identity.vesselId,
-        situation: identity.situation,
+        situation: standingSituation(identity),
         parts: [...parts.parts.map((p) => p.id)].sort(),
         body: model.bodyName,
         aerodynamics: model.aerodynamics,
@@ -2298,7 +2293,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       regimeOf(
         num(heard.flight?.altitudeAsl) ?? 0,
         num(heard.control?.throttle) ?? 0,
-        AT_REST.has(Number(heard.identity?.situation)),
+        atRest(heard.identity),
       ),
       Object.fromEntries(
         read.map(({ name, capacity }) => [
@@ -2389,7 +2384,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const regime = regimeOf(
       num(heard.flight?.altitudeAsl) ?? 0,
       num(heard.control?.throttle) ?? 0,
-      AT_REST.has(Number(heard.identity?.situation)),
+      atRest(heard.identity),
     );
     measure(
       validAt,
@@ -2737,7 +2732,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const regime = regimeOf(
       num(heard.flight?.altitudeAsl) ?? 0,
       num(heard.control?.throttle) ?? 0,
-      AT_REST.has(Number(heard.identity?.situation)),
+      atRest(heard.identity),
     );
     if (!another && measuredIn !== undefined && regime !== measuredIn) {
       measured.clear();
@@ -2840,7 +2835,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       const regime = regimeOf(
         asl ?? 0,
         num(heard.control?.throttle) ?? 0,
-        AT_REST.has(Number(heard.identity?.situation)),
+        atRest(heard.identity),
       );
       {
         const missed = measure(
@@ -2882,7 +2877,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       const regime = regimeOf(
         num(heard.flight?.altitudeAsl) ?? 0,
         num(heard.control?.throttle) ?? 0,
-        AT_REST.has(Number(heard.identity?.situation)),
+        atRest(heard.identity),
       );
       const miss = (a: readonly number[], b: readonly number[]) =>
         Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -2938,7 +2933,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       const regime = regimeOf(
         num(heard.flight?.altitudeAsl) ?? 0,
         num(heard.control?.throttle) ?? 0,
-        AT_REST.has(Number(heard.identity?.situation)),
+        atRest(heard.identity),
       );
       {
         const missed = measure(
@@ -2989,7 +2984,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       const regime = regimeOf(
         num(heard.flight?.altitudeAsl) ?? 0,
         num(heard.control?.throttle) ?? 0,
-        AT_REST.has(Number(heard.identity?.situation)),
+        atRest(heard.identity),
       );
       const lan = num(orbit.lan);
       const argPe = num(orbit.argPe);

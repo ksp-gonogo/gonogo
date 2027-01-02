@@ -1,4 +1,4 @@
-import { CORE_UPLINK_CLIENT } from "@ksp-gonogo/core";
+import { CORE_UPLINK_CLIENT, standingSituation } from "@ksp-gonogo/core";
 import type { PlotLayer, Tone, Value } from "@ksp-gonogo/sitrep-sdk";
 import {
   observedAt,
@@ -755,7 +755,9 @@ CORE_UPLINK_CLIENT.registerContribution({
       mach: plain(flight?.mach),
       landed:
         surface?.landedAt != null ||
-        isGroundedSituation(lastValue(topics["vessel.identity"])?.situation),
+        isGroundedSituation(
+          standingSituation(lastValue(topics["vessel.identity"])),
+        ),
     };
     const frame = descentFrame(inputs);
     if (!frame) {

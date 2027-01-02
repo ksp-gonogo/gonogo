@@ -2,6 +2,7 @@ import {
   ACTION_GROUP_KIND,
   actionGroupOf,
   inSpaceDv,
+  standingSituation,
   useGameContext,
   useInSpaceDv,
   usePlanningPilotFacts,
@@ -694,12 +695,12 @@ function latchGroups(
  * them.
  */
 const landedOf = (
-  identity: { situation: Situation } | undefined,
-): boolean | undefined =>
-  identity === undefined
-    ? undefined
-    : identity.situation === Situation.Landed ||
-      identity.situation === Situation.Splashed;
+  identity: { situation: Situation; onGround?: boolean | null } | undefined,
+): boolean | undefined => {
+  if (identity === undefined) return undefined;
+  const standing = standingSituation(identity);
+  return standing === Situation.Landed || standing === Situation.Splashed;
+};
 
 /**
  * A raw Topic's value as the game has it, read past any mode laid over the

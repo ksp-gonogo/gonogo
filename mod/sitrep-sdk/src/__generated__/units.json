@@ -2596,6 +2596,7 @@
     "VesselIdentity": {
       "launchUt": "ut",
       "name": "text",
+      "onGround": "flag",
       "parentBodyIndex": "id",
       "situation": "enum",
       "vesselId": "id",
@@ -3435,6 +3436,7 @@
     "vessel.identity": {
       "launchUt": "ut",
       "name": "text",
+      "onGround": "flag",
       "parentBodyIndex": "id",
       "situation": "enum",
       "vesselId": "id",

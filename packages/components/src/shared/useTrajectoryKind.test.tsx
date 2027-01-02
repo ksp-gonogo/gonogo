@@ -30,6 +30,16 @@ describe("useTrajectoryKind", () => {
     expect(kind(container)).toBe(expected);
   });
 
+  it("calls a craft landed through a small bounce the game calls sub-orbital", () => {
+    const { container } = renderOrbitStream(<Probe />, {
+      ...KERBIN,
+      sma: 590000,
+      situation: Situation.SubOrbital,
+      onGround: true,
+    });
+    expect(kind(container)).toBe("landed");
+  });
+
   it("calls an orbit that clears the atmosphere an orbit", () => {
     const { container } = renderOrbitStream(<Probe />, KERBIN);
     expect(kind(container)).toBe("orbit");

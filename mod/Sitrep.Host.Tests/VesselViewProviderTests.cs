@@ -161,6 +161,29 @@ namespace Sitrep.Host.Tests
             Assert.Equal(Situation.Flying, identity.Situation);
         }
 
+        [Theory]
+        [InlineData("LANDED", false, true)]
+        [InlineData("SPLASHED", false, true)]
+        [InlineData("PRELAUNCH", false, true)]
+        [InlineData("SUB_ORBITAL", false, false)]
+        [InlineData("SUB_ORBITAL", true, true)]
+        [InlineData("SOME_FUTURE_SITUATION", false, null)]
+        public void BuildIdentitySaysWhetherTheCraftIsOnTheGroundBesideTheGamesOwnSituation(string raw, bool bouncing, bool? expected)
+        {
+            var group = new Dictionary<string, object?> { ["id"] = VesselGuid, ["situation"] = raw };
+            if (bouncing)
+            {
+                group[VesselViewProvider.BouncingKey] = true;
+            }
+            var snapshot = SnapshotWith(identity: group, flight: null, bodies: null);
+
+            var identity = VesselViewProvider.BuildIdentity(snapshot)!;
+
+            Assert.Equal(expected, identity.OnGround);
+            Assert.Equal(SharedMappers.ParseSituation(raw), identity.Situation);
+            Assert.Equal(expected, ((IDictionary<string, object?>)VesselViewProvider.BuildIdentityWire(snapshot)!)["onGround"]);
+        }
+
         [Fact]
         public void BuildIdentityFallsBackToUnknownForUnrecognizedRawEnumStrings()
         {

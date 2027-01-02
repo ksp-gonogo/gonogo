@@ -4,6 +4,7 @@ import {
   parachuteStates,
   type SuicideBurnInputs,
   solveSuicideBurn,
+  standingSituation,
   useAwaitingFirstSignal,
   useCrashEnding,
   useTelemetry,
@@ -573,8 +574,9 @@ export function useLandingModel(): LandingModel {
   const onlySighted = useOnlySighted(identity?.vesselId);
   const landed =
     surface?.landedAt != null ||
-    (isGroundedSituation(identity?.situation) && (onPad || !onlySighted));
-  const splashed = isSplashedSituation(identity?.situation);
+    (isGroundedSituation(standingSituation(identity)) &&
+      (onPad || !onlySighted));
+  const splashed = isSplashedSituation(standingSituation(identity));
   const burning = isBurning(propulsionReading);
   /*
    * Where the game integrates the craft's path, its fall is read from the

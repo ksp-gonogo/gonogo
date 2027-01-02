@@ -3,6 +3,7 @@ import {
   AugmentSlot,
   defineTopicManifest,
   registerComponent,
+  standingSituation,
   useAwaitingFirstSignal,
   useContributions,
   useOrbitSolve,
@@ -242,7 +243,7 @@ function TrackingStationComponent({
    * A craft at rest has none: the game still reports an ellipse for it, one that runs through the planet, so it is a dot at its body.
    */
   const orbitObserved =
-    !restsOnBody(identity?.situation) &&
+    !restsOnBody(standingSituation(identity)) &&
     (orbitReading.state === "observed" || orbitReading.state === "held")
       ? orbitReading.value
       : undefined;

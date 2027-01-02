@@ -145,6 +145,12 @@ namespace Sitrep.Host
         /// </summary>
         public const string CommsUnreadKey = "commsUnread";
 
+        /// <summary>
+        /// Set on the identity group of a craft the game calls flying while it is only
+        /// between two small bounces on the ground (<see cref="GroundStanding"/>).
+        /// </summary>
+        public const string BouncingKey = "bouncing";
+
         private static bool CommsUnread(KspSnapshot snapshot)
         {
             var vessel = GetVesselGroup(snapshot);
@@ -237,11 +243,17 @@ namespace Sitrep.Host
                 Name = GetString(identity, "name") ?? "",
                 VesselType = ParseVesselType(GetString(identity, "vesselType")),
                 Situation = situation,
+                OnGround = IsOnGround(situation, GetBool(identity, BouncingKey) == true),
                 ParentBodyIndex = parentBodyIndex,
                 LaunchUt = ResolveLaunchUt(snapshot!, vessel, identity, situation),
                 Meta = BuildMeta(vesselId!),
             };
         }
+
+        private static bool? IsOnGround(Situation situation, bool bouncing) =>
+            situation == Situation.Unknown
+                ? (bool?)null
+                : bouncing || situation == Situation.Landed || situation == Situation.Splashed || situation == Situation.PreLaunch;
 
         /// <summary>
         /// The UT the vessel's mission clock started from, or null while it has not.
@@ -2060,6 +2072,7 @@ namespace Sitrep.Host
             ["name"] = id.Name,
             ["vesselType"] = (int)id.VesselType,
             ["situation"] = (int)id.Situation,
+            ["onGround"] = id.OnGround,
             ["parentBodyIndex"] = id.ParentBodyIndex,
             ["launchUt"] = id.LaunchUt,
             ["meta"] = ToWire(id.Meta),

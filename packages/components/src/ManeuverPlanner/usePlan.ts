@@ -1,4 +1,4 @@
-import { useTelemetry } from "@ksp-gonogo/core";
+import { standingSituation, useTelemetry } from "@ksp-gonogo/core";
 import { useMemo, useRef } from "react";
 import {
   isGroundedSituation,
@@ -33,8 +33,8 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
     identityReading.state === "observed" || identityReading.state === "held"
       ? identityReading.value
       : undefined;
-  const landed = isGroundedSituation(identity?.situation);
-  const splashed = isSplashedSituation(identity?.situation);
+  const landed = isGroundedSituation(standingSituation(identity));
+  const splashed = isSplashedSituation(standingSituation(identity));
   const forecastMetGround = useForecastMetGround();
   const {
     preset,

@@ -2636,6 +2636,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "VesselIdentity": {
     launchUt: "ut",
     name: "text",
+    onGround: "flag",
     parentBodyIndex: "id",
     situation: "enum",
     vesselId: "id",
@@ -3480,6 +3481,7 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
   "vessel.identity": {
     launchUt: "ut",
     name: "text",
+    onGround: "flag",
     parentBodyIndex: "id",
     situation: "enum",
     vesselId: "id",

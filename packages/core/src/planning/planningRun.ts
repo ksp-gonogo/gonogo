@@ -102,6 +102,7 @@ import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { useMemo, useRef, useSyncExternalStore } from "react";
 import { heldBodyPlaces, systemPlacesKey } from "../liveRun/bodyPlaces";
 import { type CommsModelSource, followCommsModel } from "../liveRun/commsModel";
+import { atRest, standingSituation } from "../standingSituation";
 import { STOCK_CUSTOM_GROUP_COUNT } from "../stockActionGroups";
 import {
   bodiesOfPlan,
@@ -141,7 +142,6 @@ import {
   targetVesselsOf,
 } from "./editorAdapter";
 import {
-  atRest,
   burnId,
   type FlightReadings,
   flightPredictionInput,
@@ -4592,7 +4592,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     biomeKnowledge.want(named);
     const biomeMaps = biomes.maps(named);
     const biomeKnown = biomeKnowledge.known(named);
-    const resting = atRest(identity.situation);
+    const resting = atRest(identity);
     const aeroChoice = models.aero(model.aerodynamics, undefined);
     const next = JSON.stringify([
       /* Whether an aero model can fly the craft yet and the data it flies it by, so data that arrives or is rebuilt flies it again. */
@@ -4688,7 +4688,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       flying: {
         vesselId: identity?.vesselId ?? "",
         launchUt: num(identity?.launchUt) ?? null,
-        situation: identity?.situation ?? Situation.Orbiting,
+        situation: standingSituation(identity) ?? Situation.Orbiting,
         nodes: wireNodes.map((wire, i) => ({
           burn: ownerOf(steps, wireNodeId(wire)) ?? burnId(wireNodeId(wire), i),
           wire,

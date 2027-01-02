@@ -41,6 +41,23 @@ public class VesselIdentity
     [SitrepUnit(Units.Enumeration)]
     public Situation Situation { get; set; }
 
+    /// <summary>
+    /// True while the vessel is down on a body's surface: landed, splashed down or
+    /// waiting to launch. It stays true through the small bounces of a landed vessel
+    /// that is rolling or settling, when <see cref="Situation"/> changes to
+    /// <c>SubOrbital</c> or <c>Flying</c> and back at each one. It turns false when
+    /// the vessel lifts off, hops clear of the ground or moves off it at speed, and
+    /// a descending vessel is not on the ground until it touches. Useful for telling
+    /// the operator whether a vessel is landed or flying. Null when the situation is
+    /// not one this contract recognises.
+    /// <internal>
+    /// KSP says <c>LANDED</c> only in a frame where a part touches the ground. The bounce is
+    /// judged at capture by Sitrep.Host.GroundStanding.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? OnGround { get; set; }
+
     /// <summary>Index into <c>trackingStation.bodies</c> of the body the vessel orbits; null when the vessel has no orbit yet (for example a just-spawned EVA kerbal).</summary>
     [SitrepUnit(Units.Id)]
     public int? ParentBodyIndex { get; set; }

@@ -217,7 +217,7 @@ namespace Sitrep.Host
         /// <param name="verticalSpeed">m/s, KSP sign (negative while descending).</param>
         /// <param name="heightFromTerrain">m, lowest-point AGL.</param>
         /// <param name="horizonSeconds">Seconds-to-terrain cut above which the descent is not yet relevant.</param>
-        /// <param name="landedOrSplashed">True once the game holds the craft landed or splashed, which a craft waiting to launch is too.</param>
+        /// <param name="landedOrSplashed">True while the craft is down: the game holds it landed or splashed, which a craft waiting to launch is too, or it is between two small bounces on the ground (<see cref="GroundStanding"/>).</param>
         public static bool IsRelevant(
             bool hasSolidSurface,
             bool hasPqs,
