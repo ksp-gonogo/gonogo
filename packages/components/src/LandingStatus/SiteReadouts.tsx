@@ -12,21 +12,21 @@ import type { LandingModel } from "./useLandingModel";
 
 type Model = Readonly<{ model: LandingModel }>;
 
-function bannerTone(noLandingVector: boolean, hazard: Hazard | null): Tone {
-  if (noLandingVector || hazard === "DIVERT") return "nogo";
+function bannerTone(aborts: boolean, hazard: Hazard | null): Tone {
+  if (aborts || hazard === "DIVERT") return "nogo";
   if (hazard === "MARGINAL") return "warn";
   if (hazard === "SAFE") return "go";
   return "neutral";
 }
 
-/** The site verdict; with "NO LANDING VECTOR" it reads `ABORT`, never `DIVERT` or a green `SAFE`. */
+/** The site verdict; where no burn can land the craft it reads `ABORT`, never `DIVERT` or a green `SAFE`. */
 export function VerdictBanner({ model }: Model) {
-  const { noLandingVector } = model;
+  const { siteAborts } = model;
   const hazard = model.hazardVerdict.verdict;
   return (
     <div role="status" aria-live="polite">
-      <Badge tone={bannerTone(noLandingVector, hazard)}>
-        {noLandingVector ? "ABORT" : (hazard ?? "NO SITE")}
+      <Badge tone={bannerTone(siteAborts, hazard)}>
+        {siteAborts ? "ABORT" : (hazard ?? "NO SITE")}
       </Badge>
     </div>
   );

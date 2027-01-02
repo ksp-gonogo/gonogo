@@ -17,9 +17,15 @@ import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import craft from "../../../core/src/liveRun/__fixtures__/splashdown-no-link.json";
 import rocket from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
+import {
+  type AskedSite,
+  isAskedSite,
+  terrainAnswer,
+} from "../../scripts/landingLossModel";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import fall from "./__fixtures__/recorded/mun-fall-inside-delay.json";
 import { LandingStatusComponent } from "./index";
+import { lookAtTheGround } from "./siteSurvey";
 
 /** The one-way delay of the recorded fall, in seconds: longer than the craft has left to fall. */
 const DELAY = fall.once["comms.delay"].oneWaySeconds;
@@ -181,6 +187,14 @@ function impactOf(text: string): number | undefined {
   return given[3] === "ms" ? seconds / 1_000 : seconds;
 }
 
+/** A question about the ground, and where the craft was by the newest reading received when it was asked. */
+interface Asked {
+  asked: AskedSite;
+  /** The game time the craft is shown at. */
+  ut: number;
+  received: (typeof fall.samples)[number]["vessel.flight"];
+}
+
 interface Drawn {
   /** The game time the craft is shown at. */
   ut: number;
@@ -197,6 +211,7 @@ interface Watched {
   knownTo: number | undefined;
   /** Everything on screen at the end, with the marks a figure is read out with. */
   spoken: string;
+  questions: Asked[];
 }
 
 /**
@@ -204,18 +219,21 @@ interface Watched {
  * `armed` is how many readings with fly-by-wire on come before it, through
  * which no prediction can be flown. From the game time `lit` the craft is read
  * with its engine burning and a fifth of the velocity it fell with. Without
- * `strip` the ground along its path is never heard of.
+ * `strip` the ground along its path is never heard of. With `survey` the game
+ * answers what the widget asks about the ground.
  */
 async function watchTheFall({
   delay,
   armed = 0,
   lit = Number.POSITIVE_INFINITY,
   strip = true,
+  survey = false,
 }: {
   delay: number;
   armed?: number;
   lit?: number;
   strip?: boolean;
+  survey?: boolean;
 }): Promise<Watched> {
   const fixture = setupStreamFixture({
     delaySeconds: delay,
@@ -245,6 +263,15 @@ async function watchTheFall({
     act(async () => {
       await vi.advanceTimersByTimeAsync(ms);
     });
+  const questions: Asked[] = [];
+  let received = fall.samples[0]["vessel.flight"];
+  let at = fall.samples[0].ut;
+  fixture.transport.setCommandHandler((command, args) => {
+    if (!survey || command !== "system.terrain.site" || !isAskedSite(args))
+      return undefined;
+    questions.push({ asked: args, ut: at + delay, received });
+    return { success: true, payload: terrainAnswer(args, GROUND) };
+  });
   const { container } = render(
     <fixture.Provider>
       <DashboardItemContext.Provider value={{ instanceId: "fall" }}>
@@ -289,7 +316,6 @@ async function watchTheFall({
   const drawn: Drawn[] = [];
   let impactUt: number | undefined;
   let burned: Orbit | undefined;
-  let at = first.ut;
   const end = fall.samples.at(-1)?.ut ?? at;
   for (let next = 0; at < end; at += 1 / FRAMES) {
     act(() => {
@@ -315,10 +341,12 @@ async function watchTheFall({
             },
           }),
         };
+        received = readings["vessel.flight"];
         for (const [topic, payload] of Object.entries(readings))
           emit(topic, payload, ut);
       }
       fixture.emitFrame();
+      if (survey) lookAtTheGround();
     });
     await settle(1_000 / FRAMES);
     const run = liveRunNow();
@@ -334,7 +362,7 @@ async function watchTheFall({
   }
   if (impactUt === undefined) throw new Error("no run brought the craft down");
   const spoken = container.textContent ?? "";
-  return { drawn, impactUt, knownTo: liveRunNow()?.endUt, spoken };
+  return { drawn, impactUt, knownTo: liveRunNow()?.endUt, spoken, questions };
 }
 
 /** Every figure of `counts` that is higher than the one drawn before it. */
@@ -392,6 +420,24 @@ describe("a fall predicted to end before the news of its end can arrive", () => 
       expect(Math.abs((impact ?? Number.NaN) - (impactUt - ut))).toBeLessThan(
         1.5,
       );
+  }, 120_000);
+
+  it("asks for the ground about the craft as it was received, before the predicted impact and after", async () => {
+    const { drawn, questions, impactUt } = await watchTheFall({
+      delay: DELAY,
+      survey: true,
+    });
+
+    expect(questions.some((q) => q.ut < impactUt)).toBe(true);
+    expect(questions.some((q) => q.ut > impactUt)).toBe(true);
+    for (const { asked, received } of questions) {
+      expect(asked.fromLatitude).toBeCloseTo(received.latitude, 3);
+      const turn = (asked.fromLongitude - received.longitude) % 360;
+      expect(Math.abs(turn) % 360).toBeCloseTo(0, 3);
+      expect(asked.heightAboveTerrain).toBeCloseTo(received.altitudeTerrain, 0);
+    }
+    /* The craft last received is that far short of the site, wherever the prediction has it by now. */
+    expect(drawn.at(-1)?.text).toContain("4 km downrange");
   }, 120_000);
 
   it("shows the burn once it is heard of, past the predicted impact", async () => {

@@ -239,11 +239,14 @@ export function surveyedLanding<
 /**
  * Reads the ground at the place `question` names, for as long as the calling
  * widget is mounted, and keeps the last reading while the next is on its way.
- * With no question it gives nothing, and the mod's own site stands.
+ * With no question it gives nothing, and the mod's own site stands. While
+ * contact with a craft is lost `lostVesselId` names it, and the last reading
+ * for it stands with or without a question.
  */
 export function useSiteSurvey(
   question: SiteQuestion | undefined,
   viewUt: number,
+  lostVesselId?: string,
 ): SiteAnswer | undefined {
   // A question the widget asks by itself, with no control to draw it
   const { dangerouslySendWithoutInput: send } = useCommand(
@@ -318,8 +321,9 @@ export function useSiteSurvey(
     };
   }, []);
 
+  const vesselId = question?.vesselId ?? lostVesselId;
   const answer =
-    question !== undefined && held?.asked.vesselId === question.vesselId
+    vesselId !== undefined && held?.asked.vesselId === vesselId
       ? held
       : undefined;
   shown = answer;

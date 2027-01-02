@@ -96,6 +96,15 @@ export interface SurfacePoint {
   longitude: number;
 }
 
+function surfacePoint(
+  latitude: Value<"°"> | null | undefined,
+  longitude: Value<"°"> | null | undefined,
+): SurfacePoint | undefined {
+  return latitude != null && longitude != null
+    ? { latitude: latitude.magnitude, longitude: longitude.magnitude }
+    : undefined;
+}
+
 /** The descent as the widget reads it: every topic, the burn solve on them, the delay clocks, and the predicted site. */
 export interface LandingModel {
   flight: TopicPayload<"vessel.flight"> | undefined;
@@ -112,6 +121,8 @@ export interface LandingModel {
   onPad: boolean;
   /** Even the optimal burn arrives above a survivable speed. */
   noLandingVector: boolean;
+  /** Whether the site's chip calls the landing off. It is `noLandingVector` in contact, and stays as the last news of the craft had it while contact is lost. */
+  siteAborts: boolean;
   /** The centre's contact with the craft has run past its overdue time, or the craft is declared lost. */
   contactLoss: ContactLoss | null;
   availableDv: Value<"m/s"> | undefined;
@@ -153,11 +164,12 @@ export interface LandingModel {
   heightFromTerrain: Value<"m"> | null | undefined;
   usingComDatum: boolean;
   aglReading: Reading<Value<"m">>;
-  /** The point of the body the craft is over. */
+  /** The point of the body the craft is over, or was when last heard while contact is lost. */
   craftAt: SurfacePoint | undefined;
   /** The predicted touchdown point. */
   siteAt: SurfacePoint | undefined;
   siteDrift: ReturnType<typeof greatCircle> | null;
+  /** The verdict on the site. While contact is lost it is the one the last news of the craft gave. */
   hazardVerdict: HazardResult;
   /** The crash that ended the flight, while it is recent: the record the mod keeps once the vessel is gone. */
   crash: TopicPayload<"crash.lastCrash"> | undefined;
@@ -191,6 +203,53 @@ function useStandingVerdict(
     return before.current.verdict === "DIVERT" ? NO_VERDICT : before.current;
   before.current = figures;
   return figures;
+}
+
+/** Whether even the best burn of a vacuum solution reaches the ground too fast, which is not the same as a nominal committed burn (0 means it fits). */
+function arrivesTooFast(solve: LandingSolution): boolean {
+  return (
+    solve.state === "vacuum-solved" &&
+    solve.bestSpeedAtImpact != null &&
+    solve.bestSpeedAtImpact > 0.5
+  );
+}
+
+/** What the chip beside the site says: the verdict, and whether it calls the landing off. */
+interface SiteCall {
+  hazard: HazardResult;
+  aborts: boolean;
+}
+
+/**
+ * What the chip says. It sits under the plots, which stand still while contact
+ * is lost, so it stands with them: what it said of the craft `vesselId` at the
+ * last news of it, or `heard` on a page opened since, which saw none. A call
+ * made before every reading it rests on was `complete` gives way to `heard`.
+ */
+function useSiteCall(
+  now: SiteCall,
+  lost: boolean,
+  vesselId: string | undefined,
+  heard: SiteCall | undefined,
+  complete: boolean,
+): SiteCall {
+  const last = useRef<{
+    call: SiteCall;
+    vesselId: string | undefined;
+    complete: boolean;
+  }>();
+  if (!lost) {
+    last.current = { call: now, vesselId, complete };
+    return now;
+  }
+  const seen = last.current;
+  if (
+    seen?.call.hazard.verdict != null &&
+    seen.vesselId === vesselId &&
+    (seen.complete || !heard)
+  )
+    return seen.call;
+  return heard ?? now;
 }
 
 /** `next`, or the object kept from the draw before while it holds the same figures. */
@@ -256,6 +315,18 @@ export function useLandingModel(): LandingModel {
     (flightReading.state === "held" || flightReading.reckoning.beyondReceived)
       ? mag(flightReading.reckoning.atUt)
       : undefined;
+  /*
+   * The plots draw the craft where its newest reading has it, a signal delay
+   * old or as last heard with no news of it. What is drawn or said about the
+   * place under them is for that same moment, while the prediction carries the
+   * figures that are marked as its own.
+   */
+  const received =
+    flightReading.state === "observed" || flightReading.state === "held"
+      ? flightReading.value
+      : undefined;
+  const heard = flightReading.state === "held" ? received : undefined;
+  const lost = heard !== undefined;
   const readUt =
     flightReading.state === "observed"
       ? mag(flightReading.atUt)
@@ -308,10 +379,11 @@ export function useLandingModel(): LandingModel {
       body: body?.name,
       bodyRadius: body?.radius,
       point: runLanding,
-      flight,
+      flight: received,
       sampled: reported?.sampleSource != null,
     }),
     viewUt,
+    lost ? identity?.vesselId : undefined,
   );
   const landing = surveyedLanding(reported, identity?.vesselId, survey);
   const atmospheric = body?.hasAtmosphere ?? false;
@@ -374,21 +446,27 @@ export function useLandingModel(): LandingModel {
   const delayCurrency = [currencyOf(commsDelayReading)];
 
   const structure = stillTrue(useTelemetry("vessel.structure"), undefined);
-  const burnInputs = deriveBurnInputs({
-    stages: budget?.stages ?? [],
-    activeStage: budget?.activeStage,
-    currentStage: structure?.currentStage ?? undefined,
-    availableThrust: availableThrust?.magnitude,
-    throttleOpen: availableThrust?.isPositive()
-      ? propulsion?.currentThrust?.per(availableThrust).in("ratio")
-      : undefined,
-    // How an engine responds does not age, and the prediction does not restate it.
-    thrustBuildUp: stillTrue(propulsionReading, undefined)?.thrustBuildUp,
-    totalMass: propulsion?.totalMass?.magnitude,
-    propulsion,
-    totalDvActual: budget?.totalActual?.magnitude,
-    totalDvVac: budget?.totalVac?.magnitude,
-  });
+  const burnInputsFrom = (
+    engines: Partial<TopicPayload<"vessel.propulsion">> | undefined,
+  ) => {
+    const thrust = knownAvailableThrust(engines);
+    return deriveBurnInputs({
+      stages: budget?.stages ?? [],
+      activeStage: budget?.activeStage,
+      currentStage: structure?.currentStage ?? undefined,
+      availableThrust: thrust?.magnitude,
+      throttleOpen: thrust?.isPositive()
+        ? engines?.currentThrust?.per(thrust).in("ratio")
+        : undefined,
+      // How an engine responds does not age, and the prediction does not restate it.
+      thrustBuildUp: stillTrue(propulsionReading, undefined)?.thrustBuildUp,
+      totalMass: engines?.totalMass?.magnitude,
+      propulsion: engines,
+      totalDvActual: budget?.totalActual?.magnitude,
+      totalDvVac: budget?.totalVac?.magnitude,
+    });
+  };
+  const burnInputs = burnInputsFrom(propulsion);
 
   // The burn datum is the vessel's lowest point above terrain, falling back to CoM radar altitude with a note when `vessel.surface` is null.
   const surfaceHeight = surface?.heightFromTerrain;
@@ -399,9 +477,6 @@ export function useLandingModel(): LandingModel {
       ? readingOf(surfaceReading, (s) => s.heightFromTerrain ?? undefined)
       : readingOf(flightReading, (f) => f.altitudeTerrain);
 
-  const verticalSpeedMps = flight?.verticalSpeed?.magnitude;
-  const altitudeAsl = flight?.altitudeAsl?.magnitude;
-  const latitude = flight?.latitude?.magnitude;
   const orbitElements = orbit === undefined ? undefined : buildElements(orbit);
   // An orbit that clears the surface and the atmosphere has no descent to estimate, whatever a few centimetres a second of vertical speed say.
   const inOrbit = useTrajectoryKind() === "orbit";
@@ -414,10 +489,7 @@ export function useLandingModel(): LandingModel {
    */
   const landingAltitude =
     carriedUt === undefined ? undefined : runLandingAltitude();
-  const readAltitude =
-    flightReading.state === "observed" || flightReading.state === "held"
-      ? flightReading.value.altitudeAsl
-      : undefined;
+  const readAltitude = received?.altitudeAsl;
   const groundUnder =
     landingAltitude !== undefined
       ? value("m", landingAltitude)
@@ -430,21 +502,32 @@ export function useLandingModel(): LandingModel {
     landingAltitude !== undefined && heightNow
       ? heightNow.max(value("m", STILL_FALLING_M))
       : heightNow;
-  const burnSolve = useKept<SuicideBurnInputs>({
-    heightFromTerrain: solveHeight?.magnitude,
-    altitudeAsl,
-    verticalSpeed: verticalSpeedMps,
-    surfaceSpeed: flight?.surfaceSpeed?.magnitude,
-    mu: orbit?.mu?.magnitude,
-    bodyRadius: body?.radius,
-    ...burnInputs,
-    rotation: groundRotationOf({
-      bodyRadius: body?.radius,
-      rotationPeriod: body?.rotationPeriod,
-      latitude,
+  const fallOf = (
+    craft: Partial<VesselFlight> | undefined,
+    height: Value<"m"> | null | undefined,
+  ) => {
+    const altitudeAsl = craft?.altitudeAsl?.magnitude;
+    return {
+      heightFromTerrain: height?.magnitude,
       altitudeAsl,
-      elements: orbitElements,
-    }),
+      verticalSpeed: craft?.verticalSpeed?.magnitude,
+      surfaceSpeed: craft?.surfaceSpeed?.magnitude,
+      mu: orbit?.mu?.magnitude,
+      bodyRadius: body?.radius,
+      rotation: groundRotationOf({
+        bodyRadius: body?.radius,
+        rotationPeriod: body?.rotationPeriod,
+        latitude: craft?.latitude?.magnitude,
+        altitudeAsl,
+        elements: orbitElements,
+      }),
+    };
+  };
+  const fallNow = fallOf(flight, solveHeight);
+  const { altitudeAsl, verticalSpeed: verticalSpeedMps } = fallNow;
+  const burnSolve = useKept<SuicideBurnInputs>({
+    ...fallNow,
+    ...burnInputs,
     terrainAhead: terrainAheadOf({
       trackDistances: landing?.groundTrackDistances,
       trackElevations: landing?.groundTrackElevations,
@@ -464,6 +547,25 @@ export function useLandingModel(): LandingModel {
   const alone = useMemo(
     () => (inOrbit ? descentSpeeds(burnSolve) : solveSuicideBurn(burnSolve)),
     [inOrbit, burnSolve],
+  );
+
+  /* The same burn from the last readings heard, over level ground since the strip ahead is used only while it is current. */
+  const heardSolve = useKept<SuicideBurnInputs | undefined>(
+    heard && !atmospheric && !inOrbit
+      ? {
+          ...fallOf(heard, surfaceHeight ?? heard.altitudeTerrain),
+          ...burnInputsFrom(
+            propulsionReading.state === "held" ||
+              propulsionReading.state === "observed"
+              ? propulsionReading.value
+              : undefined,
+          ),
+        }
+      : undefined,
+  );
+  const heardSolution = useMemo(
+    () => heardSolve && solveSuicideBurn(heardSolve),
+    [heardSolve],
   );
 
   // Gated on the situation, not the impact figure, since a grounded vessel can report a residual altitude; `landedAt` is the direct signal.
@@ -569,18 +671,12 @@ export function useLandingModel(): LandingModel {
   });
 
   /*
-   * A vacuum solution exists but even the optimal burn hits at
-   * `bestSpeedAtImpact`, which is not the same as a nominal committed burn (0
-   * means it fits). Past a landing the prediction has behind it the solve
-   * starts from the ground at the speed the prediction came down at, which
-   * says what the prediction already said and nothing of the craft since.
+   * Past a landing the prediction has behind it the solve starts from the
+   * ground at the speed the prediction came down at, which says what the
+   * prediction already said and nothing of the craft since.
    */
   const noLandingVector =
-    !landed &&
-    atLanding === undefined &&
-    solution.state === "vacuum-solved" &&
-    solution.bestSpeedAtImpact != null &&
-    solution.bestSpeedAtImpact > 0.5;
+    !landed && atLanding === undefined && arrivesTooFast(solution);
 
   const availableActual = dvSummary?.totalDvActual ?? budget?.totalActual;
   const availableDv =
@@ -660,31 +756,45 @@ export function useLandingModel(): LandingModel {
     slope: slopeNow,
     roughness: roughnessNow,
   };
-  const figuresVerdict = deriveHazardVerdict({
-    slopeDeg: ground.slope,
-    roughnessSigma: ground.roughness,
+  const verdictAt = (touchdownSpeed: number | null | undefined) =>
+    deriveHazardVerdict({
+      slopeDeg: ground.slope,
+      roughnessSigma: ground.roughness,
+      touchdownSpeed,
+      touchdownLimit: landed ? descent.limit : limitNow,
+    });
+  const figuresVerdict = verdictAt(
     // The speed it will touch down at: the atmosphere's own projection where there is one, else the best burn's (or, with no engine, the coast).
-    touchdownSpeed: landed
+    landed
       ? descent.onWheels
         ? descent.touchdown?.sink
         : descent.touchdown?.speed
       : atmospheric
         ? judged.speed?.magnitude
         : (solution.bestSpeedAtImpact ?? solution.speedAtImpact),
-    touchdownLimit: landed ? descent.limit : limitNow,
-  });
-  const hazardVerdict = useStandingVerdict(figuresVerdict, unflown && !landed);
-  const craftAt =
-    latitude !== undefined && flight?.longitude != null
-      ? { latitude, longitude: flight.longitude.magnitude }
-      : undefined;
-  const siteAt =
-    landing?.predictedLatitude != null && landing.predictedLongitude != null
-      ? {
-          latitude: landing.predictedLatitude.magnitude,
-          longitude: landing.predictedLongitude.magnitude,
-        }
-      : undefined;
+  );
+  const { hazard: hazardVerdict, aborts: siteAborts } = useSiteCall(
+    {
+      hazard: useStandingVerdict(figuresVerdict, unflown && !landed),
+      aborts: noLandingVector,
+    },
+    lost && !landed,
+    identity?.vesselId,
+    heardSolution && {
+      hazard: verdictAt(
+        heardSolution.bestSpeedAtImpact ?? heardSolution.speedAtImpact,
+      ),
+      aborts: arrivesTooFast(heardSolution),
+    },
+    ![flightReading, surfaceReading, propulsionReading, orbitReading].some(
+      (r) => r.state === "pending",
+    ),
+  );
+  const craftAt = surfacePoint(received?.latitude, received?.longitude);
+  const siteAt = surfacePoint(
+    landing?.predictedLatitude,
+    landing?.predictedLongitude,
+  );
   // Sub-vessel to predicted site: the bearing slices the cross-section, the distance is the downrange readout.
   const siteDrift =
     craftAt && siteAt && body?.radius != null
@@ -711,6 +821,7 @@ export function useLandingModel(): LandingModel {
     splashed,
     onPad,
     noLandingVector,
+    siteAborts,
     contactLoss,
     availableDv,
     availableDvBasis,
