@@ -1,5 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import styled, { css } from "styled-components";
+import { tagLook } from "./tagLook";
 
 interface TagColours {
   bg: string;
@@ -128,19 +129,17 @@ const TagBadge = styled.span<{
       ? css`padding: 0 var(--gap-glyph);`
       : css`padding: var(--inset-chip);`;
   }}
-  border-radius: var(--radius-regular);
+  ${tagLook}
   ${({ $symbol }) => $symbol && "overflow: hidden;"}
   ${({ $name }) =>
     $name
       ? css`
           font-size: var(--font-size-compact);
+          font-weight: inherit;
+          letter-spacing: inherit;
+          text-transform: none;
         `
-      : css`
-          font-size: var(--font-size-caption);
-          font-weight: var(--font-weight-semibold);
-          letter-spacing: calc(0.08em * var(--tracking-scale));
-          text-transform: uppercase;
-        `}
+      : ""}
 
   ${({ $bg, $fg, $border }) => css`
     background: ${$bg};
