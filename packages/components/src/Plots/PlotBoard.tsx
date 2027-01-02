@@ -6,7 +6,15 @@ import {
   SectionTitle,
   useElementSize,
 } from "@ksp-gonogo/ui-kit";
-import { type CSSProperties, memo, type ReactNode, useMemo } from "react";
+import {
+  type CSSProperties,
+  memo,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { GraphView } from "../Graph";
 import type { GraphViewConfig } from "../Graph/types";
 import { sameContent } from "../shared/sameContent";
@@ -25,7 +33,7 @@ import { type MergedPlot, mergePlots } from "./mergePlots";
  */
 export const MIN_PLOT_PX = 120;
 
-/** The height of a plot's heading row with the held mark on the title, which the row keeps without one so a mark arriving moves nothing below it. */
+/** The height of a plot's heading row with a title on one line and the held mark on it, which the row keeps without one so a mark arriving moves nothing below it. */
 const HEADING_ROW_PX = 17;
 
 /** The narrowest square whose heading holds a plot's whole title: below it the heading row is given to the plot, and the title stays in the plot's accessible name and tooltip. */
@@ -225,6 +233,8 @@ function PlotCell({
   children: ReactNode;
 }) {
   const aspect = wide ? 2 : 1;
+  const { ref, extra } = useExtraHeadingPx();
+  const room = `100cqh - var(--grid-square-heading) - ${extra}px`;
   return (
     <div
       data-plot-cell=""
@@ -239,17 +249,18 @@ function PlotCell({
       <div
         style={{
           width: wide
-            ? `min(100cqw, ${aspect} * (100cqh - var(--grid-square-heading)))`
-            : "min(100cqw, 100cqh - var(--grid-square-heading))",
+            ? `min(100cqw, ${aspect} * (${room}))`
+            : `min(100cqw, ${room})`,
           display: "flex",
           flexDirection: "column",
           gap: "var(--gap-related)",
         }}
       >
         <div
+          ref={ref}
           data-plot-heading=""
           data-grid-square-heading=""
-          style={{ minWidth: 0, height: HEADING_ROW_PX }}
+          style={{ minWidth: 0, minHeight: HEADING_ROW_PX }}
         >
           {heading}
         </div>
@@ -270,12 +281,24 @@ function PlotCell({
   );
 }
 
-const ONE_LINE = {
-  minWidth: 0,
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
-} as const;
+/** How much taller than one line a plot's heading stands, which its square gives up so the two stay inside the cell. */
+function useExtraHeadingPx() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [extra, setExtra] = useState(0);
+  useEffect(() => {
+    const heading = ref.current;
+    if (!heading || typeof ResizeObserver === "undefined") return;
+    // Not `useElementSize`, which ignores a height of nothing: a dropped heading has to give its lines back.
+    const observer = new ResizeObserver(() =>
+      setExtra(Math.max(0, heading.offsetHeight - HEADING_ROW_PX)),
+    );
+    observer.observe(heading);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, extra };
+}
+
+const WHOLE_TITLE = { minWidth: 0, textWrap: "balance" } as const;
 
 /**
  * One contributed plot, in the same square as every other, its title carrying
@@ -294,8 +317,8 @@ const Plot = memo(function Plot({
       subject={plot.subject}
       wide={wide}
       heading={
-        // One line whatever the plot's width, so a held mark arriving never pushes the plot down mid-flight. The full title is in the tooltip and the chart's own name.
-        <SectionTitle style={ONE_LINE} data-tooltip={plot.title}>
+        // Whole at any width, wrapping where it must: a title can end in a figure, which an ellipsis would take.
+        <SectionTitle style={WHOLE_TITLE} data-tooltip={plot.title}>
           {plot.held === undefined ? (
             plot.title
           ) : (

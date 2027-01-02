@@ -7,7 +7,7 @@ import {
 import type { PlotEntry } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { heldWord } from "@ksp-gonogo/ui-kit";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GraphView } from "../Graph";
 import { drawnProps } from "../test/drawnProps";
 import {
@@ -208,14 +208,14 @@ describe("PlotBoard", () => {
     await act(async () => {});
   });
 
-  it("keeps a plot's heading on one line when the held mark joins it, so the plot under it never moves down", async () => {
+  it("wraps a heading too long for its plot rather than shortening it", async () => {
     registerContribution({
       id: "held-plot",
       contributes: "plots",
       compute: () => [
         {
           subject: "held",
-          title: "A long plot title",
+          title: "Side view, looking 000°",
           frame: FRAME,
           layers: ONE_MARK,
           held: "disconnected" as const,
@@ -225,11 +225,43 @@ describe("PlotBoard", () => {
 
     render(<Host />);
 
-    const title = (await screen.findByText("A long plot title")).closest(
-      '[data-tooltip="A long plot title"]',
+    const title = (await screen.findByText("Side view, looking 000°")).closest(
+      '[data-tooltip="Side view, looking 000°"]',
     ) as HTMLElement;
-    expect(title.style.whiteSpace).toBe("nowrap");
-    expect(title.style.textOverflow).toBe("ellipsis");
+    expect(title.style.whiteSpace).not.toBe("nowrap");
+    expect(title.style.textOverflow).not.toBe("ellipsis");
+    await act(async () => {});
+  });
+
+  it("draws a plot smaller by what its heading takes over one line, so the two stay inside the cell", async () => {
+    const measures: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly measure: () => void) {}
+        observe(el: Element) {
+          if (el.hasAttribute("data-plot-heading")) measures.push(this.measure);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    contributeTwo();
+    const { container } = render(<Host />);
+    await act(async () => {});
+    const [first, second] = Array.from(
+      container.querySelectorAll<HTMLElement>("[data-plot-heading]"),
+    );
+    Object.defineProperty(first, "offsetHeight", { value: 31 });
+    Object.defineProperty(second, "offsetHeight", { value: 17 });
+
+    act(() => {
+      for (const measure of measures) measure();
+    });
+
+    expect(first.parentElement?.style.width).toContain("- 14px");
+    expect(second.parentElement?.style.width).toContain("- 0px");
+    vi.unstubAllGlobals();
     await act(async () => {});
   });
 
