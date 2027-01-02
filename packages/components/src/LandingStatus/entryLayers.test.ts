@@ -217,9 +217,28 @@ describe("what the plots of an entry draw", () => {
     expect(shown(landsAt + 20)).toContain("touchdown");
   });
 
-  it("gives a craft that skips back out no touchdown", () => {
-    const drawing = drawingAt(FLIGHTS.skip, { at: 5 });
-    expect(ids(trajectory(drawing, SIZES[0]))).not.toContain("to-touchdown");
-    expect(ids(entryProfile(drawing, SIZES[0]))).not.toContain("touchdown");
+  it.each([
+    { flight: "a skip", flown: FLIGHTS.skip },
+    {
+      flight: "a skip that lands on a later pass",
+      flown: FLIGHTS.skipThenLands,
+    },
+  ])("gives no touchdown on the pass that leaves the air, for $flight", ({
+    flown,
+  }) => {
+    const drawing = drawingAt(flown, { at: 20 });
+    const side = ids(trajectory(drawing, SIZES[0]));
+    expect(side).toContain("flown");
+    expect(side).not.toContain("to-touchdown");
+    expect(side).not.toContain("touchdown-place");
+    const profile = ids(entryProfile(drawing, SIZES[0]));
+    expect(profile).not.toContain("touchdown");
+    expect(profile).not.toContain("urgency");
+  });
+
+  it("marks the touchdown once the craft is on the pass it lands on", () => {
+    const drawing = drawingAt(FLIGHTS.skipThenLands, { at: 1_520 });
+    expect(ids(trajectory(drawing, SIZES[0]))).toContain("touchdown-place");
+    expect(ids(entryProfile(drawing, SIZES[0]))).toContain("touchdown");
   });
 });

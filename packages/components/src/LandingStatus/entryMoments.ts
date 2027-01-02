@@ -231,8 +231,11 @@ export function momentsOf(
     return heat ? [{ ut: s.validAt, heat }] : [];
   });
 
+  /* A run with no landing may have its hottest moment past the end of the path, where no place on the path is its own. */
+  const ends =
+    touchdownUt(run) === undefined ? path.ahead.at(-1)?.ut : undefined;
   const moment = (ut: number, measured: boolean): EntryMoment => {
-    const p = pointAt(path, ut);
+    const p = ends !== undefined && ut > ends ? undefined : pointAt(path, ut);
     return { ut, measured, altitude: p?.altitude, speed: p?.speed };
   };
 

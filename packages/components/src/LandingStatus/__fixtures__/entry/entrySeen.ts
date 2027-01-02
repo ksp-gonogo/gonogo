@@ -9,6 +9,7 @@ import {
   type EntryPath,
   flownFrom,
   pointAt,
+  runOnPath,
   touchdownUt,
 } from "../../entryPath";
 import {
@@ -47,11 +48,12 @@ export function seenAt(
     flown: behind,
     ahead: withRun ? [last, ...aheadFrom(run, last.ut, flown.body.depth)] : [],
   };
+  const onPath = runOnPath(run, path, flown.body.depth);
   const received = { parts: of("vessel.parts"), landing: of("vessel.landing") };
   return {
     path,
-    run,
-    moments: momentsOf(path, received, withRun ? run : undefined, before),
+    run: onPath,
+    moments: momentsOf(path, received, withRun ? onPath : undefined, before),
   };
 }
 

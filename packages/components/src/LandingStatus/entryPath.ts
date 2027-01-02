@@ -153,6 +153,32 @@ export function aheadFrom(
   return leaves < 0 ? points : points.slice(0, leaves + 1);
 }
 
+/** Whether the predicted way down ends where the craft climbs back out of the air, short of any landing the run has on a later pass. */
+export function leavesAir({ ahead }: EntryPath, airDepth: number): boolean {
+  const end = ahead.at(-1);
+  return end !== undefined && end.altitude > airDepth * ENTRY_TOP;
+}
+
+/**
+ * `run` with its landing and its events only as far as the predicted way down
+ * goes: a craft that climbs back out of the air on this pass does not land on
+ * it, or open on it the parachutes of a later one.
+ */
+export function runOnPath<Run extends LiveRun | undefined>(
+  run: Run,
+  path: EntryPath,
+  airDepth: number,
+): Run {
+  const end = path.ahead.at(-1);
+  if (run === undefined || end === undefined || !leavesAir(path, airDepth))
+    return run;
+  return {
+    ...run,
+    outcome: undefined,
+    events: run.events?.filter((e) => e.ut <= end.ut),
+  };
+}
+
 /** The point of the way down at an instant, drawn straight between the two either side, or nothing outside it. */
 export function pointAt(path: EntryPath, ut: number): EntryPoint | undefined {
   const last = path.flown.at(-1);

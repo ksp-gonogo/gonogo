@@ -106,6 +106,18 @@ describe("LandingStatus through an entry", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("leaves the parachutes and the touchdown out on a pass that skips out of the air, and has them on the one it lands on", async () => {
+    const { text } = await show(FLIGHTS.skipThenLands, { at: 20 });
+    expect(text).toContain("Descent profile");
+    expect(text).toContain("Peak heat");
+    expect(text).not.toContain("Chutes");
+    expect(text).not.toContain("TOUCHDOWN SPEED");
+    cleanup();
+    const lands = await show(FLIGHTS.skipThenLands, { at: 1_520 });
+    expect(lands.text).toContain("Chutes deployed");
+    expect(lands.text).toContain("TOUCHDOWN SPEED");
+  });
+
   it("is today's four plots below 10 km, with no entry rows", async () => {
     const { text } = await show(KERBIN, { at: below(KERBIN, 9_500) });
     for (const title of [...TODAYS, "Descent profile"])

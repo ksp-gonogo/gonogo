@@ -119,6 +119,39 @@ describe("what happens on the way down", () => {
     expect(last?.altitude).toBeGreaterThan(SKIP.body.depth);
   });
 
+  it("opens no parachute on a pass that leaves the air, where the craft lands on a later one", () => {
+    const { path, run, moments } = seenAt(FLIGHTS.skipThenLands, { at: 20 });
+    expect(path.ahead.at(-1)?.altitude).toBeGreaterThan(SKIP.body.depth);
+    expect(run.outcome).toBeUndefined();
+    expect(moments.chutesPart).toBeUndefined();
+    expect(moments.chutesFull).toBeUndefined();
+  });
+
+  it("gives no place on this pass to a hottest moment that comes on a later one", () => {
+    const { path, run } = seenAt(FLIGHTS.skipThenLands, { at: 20 });
+    const hottest = {
+      ut: (path.ahead.at(-1)?.ut ?? 0) + 900,
+      partId: "1",
+      title: "Heat Shield",
+      temperature: 1_900,
+      share: 0.6,
+    };
+    const { peakHeat } = momentsOf(
+      path,
+      { parts: [], landing: [] },
+      { ...run, peakHeat: hottest },
+    );
+    expect(peakHeat?.heat?.share).toBe(0.6);
+    expect(peakHeat?.altitude).toBeUndefined();
+  });
+
+  it("predicts the parachutes and the landing once the craft is on the pass it lands on", () => {
+    const { run, moments } = seenAt(FLIGHTS.skipThenLands, { at: 1_520 });
+    expect(run.outcome?.kind).toBe("impact");
+    expect(moments.chutesPart?.altitude).toBeLessThan(30_000);
+    expect(moments.chutesFull?.altitude).toBeLessThan(5_000);
+  });
+
   it("does not call the first temperature it receives the peak, for a page opened after it", () => {
     const silent = [-1, HOTTEST + 20] as const;
     const late = seenAt(KERBIN, { at: HOTTEST + 30, silent });

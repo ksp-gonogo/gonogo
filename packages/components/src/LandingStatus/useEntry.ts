@@ -25,7 +25,9 @@ import {
   alongGround,
   type EntryPath,
   flownFrom,
+  leavesAir,
   pointAt,
+  runOnPath,
   type StoredSample,
   touchdownUt,
 } from "./entryPath";
@@ -231,13 +233,18 @@ export function useEntry(
     };
   }, [received, run, airDepth]);
 
+  const onPath = useMemo(
+    () => path && runOnPath(run, path, airDepth),
+    [path, run, airDepth],
+  );
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: what was remembered is carried forward, and is not a reason to work the moments out again
   const moments = useMemo(
     () =>
       path && received
-        ? momentsOf(path, received, run, before.moments)
+        ? momentsOf(path, received, onPath, before.moments)
         : before.moments,
-    [path, received, run],
+    [path, received, onPath],
   );
 
   const closeBelow = airDepth * CLOSE_BELOW;
@@ -260,9 +267,10 @@ export function useEntry(
     [path, body?.radius, body],
   );
   if (!shown || !path) return { view: "site", entry: undefined };
-  const parachutes =
-    hasParachute(partsNow) ||
-    run?.events?.some((e) => e.kind === "parachute") === true;
+  const opens = onPath?.events?.some((e) => e.kind === "parachute") === true;
+  const parachutes = leavesAir(path, airDepth)
+    ? opens || moments.chutesPart !== undefined
+    : opens || hasParachute(partsNow);
   const entry: Entry = {
     parachutes,
     rows: parachutes ? 4 : 2,
@@ -272,10 +280,10 @@ export function useEntry(
       nowUt: viewUt,
       craft: pointAt(path, viewUt),
       along,
-      touchesDown: touchdownUt(run) !== undefined,
+      touchesDown: touchdownUt(onPath) !== undefined,
       touchdownSpeed:
-        run?.outcome?.kind === "impact" ? run.outcome.speed : undefined,
-      touchdownLimit: limitOf(model, run),
+        onPath?.outcome?.kind === "impact" ? onPath.outcome.speed : undefined,
+      touchdownLimit: limitOf(model, onPath),
       chuteSafe: chutesLeft(partsNow, run, viewUt) ? run?.chuteSafe : undefined,
       body: bodyDrawn(body, airDepth),
       ceiling: airDepth * (close ? CLOSE_CEILING : ENTRY_TOP),
